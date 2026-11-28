@@ -76,8 +76,49 @@ mobile/               testing mobil, the Tauri 2 shell for Android (its own Carg
 tools/                checks of the repository (appkit pin, lock age, control characters, colours, temp leftovers)
 scripts/              build and install from a checkout, uninstall, the tests of both
 docs/                 usage, security of the server, releasing
-.github/workflows/    ci, rolling (`latest` after a green CI), release (a tag makes a draft), on a self-hosted Windows runner
+.github/workflows/    ci, rolling (`latest` after a green CI), release (a tag makes a draft); Windows on a self-hosted runner, Linux and macOS on hosted ones
 ```
+
+## Install
+
+There are two channels, and both carry an install script that installs exactly their build:
+
+- **A release** (a tag `vX.Y.Z`, published by hand after a draft was tried).
+- **The rolling build** (the pre-release `latest`): the newest green commit of `main`, rebuilt after every green CI
+  run, for trying what is new and not for anything that matters.
+
+Both carry Windows (x86-64), Linux (x86-64) and macOS (Apple silicon, experimental): Windows builds on the
+maintainer's self-hosted Windows runner, Linux and macOS on GitHub-hosted runners (see
+[docs/RELEASING.md](docs/RELEASING.md)). The repository is public: the scripts are plain downloads, with no GitHub
+login and no token, and they install for the current user without administrator or root rights.
+
+**Linux and macOS:** the script picks the archive of your system, checks it against `SHA256SUMS` and runs
+`testing-hub install`:
+
+```
+curl -fsSL https://github.com/WKDSteve/testing-desktop/releases/download/latest/install.sh | sh
+# a release: the same with the tag in place of latest, .../releases/download/vX.Y.Z/install.sh
+# (releases up to v0.1.0 are Windows only)
+```
+
+The archive is `testing-hub-x86_64-unknown-linux-gnu.tar.gz` or `testing-hub-aarch64-apple-darwin.tar.gz` on
+`latest`, `testing-hub-<version>-<triple>.tar.gz` in a release. Run the script again to update; `uninstall.sh` of the
+same page removes the program (`sh uninstall.sh [--purge-settings]`). Linux is built on x86-64 (Ubuntu 22.04); the
+macOS build is experimental: the CI builds, installs and uninstalls it, but it has not been started on a real Mac.
+
+**Windows:** in PowerShell (not elevated, not from inside a program that sandboxes AppData):
+
+```
+irm https://github.com/WKDSteve/testing-desktop/releases/download/latest/install.ps1 -OutFile install.ps1
+.\install.ps1
+```
+
+The script downloads the program itself and checks it against `SHA256SUMS`, so SmartScreen does not stop it. If you
+save `install.ps1` with the browser instead, run `Unblock-File .\install.ps1` first. `uninstall.ps1` of the same page
+removes the program (`-PurgeSettings` also the settings). From a checkout: `scripts\build-install.ps1`.
+
+On every system the hub needs Neovim 0.12 or newer and checkouts of `testing.nvim` and `lib.nvim` (the engine is not
+part of the archive); see below.
 
 ## Running the hub
 

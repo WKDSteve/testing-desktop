@@ -1,4 +1,4 @@
-The hub as a program for Windows, with the interface inside it. The program shows the test and CI results of your repositories that use testing.nvim, and only reads them: it starts no test run and writes into no repository.
+The hub as a program for Windows, Linux and macOS, with the interface inside it. The program shows the test and CI results of your repositories that use testing.nvim, and only reads them: it starts no test run and writes into no repository.
 
 ## Install
 
@@ -22,13 +22,25 @@ with `uninstall.ps1` (your settings stay unless you add `-PurgeSettings`; your r
 testing.nvim are never touched). The install script comes from the release-kit of appkit, the uninstall script from
 `scripts/` at this tag; both are listed in `SHA256SUMS`.
 
+## Install on Linux and macOS
+
+For the current user, without root; the script takes the archive of your system, checks it against
+`SHA256SUMS` and hands over to `testing-hub install`:
+
+```
+curl -fsSL https://github.com/WKDSteve/testing-desktop/releases/download/{tag}/install.sh | sh
+```
+
+`uninstall.sh` of this release removes it again. The macOS build (Apple silicon) is experimental: built,
+installed and uninstalled by the CI, not started on a real Mac; when its build failed, this release has no macOS file.
+
 ## Files
 
 | System | Archive |
 | ------ | ------- |
 | Windows (x86-64) | `testing-hub-<version>-x86_64-pc-windows-msvc.zip` |
-
-There is no Linux or macOS build: the release is made on the author's Windows machine.
+| Linux (x86-64) | `testing-hub-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| macOS (Apple silicon, experimental) | `testing-hub-<version>-aarch64-apple-darwin.tar.gz` |
 
 `SHA256SUMS` lists the checksum of every file (archive and scripts):
 

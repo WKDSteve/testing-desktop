@@ -1,21 +1,42 @@
 # CI of testing-desktop.
 #
-# Runs on the maintainer's self-hosted Windows runner, by choice: the build needs the same Neovim, Chrome and
-# toolchain the app is used with. Without a running runner a push stays "Queued" (no red mark, discarded after 24 h).
-# Triggered only by pushes to main and by hand, never by `pull_request` or `pull_request_target`: a pull request from a
-# fork could change the workflow and run its own code on that machine. Windows only; ShellCheck runs on the runner.
+# Runs on GitHub-hosted runners: the repository is public, and so is everything it fetches (testing.nvim, lib.nvim and
+# tasks.nvim at the pinned commits of engine.lock, appkit through Cargo and pnpm, Neovim at tools/nvim.lock), so no job
+# needs a secret or the maintainer's machine. Pushes to main and to branches ci/<name> start it, and a run by hand;
+# there is no `pull_request` trigger (the rolling build reads this workflow's green runs on main). The rolling build
+# and the release keep their Windows leg on the self-hosted runner (rolling.yml, release.yml).
 #
-# The sources outside this repository (testing.nvim, lib.nvim and tasks.nvim at the pinned commits of engine.lock, appkit through
-# Cargo and pnpm) are public and fetched without credentials.
-# Tools (cargo, clippy, rustfmt, cargo-audit, cargo-deny, nvim, pnpm, python, Chrome) are expected on the PATH and not
-# pinned here; the jobs print their versions.
+# The jobs run side by side (plan ALL/ci-der-app-familie-vorlage-und-optimierung of the tasks-vault; on the one
+# self-hosted runner the six jobs took 18.5 minutes one after the other, run 46296785136):
+# - plan (Linux, first, seconds; appkit ci-kit/plan): `testing ci reuse` of testing.nvim decides per job whether an
+#   earlier push run of this workflow had it green for an ancestor with its paths unchanged since; such a job is skipped
+#   (shown as "reuse" in the summary of plan, and as skipped in the run, never silently green). The paths of every job
+#   are named once, in .github/ci-plan.txt, not as filters per job. A run by hand with `full` takes nothing over.
+# - hygiene (Linux): the quick checks, formatting and the supply chain of both Cargo projects; red within two minutes.
+# - ui (Linux): the page's own checks, unit tests, the builds and their budgets.
+# - rust (Windows): clippy, the Rust tests against a real Neovim and the pinned engine, the release build as a window
+#   program, the install scripts.
+# - mobile (Windows): testing mobil (mobile/, a Cargo project of its own): clippy, its tests, the signing script.
+# - e2e (Windows): the browser tests, the page of the web variant and the test sheets against the built binary. They run
+#   one at a time (ui/playwright.config.ts, workers 1) and take about 4 minutes, less than rust: split into parts they
+#   would not shorten the run.
+#
+# Tools: Rust, Python, Chrome, PowerShell, ShellCheck and the Android build-tools are the hosted images' own (the
+# floating `stable` toolchain is a known choice); Node is pinned below, pnpm by its version, Neovim by tools/nvim.lock.
+# Actions are pinned by commit; the comment names the tag. A job gets only the rights it needs.
 
 name: ci
 
 on:
   push:
-    branches: [main]
+    # A branch ci/<name> runs the same CI before its commits land on main; the rolling build reads only main.
+    branches: [main, "ci/**"]
   workflow_dispatch:
+    inputs:
+      full:
+        description: "run every job, take nothing over from earlier runs"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,7 +44,8 @@ permissions:
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   # On main a run that started is finished, so that busy days still give green runs (and rolling builds); GitHub keeps
-  # one newer run waiting and drops the older waiting ones. Other refs still cancel the run they replace.
+  # one newer run waiting and drops the older waiting ones, and the newer run takes over what the finished ones had
+  # green (plan). Other refs cancel the run they replace; its jobs that were green before the cancel count too.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -32,25 +54,198 @@ env:
   LIB_NVIM_DIR: ${{ github.workspace }}/engine/lib.nvim
   # A missing engine is a failure here, not a skip (rule TST-16).
   TESTING_HUB_REQUIRE_ENGINE: "1"
+  NODE_VERSION: "26"
+  PNPM_VERSION: "10.29.2"
 
-# `shell: bash` resolves to the WSL launcher on this machine; Git Bash is named explicitly, in 8.3 form because the
-# shell string is split at spaces.
+# Git Bash on the Windows images, bash on Linux; both with -e -o pipefail.
 defaults:
   run:
-    shell: C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}
+    shell: bash
 
 jobs:
+  # Which jobs this run needs (appkit ci-kit/plan): the paths of every job are in .github/ci-plan.txt. In doubt (API or
+  # git error, job never seen, `full`) a job runs: the plan never fails the run for a failed query.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # the job results of earlier runs
+      contents: read # the commits they ran on
+    outputs:
+      results: ${{ steps.plan.outputs.results }}
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - id: plan
+        uses: WKDSteve/appkit/ci-kit/plan@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
+        with:
+          full: ${{ inputs.full }}
+          token: ${{ github.token }}
+
+  # The quick checks: a control or invisible character in a tracked text file, the tools testing themselves, the guards
+  # of the workflows, the colours, the process starts, the shell scripts, formatting, and the supply chain of the hub and
+  # of testing mobil (advisories, licenses, sources, the age of every crate, the appkit pin). They need no build. A step
+  # runs unless the run was cancelled: one red check does not hide the others.
+  hygiene:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).hygiene != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      # The shape of this workflow (appkit ci-kit/check, from the pinned kit): every action on a commit, the kit on one,
+      # plan first and read by every job, every job of .github/ci-plan.txt present, no always().
+      - uses: WKDSteve/appkit/ci-kit/check@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
+      - if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-audit,cargo-deny
+      - if: ${{ !cancelled() }}
+        run: python3 -m unittest discover tools
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-control-chars.py
+      # The guards of the Linux and macOS legs of the rolling build and the release (tools/check-rolling-workflow.py).
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-rolling-workflow.py
+      # A colour the CSS of the page states is a token of appkit-ui or of the palette of this app (the same check
+      # runs in appkit).
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-color-literals.py --tokens ui/src/palette.css
+      # Every process the hub starts goes through appkit_core::child (no console window, bound to the hub, named in
+      # its log; docs/PROCESSES.md of appkit, where the same check runs). tools/process-starts.allow names exceptions.
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-process-starts.py
+      # The shell scripts of the repository (NREL-16).
+      - if: ${{ !cancelled() }}
+        run: shellcheck scripts/*.sh
+      - if: ${{ !cancelled() }}
+        run: cargo fmt --all --check
+      - if: ${{ !cancelled() }}
+        run: cargo fmt --manifest-path mobile/Cargo.toml --check
+      - if: ${{ !cancelled() }}
+        run: cargo audit
+      - if: ${{ !cancelled() }}
+        run: cargo deny check
+      - if: ${{ !cancelled() }}
+        run: cargo deny --manifest-path mobile/Cargo.toml check
+      # No crate version younger than a week (see tools/check-lock-age.py), for both lock files. Their publication
+      # dates are kept between runs in the cache of GitHub: a hosted runner starts without them, and crates.io answers
+      # one request a second. The cache is the repository's and its branch's: a branch ci/<name> reads the dates of main
+      # but cannot write them, and nothing in this job builds a crate (no build script runs here).
+      # Not yet appkit ci-kit/lock-age: the kit of v0.88.0 saves the cache after a failed run too, which this job does
+      # not (below); it moves to the kit once a tag carries the fix.
+      - id: lock-age-cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/lock-age-cache.json
+          key: lock-age-${{ hashFiles('Cargo.lock', 'mobile/Cargo.lock') }}
+          restore-keys: lock-age-
+      - id: lock-age
+        if: ${{ !cancelled() }}
+        env:
+          LOCK_AGE_CACHE: ${{ runner.temp }}/lock-age-cache.json
+        run: |
+          python3 tools/check-lock-age.py --min-days 7
+          python3 tools/check-lock-age.py --min-days 7 --lock mobile/Cargo.lock
+      # Saved only after a run that went through: the script keeps the dates it has found even when it stops half way
+      # (crates.io refuses), and a half cache under the key of the lock files would be a hit for every later run, which
+      # then asks again for the missing ones and never saves them.
+      - if: ${{ !cancelled() && steps.lock-age.outcome == 'success' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/lock-age-cache.json
+          key: lock-age-${{ hashFiles('Cargo.lock', 'mobile/Cargo.lock') }}
+      # appkit is the one git source: the commit Cargo.lock pins must be the one its tag names now.
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-appkit-pin.py
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-appkit-pin.py --lock mobile/Cargo.lock
+
+  ui:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).ui != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      # The lockfile is the truth; the age and trust policy are in ui/pnpm-workspace.yaml. After the install the checks
+      # do not wait for each other.
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check
+      # A temp dir of this job, empty at the start, so the count after the tests sees only what they left.
+      - name: Temp dir of this job
+        id: job_temp
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          dir="$RUNNER_TEMP/job-temp-$GITHUB_JOB-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir "$dir"
+          printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\nJOB_TEMP=%s\n' "$dir" "$dir" "$dir" "$dir" >> "$GITHUB_ENV"
+      - id: test
+        if: ${{ !cancelled() && steps.job_temp.outcome == 'success' }}
+        run: pnpm test
+      # Not strict: Node and vitest may keep caches of their own in the temp dir; the folders of the tests count.
+      - name: The tests left nothing in the temp dir
+        if: ${{ !cancelled() && steps.test.outcome == 'success' }}
+        run: python3 ../tools/check-temp-leftovers.py --dir "$JOB_TEMP"
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm build
+      # What the build ships has a number (measured 252 kB on 2026-11-21, about a tenth of room): a page that only grows
+      # is parsed at every start. Over it: find what grew before raising it.
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 ../tools/check-dist-size.py dist --budget 280
+      - id: mobile_build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm mobile:build
+      # The page the phone shell bundles (it also holds the reader of an export folder): measured 413 kB on 2026-11-24,
+      # a tenth of room. Over it: find what grew before raising it.
+      - if: ${{ !cancelled() && steps.mobile_build.outcome == 'success' }}
+        run: python3 ../tools/check-dist-size.py dist-mobile --budget 455
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm audit --audit-level high
+      # Informative only (never red): legacy web-platform patterns against the target in .mwgrc. The scanner is an
+      # exact devDependency, so the policy of ui/pnpm-workspace.yaml applies to it; no telemetry.
+      - name: Legacy web patterns (informative)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          DISABLE_TELEMETRY: "1"
+        run: pnpm exec modern-web-guidance legacy-scan src --json
+
   rust:
-    runs-on: [self-hosted, windows]
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).rust != 'reuse' }}
+    runs-on: windows-2025
     timeout-minutes: 40
     # Only this job: elsewhere the hub would pass it on to the children of its runs.
     env:
       TASKS_NVIM_DIR: ${{ github.workspace }}/engine/tasks.nvim
     steps:
-      # Actions are pinned by commit; the comment names the tag.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The Neovim of tools/nvim.lock, checked by its SHA256 before anything of it is used.
+      - name: Neovim of tools/nvim.lock
+        uses: WKDSteve/appkit/ci-kit/nvim@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
       # The pins must exist: a typo in engine.lock fails here, not later. Full clones: the test of the golden documents
       # reads them from the pinned commit (tests/golden_copy.rs).
       # tasks.nvim too: with it the engine writes a task's block in tests/engine.rs (TASKS_NVIM_DIR of this job).
@@ -67,13 +262,11 @@ jobs:
           git -C engine/lib.nvim checkout --quiet "$lib_commit"
           git clone --quiet https://github.com/WKDSteve/tasks.nvim engine/tasks.nvim
           git -C engine/tasks.nvim checkout --quiet "$tasks_commit"
-      - run: nvim --version | head -n1 && cargo --version && pnpm --version
-      - run: cargo fmt --all --check
+      - run: nvim --version | head -n1 && cargo --version
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # The tests of this job get a temp dir of their own, empty at the start: the shared one of the runner (the
-      # author's machine) holds the leftovers of earlier runs and the folders of other jobs, so a count in it would
-      # never be zero. TEMP and TMP are read on Windows, TMPDIR elsewhere. `New-Item` fails when the folder is there
-      # already, so "empty at the start" is checked, not assumed.
+      # The tests of this job get a temp dir of their own, empty at the start, so the count after them sees only what
+      # they left. TEMP and TMP are read on Windows, TMPDIR elsewhere. `New-Item` fails when the folder is there already,
+      # so "empty at the start" is checked, not assumed.
       - name: Temp dir of this job
         shell: pwsh
         run: |
@@ -105,127 +298,61 @@ jobs:
       - name: The install scripts left nothing in the temp dir
         run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP" --prefix testing-desktop-test-install
       - name: PSScriptAnalyzer on the scripts
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          # Only when the version is not there yet: the runners of this machine share the user's module folder, and
-          # `-Force` writes the module again while a job of another runner uses it ("currently in use", then a file
-          # of the module is missing and the step is red; run 43650895614).
-          if (-not (Get-Module -ListAvailable PSScriptAnalyzer | Where-Object { $_.Version -eq '1.24.0' })) {
-            Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
-          }
-          Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -ErrorAction Stop
           $found = Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Error, Warning
           $found | Format-Table -AutoSize | Out-String | Write-Output
           if ($found) { exit 1 }
 
-  # The supply chain: known advisories, licenses, sources, crate age.
-  supply-chain:
-    runs-on: [self-hosted, windows]
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
-        with:
-          persist-credentials: false
-      - run: cargo audit
-      - run: cargo deny check
-      # No crate version younger than a week (see tools/check-lock-age.py).
-      - run: python tools/check-lock-age.py --min-days 7
-      # appkit is the one git source: the commit Cargo.lock pins must be the one its tag names now.
-      - run: python tools/check-appkit-pin.py
-
-  ui:
-    runs-on: [self-hosted, windows]
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: ui
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
-        with:
-          persist-credentials: false
-      # The lockfile is the truth; the age and trust policy are in ui/pnpm-workspace.yaml. pnpm is the runner's own
-      # (a global install would change this machine on every run).
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      # A temp dir of this job, empty at the start, as in the job rust.
-      - name: Temp dir of this job
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP "job-temp-$env:GITHUB_JOB-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
-          "TEMP=$dir", "TMP=$dir", "TMPDIR=$dir", "JOB_TEMP=$dir" | Add-Content -Path $env:GITHUB_ENV
-      - run: pnpm test
-      # Not strict: Node and vitest may keep caches of their own in the temp dir; the folders of the tests count.
-      # This job's own defaults leave the shell to the runner (PowerShell), so it is named and the variable read its way.
-      - name: The tests left nothing in the temp dir
-        shell: pwsh
-        run: python ../tools/check-temp-leftovers.py --dir "$env:JOB_TEMP"
-      - run: pnpm build
-      # What the build ships has a number (measured 252 kB on 2026-11-21, about a tenth of room): a page that only grows
-      # is parsed at every start. Over it: find what grew before raising it.
-      - run: python ../tools/check-dist-size.py dist --budget 280
-      - run: pnpm mobile:build
-      # The page the phone shell bundles (it also holds the reader of an export folder): measured 413 kB on 2026-11-24,
-      # a tenth of room. Over it: find what grew before raising it.
-      - run: python ../tools/check-dist-size.py dist-mobile --budget 455
-      # The test sheets (TESTS/sheets, .testing.lua) at a fixed version of testing.nvim; --strict: a sheet that could
-      # not run is red here. They run from the repository root (the sheet's build is `pnpm --dir ui web:build`); nvim
-      # comes from the runner's PATH.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
-        with:
-          repository: WKDSteve/testing.nvim
-          ref: 10dcc98a63d41a2870572cd81e14c4ab2ca548ee
-          path: .deps/testing.nvim
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
-        with:
-          repository: WKDSteve/lib.nvim
-          ref: 37bf8bd87858ca84b26cf271605fab0679ddaddb
-          path: .deps/lib.nvim
-          persist-credentials: false
-      - name: Test sheets (browser)
-        working-directory: .
-        run: nvim -n -i NONE --headless -u NONE -l .deps/testing.nvim/scripts/testing.lua sheets run --all --root . --engine browser --strict
-        env:
-          LIB_NVIM_DIR: ${{ github.workspace }}/.deps/lib.nvim
-      - run: pnpm audit --audit-level high
-      # Informative only (never red): legacy web-platform patterns against the target in .mwgrc. The scanner is an
-      # exact devDependency, so the policy of ui/pnpm-workspace.yaml applies to it; no telemetry.
-      - name: Legacy web patterns (informative)
-        continue-on-error: true
-        env:
-          DISABLE_TELEMETRY: "1"
-        run: pnpm exec modern-web-guidance legacy-scan src --json
-
-  # testing mobil (mobile/, a Cargo project of its own): the shell on this machine's target, its tests, licenses, lock
-  # age and appkit pin. The Android build itself runs on the private machine by hand (docs/MOBILE.md, MREL-06).
+  # testing mobil (mobile/, a Cargo project of its own): the shell on this machine's target and its tests. Its supply
+  # chain is checked in hygiene. The Android build itself runs on the private machine by hand (docs/MOBILE.md, MREL-06).
   mobile:
-    runs-on: [self-hosted, windows]
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).mobile != 'reuse' }}
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: mobile
       # The shell bundles the page (tauri::generate_context! reads ui/dist-mobile when it is compiled).
       - run: pnpm --dir ui install --frozen-lockfile && pnpm --dir ui mobile:build
-      - run: cargo fmt --manifest-path mobile/Cargo.toml --check
       - run: cargo clippy --manifest-path mobile/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path mobile/Cargo.toml --locked
-      - run: cargo deny --manifest-path mobile/Cargo.toml check
-      - run: python tools/check-lock-age.py --min-days 7 --lock mobile/Cargo.lock
-      - run: python tools/check-appkit-pin.py --lock mobile/Cargo.lock
       # The signing script of the development APK, with a throwaway key; `n/a` where the Android tools are not installed.
       - run: pwsh -NoProfile -File scripts/test-android-sign.ps1
 
   # The browser tests: the binary, the real engine (a real Neovim and the pinned testing.nvim, which makes the results
-  # by real runs), the system's Chrome, axe in both colour schemes, and a repository with hostile output.
+  # by real runs), the system's Chrome, axe in both colour schemes, and a repository with hostile output. Then the page
+  # of the web variant and the test sheets.
   e2e:
-    runs-on: [self-hosted, windows]
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).e2e != 'reuse' }}
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Neovim of tools/nvim.lock
+        uses: WKDSteve/appkit/ci-kit/nvim@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
       - name: Fetch the pinned engine (testing.nvim), lib.nvim and tasks.nvim
         run: |
           commit="$(sed -n 's/^commit *= *//p' engine.lock)"
@@ -241,6 +368,7 @@ jobs:
           git -C engine/tasks.nvim checkout --quiet "$tasks_commit"
       # In this order: the binary embeds the page (ui/e2e/hub.ts refuses a binary with an older one).
       - name: Build the page, then the binary that embeds it
+        id: build
         run: |
           pnpm --dir ui install --frozen-lockfile
           pnpm --dir ui build
@@ -255,10 +383,13 @@ jobs:
           New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
           "TEMP=$dir", "TMP=$dir", "TMPDIR=$dir", "JOB_TEMP=$dir" | Add-Content -Path $env:GITHUB_ENV
       - name: Browser tests (Playwright, axe, hostile output)
+        id: e2e
         working-directory: ui
         run: pnpm e2e
       # The web variant: the single file, opened from disk, on the golden export. No hub.
       - name: The page of the web variant (file://, no request, no violation of its policy)
+        id: web
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: ui
         run: |
           pnpm web:build
@@ -271,10 +402,33 @@ jobs:
       # The hub's folder and the state file of the run are gone (ui/e2e/cleanup.ts). Not strict: Chrome and
       # Playwright keep caches of their own in the temp dir.
       - name: The browser tests left nothing in the temp dir
+        if: ${{ !cancelled() && steps.e2e.outcome == 'success' && steps.web.outcome == 'success' }}
         run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP"
+      # The test sheets (TESTS/sheets, .testing.lua) at a fixed version of testing.nvim; --strict: a sheet that could
+      # not run is red here. They run from the repository root (the sheet's build is `pnpm --dir ui web:build`). A red
+      # browser test does not hide them: they wait for the build.
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          repository: WKDSteve/testing.nvim
+          ref: 10dcc98a63d41a2870572cd81e14c4ab2ca548ee
+          path: .deps/testing.nvim
+          persist-credentials: false
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          repository: WKDSteve/lib.nvim
+          ref: 37bf8bd87858ca84b26cf271605fab0679ddaddb
+          path: .deps/lib.nvim
+          persist-credentials: false
+      - name: Test sheets (browser)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: nvim -n -i NONE --headless -u NONE -l .deps/testing.nvim/scripts/testing.lua sheets run --all --root . --engine browser --strict
+        env:
+          LIB_NVIM_DIR: ${{ github.workspace }}/.deps/lib.nvim
       # A failed browser test leaves its trace (network, DOM, console) to read instead of a guess.
       - name: Traces of failed browser tests
-        if: failure()
+        if: ${{ !cancelled() && (steps.e2e.outcome == 'failure' || steps.web.outcome == 'failure') }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1 (node24)
         with:
           name: playwright-traces
@@ -283,24 +437,3 @@ jobs:
             ui/test-results-web
           if-no-files-found: ignore
           retention-days: 14
-
-  # A control or invisible character in a tracked text file is refused; the tools test themselves.
-  hygiene:
-    runs-on: [self-hosted, windows]
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
-        with:
-          persist-credentials: false
-      - run: python -m unittest discover tools
-      - run: python tools/check-control-chars.py
-      # The guards of the Linux and macOS legs of the rolling build and the release (tools/check-rolling-workflow.py).
-      - run: python tools/check-rolling-workflow.py
-      # A colour the CSS of the page states is a token of appkit-ui or of the palette of this app (the same check
-      # runs in appkit).
-      - run: python tools/check-color-literals.py --tokens ui/src/palette.css
-      # Every process the hub starts goes through appkit_core::child (no console window, bound to the hub, named in
-      # its log; docs/PROCESSES.md of appkit, where the same check runs). tools/process-starts.allow names exceptions.
-      - run: python tools/check-process-starts.py
-      # The shell scripts of the repository (NREL-16): ShellCheck is on the runner (`scoop install shellcheck`).
-      - run: shellcheck scripts/*.sh

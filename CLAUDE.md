@@ -46,6 +46,11 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
 - Die Maschine ist der Engpass (mehrere Sitzungen, die Runner laufen auf demselben Rechner): schwere Läufe
   (`cargo test`, `pnpm e2e`) nacheinander und im Hintergrund. Unter Last flackern einzelne Tests: erst einzeln
   wiederholen und den Trace lesen (`ui/test-results*/`), dann ändern.
+- Ausnahme von der niedrigen Priorität: `pnpm e2e` hebt sich unter Windows vor dem Start des Hubs selbst auf Normal
+  (`ui/e2e/priority.ts`, geprüft von `e2e/priority.spec.ts`), auch wenn es über den Starter mit niedriger Priorität
+  läuft. Ein BelowNormal-Prozess bekommt unter Windows keine CPU, solange Prozesse normaler Priorität jeden Kern füllen,
+  und Hub und Engine erben die Priorität: ein Engine-Aufruf von 0,2 s dauerte so bis zu 78 s (24 Brenner auf 12
+  Kernen, 2026-11-29), bei Normal 3–5 s. Gegen dieses Verhungern hilft keine längere Wartezeit.
 - Der Hosted-CI-Lauf eines Pushs auf main erscheint bei GitHub manchmal erst zehn Minuten später. Vor einem
   Handstart (`workflow_dispatch`) so lange warten, sonst läuft die CI doppelt.
 

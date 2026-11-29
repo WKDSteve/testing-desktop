@@ -16,3 +16,5 @@ mobile = @common,mobile,ui,scripts
 e2e = @common,crates,scripts,assets,ui,TESTS,.testing.lua
 # No paths: hygiene runs for every new tree (it is the cheap one, and it reads the whole tree).
 hygiene =
+# No paths either: an allowance of mobile/lock-age-allow.json ends on a day, so the same lock files can turn red.
+lock-age =

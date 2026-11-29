@@ -13,6 +13,7 @@
 #   (shown as "reuse" in the summary of plan, and as skipped in the run, never silently green). The paths of every job
 #   are named once, in .github/ci-plan.txt, not as filters per job. A run by hand with `full` takes nothing over.
 # - hygiene (Linux): the quick checks, formatting and the supply chain of both Cargo projects; red within two minutes.
+# - lock-age (Linux): the age of every crate of both lock files, beside hygiene (crates.io is slow without the cache).
 # - ui (Linux): the page's own checks, unit tests, the builds and their budgets.
 # - rust (Windows): clippy, the Rust tests against a real Neovim and the pinned engine, the release build as a window
 #   program, the install scripts.
@@ -132,21 +133,37 @@ jobs:
         run: cargo deny check
       - if: ${{ !cancelled() }}
         run: cargo deny --manifest-path mobile/Cargo.toml check
-      # No crate version younger than a week (see tools/check-lock-age.py), for both lock files. Their publication
-      # dates are kept between runs in the cache of GitHub: a hosted runner starts without them, and crates.io answers
-      # one request a second. The cache is the repository's and its branch's: a branch ci/<name> reads the dates of main
-      # but cannot write them, and nothing in this job builds a crate (no build script runs here).
-      # Not yet appkit ci-kit/lock-age: the kit of v0.88.0 saves the cache after a failed run too, which this job does
-      # not (below); it moves to the kit once a tag carries the fix.
+      # appkit is the one git source: the commit Cargo.lock pins must be the one its tag names now.
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-appkit-pin.py
+      - if: ${{ !cancelled() }}
+        run: python3 tools/check-appkit-pin.py --lock mobile/Cargo.lock
+
+  # No crate version younger than a week (see tools/check-lock-age.py), for both lock files. A job of its own beside
+  # hygiene: crates.io answers one request a second, and without the dates of an earlier run the two lock files took
+  # more than the ten minutes of hygiene (run 46316382346). The dates are kept between runs in the cache of GitHub; the
+  # cache is the repository's and its branch's: a branch ci/<name> reads the dates of main but cannot write them, and
+  # nothing in this job builds a crate (no build script runs here). It runs for every new tree (no paths in the plan
+  # file): an allowance in mobile/lock-age-allow.json ends on a day, so the same files can turn red.
+  # Not yet appkit ci-kit/lock-age: the kit of v0.88.0 saves the cache after a failed run too, which this job does not
+  # (below); it moves to the kit once a tag carries the fix.
+  lock-age:
+    needs: plan
+    # A name with a hyphen is read by index: `.lock-age` would be a minus.
+    if: ${{ fromJSON(needs.plan.outputs.results)['lock-age'] != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
       - id: lock-age-cache
-        if: ${{ !cancelled() }}
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/lock-age-cache.json
           key: lock-age-${{ hashFiles('Cargo.lock', 'mobile/Cargo.lock') }}
           restore-keys: lock-age-
       - id: lock-age
-        if: ${{ !cancelled() }}
         env:
           LOCK_AGE_CACHE: ${{ runner.temp }}/lock-age-cache.json
         run: |
@@ -155,16 +172,11 @@ jobs:
       # Saved only after a run that went through: the script keeps the dates it has found even when it stops half way
       # (crates.io refuses), and a half cache under the key of the lock files would be a hit for every later run, which
       # then asks again for the missing ones and never saves them.
-      - if: ${{ !cancelled() && steps.lock-age.outcome == 'success' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
+      - if: ${{ steps.lock-age.outcome == 'success' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/lock-age-cache.json
           key: lock-age-${{ hashFiles('Cargo.lock', 'mobile/Cargo.lock') }}
-      # appkit is the one git source: the commit Cargo.lock pins must be the one its tag names now.
-      - if: ${{ !cancelled() }}
-        run: python3 tools/check-appkit-pin.py
-      - if: ${{ !cancelled() }}
-        run: python3 tools/check-appkit-pin.py --lock mobile/Cargo.lock
 
   ui:
     needs: plan

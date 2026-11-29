@@ -41,6 +41,9 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        // Every test starts here, before its engine: a run started at BelowNormal goes back to normal, which each
+        // Neovim it starts inherits (under Windows such a process gets no CPU on a loaded machine; crates/test-priority).
+        test_priority::raise_to_normal().expect("the priority of the test process");
         let dir = Scratch::new("engine");
         for (name, _) in REPOS {
             let repo = dir.join("root").join(name);
@@ -116,6 +119,18 @@ async fn engine_or_skip(root: &Path) -> Option<CliEngine> {
 
 fn json(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
+}
+
+/// A test of the real engine started at BelowNormal runs at normal priority once its fixture is made, before any
+/// engine starts: under Windows a BelowNormal Neovim got no CPU beside 24 busy editors on 12 cores, and 9 of the 12
+/// tests here failed. The class belongs to the whole process; the other tests raise it again in their fixture.
+#[cfg(windows)]
+#[test]
+fn a_test_started_below_normal_starts_its_engine_at_normal_priority() {
+    use test_priority::Class;
+    test_priority::set(Class::BelowNormal).unwrap();
+    let _fx = Fixture::new();
+    assert_eq!(test_priority::current().unwrap(), Class::Normal);
 }
 
 /// The real engine takes the token on stdin and says that it does. The repositories of the root have no remote, so no

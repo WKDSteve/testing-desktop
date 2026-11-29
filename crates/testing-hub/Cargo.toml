@@ -34,6 +34,8 @@ serde_json = "1"
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "signal", "process", "time", "io-util", "fs"] }
 
 [dev-dependencies]
+# The tests that start the real engine raise a run started at BelowNormal back to normal (crates/test-priority).
+test-priority = { path = "../test-priority" }
 appkit-scratch.workspace = true
 appkit-testkit.workspace = true
 # A test phone signs its login and the confirmation of a rerun (tests/phone.rs), as the hub checks them.

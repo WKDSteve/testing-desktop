@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/testing-hub"]
+members = ["crates/testing-hub", "crates/test-priority"]
 # The shell of testing mobil is a Cargo project of its own (Tauri, Android): mobile/Cargo.toml.
 exclude = ["mobile"]
 

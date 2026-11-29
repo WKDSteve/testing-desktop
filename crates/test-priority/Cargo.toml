@@ -1,0 +1,24 @@
+[package]
+name = "test-priority"
+version = "0.1.0"
+description = "The CPU priority class of a test process of testing-desktop under Windows (tests only, never shipped)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+# Not the lints of the workspace: they forbid unsafe code, and the priority class of a process is set through the
+# Windows API only (src/lib.rs says why it is allowed here). Everything else of the workspace's lints holds.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+
+# The version the lock holds already (through tokio and appkit): nothing new is fetched.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }

@@ -10,6 +10,15 @@ import { origin } from './hub';
 
 test.use({ locale: 'en-US' });
 
+// What the page waits for after a click that asks the real engine (the sheets of a repository, a run that starts, a
+// step, a request built for an AI): an answer the hub gives up to 165 s for (ENGINE_TIMEOUT and its margin). A call of
+// the engine takes 0.2 s on an idle machine and 3 to 5 s on a loaded one (24 busy editors of normal priority on 12
+// cores, 2026-11-29); there the list of sheets came after 30 s and a run stood before its first step after 33 s, which
+// failed the 15 s of the config and the 30 s that stood here. The test asks whether the state comes, not how fast.
+const ENGINE = { timeout: 120_000 };
+// A test holds several such waits; on that loaded machine one took 72 s of the 60 s of the config.
+test.describe.configure({ timeout: 300_000 });
+
 const state = (): { config: string; token: string; root: string } =>
   JSON.parse(readFileSync(STATE, 'utf8')) as { config: string; token: string; root: string };
 
@@ -39,12 +48,12 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   const seen = await watch(page);
   await openRepository(page);
   // The sheets of the repository, by name; the one of the tests is there.
-  await expect(page.getByRole('heading', { name: 'Test sheets' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Test sheets' })).toBeVisible(ENGINE);
   await page.getByRole('button', { name: 'Step through smoke' }).click();
 
   // The run: the page shows the sheet and waits before its first step.
-  await expect(page.getByRole('heading', { name: /alpha smoke/ })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('paused before step 1', { timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: /alpha smoke/ })).toBeVisible(ENGINE);
+  await expect(page.getByRole('status')).toContainText('paused before step 1', ENGINE);
   const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
   await expect(steps).toHaveCount(2);
   await expect(steps.nth(0)).toContainText('set the value');
@@ -61,7 +70,7 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   await expect(page.getByRole('button', { name: 'What does its result mean?' })).toBeDisabled();
   await page.getByRole('button', { name: 'What does this step do?' }).click();
   // testing.nvim built the request (the real engine): the page shows all of it and where it goes: nowhere from here.
-  await expect(page.getByRole('heading', { name: 'Request about step 1: What does this step do?' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Request about step 1: What does this step do?' })).toBeVisible(ENGINE);
   await expect(page.getByText('Goes to: nowhere from this page.')).toBeVisible();
   const request = page.getByLabel('The whole request, instruction and question');
   await expect(request).toContainText('You explain one step of a test sheet of testing.nvim');
@@ -79,14 +88,14 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
 
   // One step: it passes, and the tile shows the screen of the child editor as text.
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText('paused before step 2', { timeout: 30_000 });
+  await expect(page.getByRole('status').first()).toContainText('paused before step 2', ENGINE);
   await expect(steps.nth(0)).toContainText('pass');
   await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible();
   await expect(page.getByText('Screen', { exact: true })).toBeVisible();
   // Now that step 1 ran, its result can be asked about: the request says what it did.
   await expect(explain).toHaveAttribute('open', '');
   await page.getByRole('button', { name: 'What does its result mean?' }).click();
-  await expect(page.getByRole('heading', { name: 'Request about step 1: What does its result mean?' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Request about step 1: What does its result mean?' })).toBeVisible(ENGINE);
   await expect(page.getByLabel('The whole request, instruction and question')).toContainText('It ran: pass in');
 
   // A note: too long in bytes is said, not sent; it belongs to the step the run stands before, and its tile shows it.
@@ -115,13 +124,13 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await field.fill('  the value looks right ');
   await page.getByRole('button', { name: 'Add note', exact: true }).click();
-  await expect(page.getByText('Note: the value looks right')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Note: the value looks right')).toBeVisible(ENGINE);
   await expect(page.getByRole('heading', { name: 'Step 2, expect' })).toBeVisible();
   await expect(page.getByLabel('Note on the step where the run stands')).toHaveValue('');
 
   // On to the end: green, and the run counts.
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('finished: pass', { timeout: 30_000 });
+  await expect(page.getByRole('status')).toContainText('finished: pass', ENGINE);
   await expect(steps.nth(1)).toContainText('pass');
   await expect(page.getByText('This run counts as a verdict.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
@@ -146,9 +155,9 @@ test('a run can be aborted, and a sheet the engine does not know is refused with
   const seen = await watch(page);
   await openRepository(page);
   await page.getByRole('button', { name: 'Step through smoke' }).click();
-  await expect(page.getByRole('status')).toContainText('paused before step 1', { timeout: 30_000 });
+  await expect(page.getByRole('status')).toContainText('paused before step 1', ENGINE);
   await page.getByRole('button', { name: 'Abort', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('finished: aborted', { timeout: 30_000 });
+  await expect(page.getByRole('status')).toContainText('finished: aborted', ENGINE);
   await expect(page.getByText('does not count as a verdict')).toBeVisible();
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);
@@ -222,7 +231,7 @@ test('the question of a sheet is a popover that stays until it is answered, and 
   await page.getByRole('button', { name: 'Step through ask' }).click();
   // The only step of the sheet is the question: the run stops at it as soon as it opens
   const question = page.getByRole('dialog', { name: 'Question of the sheet' });
-  await expect(question).toBeVisible({ timeout: 30_000 });
+  await expect(question).toBeVisible(ENGINE);
   await expect(question).toContainText('Does the value look right?');
   // The popover is open in the top layer, and the focus is in its answer field
   await expect(question).toHaveAttribute('popover', 'manual');
@@ -248,7 +257,7 @@ test('the question of a sheet is a popover that stays until it is answered, and 
   // The answer closes it and gives the focus back
   await question.getByRole('button', { name: 'Yes' }).click();
   await expect(question).toHaveCount(0);
-  await expect(page.getByRole('status')).toContainText('finished', { timeout: 30_000 });
+  await expect(page.getByRole('status')).toContainText('finished', ENGINE);
 
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);

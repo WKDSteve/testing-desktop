@@ -65,7 +65,7 @@ one replaces it.
   file must be for you only), else the hub takes `gh auth token` once at its start (`gh` from a folder of `PATH`). Without either the columns say "not asked", and Help says why. `"ask_github": false` switches it off.
   The hub asks GitHub at most once a minute per repository, however often a page reads.
 - **The state of testing.nvim**: `state_dir` of `config.json` or `TESTING_DESKTOP_STATE_DIR`, by default the state folder
-  of Neovim (`%LOCALAPPDATA%\nvim-data`).
+  of Neovim (`%XDG_STATE_HOME%\nvim-data`, without the variable `%LOCALAPPDATA%\nvim-data`).
 - **The vault of the tasks** (optional): `tasks_vault` of `config.json` or `TESTING_DESKTOP_TASKS_VAULT`, a whole
   path. There is no default: only with it a run of a task's test sheets writes its result into the task
   ([below](#the-result-of-a-tasks-sheets-in-the-task)).

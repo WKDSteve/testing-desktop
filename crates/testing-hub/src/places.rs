@@ -23,9 +23,11 @@ const TASKS: AppIdentity = AppIdentity {
 /// The file of the data classes of this device.
 pub const AREAS_FILE: &str = "areas.json";
 
-/// `stdpath('state')` of Neovim for this environment: `NVIM_APPNAME` (default `nvim`) below
-/// `%LOCALAPPDATA%` with `-data` on Windows, below `$XDG_STATE_HOME` or `~/.local/state` elsewhere.
-/// `None` when the variables it needs are not set.
+/// `stdpath('state')` of Neovim for this environment: `NVIM_APPNAME` (default `nvim`) with `-data`
+/// below `$XDG_STATE_HOME` or else `%LOCALAPPDATA%` on Windows (Neovim reads the variable there
+/// too; the machine sets it to keep the state out of `AppData`, which the Claude desktop app
+/// redirects for its sessions), below `$XDG_STATE_HOME` or `~/.local/state` elsewhere. `None` when
+/// the variables it needs are not set.
 #[must_use]
 pub fn nvim_state_dir(env: &Env) -> Option<PathBuf> {
     let app = env
@@ -34,7 +36,8 @@ pub fn nvim_state_dir(env: &Env) -> Option<PathBuf> {
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| "nvim".to_owned());
     if cfg!(windows) {
-        env.path("LOCALAPPDATA")
+        env.path("XDG_STATE_HOME")
+            .or_else(|| env.path("LOCALAPPDATA"))
             .map(|b| b.join(format!("{app}-data")))
     } else {
         env.path("XDG_STATE_HOME")
@@ -113,11 +116,22 @@ mod tests {
             ("HOME", "/home/u"),
         ]);
         let want = if cfg!(windows) {
-            PathBuf::from("/local").join("nvim-data")
+            PathBuf::from("/xdg/state").join("nvim-data")
         } else {
             PathBuf::from("/xdg/state").join("nvim")
         };
         assert_eq!(nvim_state_dir(&env), Some(want));
+        // Without XDG_STATE_HOME: %LOCALAPPDATA% on Windows, as Neovim does.
+        let plain = Env::from_pairs([("LOCALAPPDATA", "/local"), ("HOME", "/home/u")]);
+        let want = if cfg!(windows) {
+            PathBuf::from("/local").join("nvim-data")
+        } else {
+            PathBuf::from("/home/u")
+                .join(".local")
+                .join("state")
+                .join("nvim")
+        };
+        assert_eq!(nvim_state_dir(&plain), Some(want));
         let named = Env::from_pairs([
             ("LOCALAPPDATA", "/local"),
             ("HOME", "/home/u"),

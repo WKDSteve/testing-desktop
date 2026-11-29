@@ -172,8 +172,10 @@ repositories it shows are those below `vault` of `config.json`, else `TESTING_RE
 The engine runs as a child with only a few variables of the environment, so the hub tells it where to read:
 
 - `state_dir` (or `TESTING_DESKTOP_STATE_DIR`): the state folder of testing.nvim, `stdpath('state')` of the Neovim
-  that runs the tests; by default `%LOCALAPPDATA%\nvim-data` (`$XDG_STATE_HOME/nvim` or `~/.local/state/nvim`;
-  `NVIM_APPNAME` is followed).
+  that runs the tests; by default `%XDG_STATE_HOME%\nvim-data`, without the variable `%LOCALAPPDATA%\nvim-data`, as
+  Neovim reads it on Windows (`$XDG_STATE_HOME/nvim` or `~/.local/state/nvim` elsewhere; `NVIM_APPNAME` is followed).
+  Tests run from the Claude desktop app write new files below `AppData\Local` only into the app's own redirected
+  folder, which a hub started from outside never sees: `XDG_STATE_HOME` outside `AppData` keeps both on one folder.
 - `areas` (or `TESTING_DESKTOP_AREAS`): the `areas.json` of the data classes of this device; by default the one of
   tasks-desktop (`%APPDATA%\tasks-desktop\areas.json`). Only the `public` and `internal` repositories it names are
   shown; without the file none is.

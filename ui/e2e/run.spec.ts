@@ -3,6 +3,7 @@ import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
+import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
 // A run through the engine from the page, against the real hub and the real engine (e2e/hub.ts): the spec files of
 // alpha.nvim run through testing.nvim's command line, the page follows the run to its verdict and shows the end of
@@ -10,6 +11,9 @@ import { origin } from './hub';
 // console.
 
 test.use({ locale: 'en-US' });
+
+// Its waits for the real engine have the patience of e2e/patience.ts.
+test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });
 
 const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
 
@@ -49,8 +53,8 @@ test('the spec files of a repository run through the engine from the page, to th
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
-  await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Run', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible(ENGINE);
+  await expect(page.getByRole('heading', { name: 'Run', exact: true })).toBeVisible(ENGINE);
 
   // A file text the hub would refuse is said, not sent.
   const field = page.getByLabel('Spec files whose name holds');
@@ -73,7 +77,7 @@ test('the spec files of a repository run through the engine from the page, to th
   // The spec of alpha.nvim is red: the run says so, with the case in the end of what the engine wrote.
   await field.fill('alpha');
   await page.getByRole('button', { name: 'Run these files' }).click();
-  await expect(page.getByText(/Last run, the spec files with .alpha.: red\./)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Last run, the spec files with .alpha.: red\./)).toBeVisible(ENGINE);
   await expect(page.getByText('The end of what testing.nvim wrote')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run the suite' })).toBeEnabled();
 
@@ -116,7 +120,7 @@ test("a run of a task's sheets says under its verdict what became of the task's 
   await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
   await page.goto('/');
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
-  await expect(page.getByText('Last run, the test sheets of alpha.nvim/try-it: the sheets are green, but the task was not written.')).toBeVisible();
+  await expect(page.getByText('Last run, the test sheets of alpha.nvim/try-it: the sheets are green, but the task was not written.')).toBeVisible(ENGINE);
   await expect(page.getByText('The result is not in the task: testing.nvim could not write it (failed).')).toBeVisible();
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
@@ -155,7 +159,7 @@ test(`a run under way can be aborted from the page, and then reads as stopped ($
   await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
   await page.goto('/');
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
-  await expect(page.getByText('A run is under way: the suite.')).toBeVisible();
+  await expect(page.getByText('A run is under way: the suite.')).toBeVisible(ENGINE);
   // While it runs nothing else can be started, and the one thing to do is to end it.
   await expect(page.getByRole('button', { name: 'Run the suite' })).toBeDisabled();
   const abort = page.getByRole('button', { name: 'Abort the run' });

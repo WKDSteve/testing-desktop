@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixture';
+import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 import AxeBuilder from '@axe-core/playwright';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
@@ -31,6 +32,9 @@ async function watch(page: Page): Promise<{ errors: string[]; foreign: string[];
   await watchViolations(page);
   return { errors, foreign, fleetReads: () => reads };
 }
+
+// Its waits for the real engine have the patience of e2e/patience.ts.
+test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });
 
 async function openPaired(page: Page): Promise<void> {
   await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
@@ -87,17 +91,17 @@ test('a run in a terminal shows on the page without anyone asking, also in the r
   await expect(row).toContainText('green');
   await page.getByRole('button', { name: 'beta.nvim' }).click();
   // Read before the run is written: the read of the opening would show it too, and the event would have proven nothing.
-  await expect(page.locator('.summary')).toBeVisible();
+  await expect(page.locator('.summary')).toBeVisible(ENGINE);
   const reads = seen.fleetReads();
   try {
     writeRun(root, 'beta.nvim', ['describe("beta", function()', '  it("broke", function()', '    assert.is_true(false)', '  end)', 'end)'].join('\n'));
-    await expect(page.locator('ol.cases').getByText('broke').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('ol.cases').getByText('broke').first()).toBeVisible(ENGINE);
     expect(seen.fleetReads()).toBeGreaterThan(reads);
   } finally {
     writeRun(root, 'beta.nvim', BETA_SPEC);
   }
   // It is no red case any more; the log of the runs still says that it was.
-  await expect(page.locator('ol.cases').getByText('broke')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('ol.cases').getByText('broke')).toHaveCount(0, ENGINE);
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
@@ -115,21 +119,21 @@ test('a repository shows its red cases with what was expected and what came', as
   const seen = await watch(page);
   await openPaired(page);
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
-  await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible(ENGINE);
+  await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible(ENGINE);
   const item = page.getByRole('listitem').filter({ hasText: 'alpha › adds' });
-  await expect(item).toBeVisible();
+  await expect(item).toBeVisible(ENGINE);
   await expect(item).toContainText('Expected');
   await expect(item).toContainText('3');
   await expect(item).toContainText('Actual');
   await expect(item).toContainText('2');
   // The log of the runs: this run was made for the test, so it is there, with its result.
-  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible(ENGINE);
   const runs = page.getByRole('table').filter({ hasText: 'Duration' });
   await expect(runs.getByRole('row').nth(1)).toContainText('red');
   // The findings of the same run: read by their own route, shown below the cases.
-  await expect(page.getByRole('heading', { name: 'Findings' })).toBeVisible();
-  await expect(page.locator('ul.findings > li').filter({ hasText: 'alpha' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Findings' })).toBeVisible(ENGINE);
+  await expect(page.locator('ul.findings > li').filter({ hasText: 'alpha' }).first()).toBeVisible(ENGINE);
   await page.getByRole('button', { name: /All repositories/ }).click();
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
   expect(seen.errors).toEqual([]);
@@ -140,9 +144,9 @@ test('hostile output of a test is shown as text: no markup runs, reordering char
   const seen = await watch(page);
   await openPaired(page);
   await page.getByRole('button', { name: 'hostile.nvim' }).click();
-  await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible(ENGINE);
   const detail = page.locator('main');
-  await expect(detail).toContainText('<img src=x onerror=window.__xss=1>');
+  await expect(detail).toContainText('<img src=x onerror=window.__xss=1>', ENGINE);
   await expect(detail).toContainText('<svg onload=window.__xss=3>');
   await expect(detail).toContainText('⟦U+202E⟧');
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
@@ -150,7 +154,7 @@ test('hostile output of a test is shown as text: no markup runs, reordering char
   await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0);
   await expect(page.locator('main img, main svg:not([aria-hidden])')).toHaveCount(0);
   // The findings carry the same output: as text too, and without a link made of it.
-  await expect(page.locator('ul.findings > li').first()).toBeVisible();
+  await expect(page.locator('ul.findings > li').first()).toBeVisible(ENGINE);
   await expect(page.locator('ul.findings a')).toHaveCount(0);
   // Two cases of one name (one id twice) are both there, and the page did not stop over them.
   await expect(page.locator('ol.cases > li').filter({ hasText: '› twice' })).toHaveCount(2);
@@ -167,7 +171,7 @@ test('the palette opens a repository by its name and filters the red ones', asyn
   await expect(box).toBeVisible();
   await box.fill('alph');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible(ENGINE);
   await expect(page.getByRole('combobox')).toHaveCount(0);
 
   await page.keyboard.press('Control+k');
@@ -177,7 +181,7 @@ test('the palette opens a repository by its name and filters the red ones', asyn
   await expect(page.getByLabel('Only red')).toBeChecked();
   // The help menu says which engine answers.
   await page.getByRole('menubar').getByRole('menuitem', { name: 'Help' }).click();
-  await expect(page.getByRole('menu')).toContainText('testing.nvim');
+  await expect(page.getByRole('menu')).toContainText('testing.nvim', ENGINE);
   // And why the CI columns say "not asked": this hub is told not to ask (`ask_github`).
   await expect(page.getByRole('menu')).toContainText('not asked, switched off');
   // And that a run of a task's sheets writes into no task here: this hub was given no vault of the tasks.
@@ -205,7 +209,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await repo.focus();
     await expectAccessible(page, `overview, focus (${scheme})`);
     await repo.click();
-    await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible(ENGINE);
     await expectAccessible(page, `repository (${scheme})`);
   });
 }

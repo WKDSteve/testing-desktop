@@ -3,6 +3,7 @@ import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
+import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
 // A test sheet step by step, against the real hub and the real engine (e2e/hub.ts): the sheet of alpha.nvim runs in a
 // child editor nobody sees, the page shows its steps, runs them on request and shows what each left. The page asks
@@ -10,14 +11,8 @@ import { origin } from './hub';
 
 test.use({ locale: 'en-US' });
 
-// What the page waits for after a click that asks the real engine (the sheets of a repository, a run that starts, a
-// step, a request built for an AI): an answer the hub gives up to 165 s for (ENGINE_TIMEOUT and its margin). A call of
-// the engine takes 0.2 s on an idle machine and 3 to 5 s on a loaded one (24 busy editors of normal priority on 12
-// cores, 2026-11-29); there the list of sheets came after 30 s and a run stood before its first step after 33 s, which
-// failed the 15 s of the config and the 30 s that stood here. The test asks whether the state comes, not how fast.
-const ENGINE = { timeout: 120_000 };
-// A test holds several such waits; on that loaded machine one took 72 s of the 60 s of the config.
-test.describe.configure({ timeout: 300_000 });
+// Its waits for the real engine have the patience of e2e/patience.ts.
+test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });
 
 const state = (): { config: string; token: string; root: string } =>
   JSON.parse(readFileSync(STATE, 'utf8')) as { config: string; token: string; root: string };

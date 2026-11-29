@@ -245,6 +245,8 @@ jobs:
           pnpm --dir ui install --frozen-lockfile
           pnpm --dir ui build
           cargo build --locked
+      # The binary is built again exactly when ui/dist changed (crates/testing-hub/build.rs); puts ui/dist back as it was.
+      - run: python tools/check-hub-rebuild.py
       # A temp dir of this job, empty at the start, as in the job rust.
       - name: Temp dir of this job
         shell: pwsh

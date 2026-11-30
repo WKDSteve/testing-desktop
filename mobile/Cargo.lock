@@ -50,7 +50,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.89.0#3ff46197239749472fa26c85a2db5d7fafcc4469"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.90.1#ee62ddf701bde58c6efa43e7d1312913cc5d4af7"
 dependencies = [
  "getrandom 0.4.3",
  "p256",
@@ -3651,7 +3651,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-appkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.89.0#3ff46197239749472fa26c85a2db5d7fafcc4469"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.90.1#ee62ddf701bde58c6efa43e7d1312913cc5d4af7"
 dependencies = [
  "serde",
  "serde_json",

@@ -115,7 +115,8 @@ new engine.
   `start` and `autostart` are never started there, and a clean Windows account is step 5 of a release.
 - Without an engine the tests of the real engine say `skipped` and prove nothing: that is the run without
   `TESTING_HUB_REQUIRE_ENGINE=1` on a machine without testing.nvim. CI is the evidence.
-- Only Windows is built and tested; the paths for Linux and macOS in the program and in `uninstall.sh` have no CI run.
+- Linux and macOS are built, installed and uninstalled by the CI (`scripts/test-install.sh` in a throw-away HOME), but
+  the program has never been started on a real Mac (task `testing-desktop/abnahme-macos-archiv-auf-einem-mac-installieren-und`).
 
 ## Shared kit (`appkit`)
 

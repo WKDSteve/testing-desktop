@@ -10,7 +10,7 @@ machine.
 | ---- | ---- |
 | `testing-hub-X.Y.Z-x86_64-pc-windows-msvc.zip` | the program for Windows |
 | `testing-hub-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | the program for Linux (x86-64) |
-| `testing-hub-X.Y.Z-aarch64-apple-darwin.tar.gz` | the program for macOS on Apple silicon (experimental: missing when its build failed) |
+| `testing-hub-X.Y.Z-aarch64-apple-darwin.tar.gz` | the program for macOS on Apple silicon |
 | `install.ps1`, `install.sh` | the install scripts of appkit's release-kit, stamped for this tag: they install exactly this release |
 | `uninstall.ps1`, `uninstall.sh` | the scripts of `scripts/` at this tag |
 | `SHA256SUMS` | the checksum of every file above |
@@ -40,8 +40,8 @@ disagree, so a raised appkit tag raises them too.
    - builds the interface and then the program for Windows, packs it, unpacks it again in
      another folder to ask it for its version, and runs the install script of the release-kit and
      the uninstall script against it in a folder of their own (`build`, rule `NREL-12`); the same for
-     Linux and macOS on hosted runners with `install.sh` (`build-unix`; macOS is experimental and may be
-     missing from the draft),
+     Linux and macOS on hosted runners with `install.sh` (`build-unix`; all three are required, a
+     draft is never cut without one of them),
    - makes the draft with the notes of `.github/release-notes.md` (`{tag}` in them becomes the tag; the
      notes stay on the page when it is published, so they say nothing about being a draft) and adds the
      archive, the stamped install script, the uninstall script and `SHA256SUMS` (`publish`).
@@ -89,7 +89,7 @@ testing-web no longer says "Not built yet", and the tile of hub-desktop gets its
 ## The rolling build
 
 After every green `ci` run on `main`, `rolling.yml` builds the program of exactly that commit (the
-interface first, then `cargo build --release --locked`) for Windows, Linux and macOS (experimental) and
+interface first, then `cargo build --release --locked`) for Windows, Linux and macOS and
 replaces the files of
 the pre-release `latest`. It is for looking at the newest state with a click, not a release: no
 version tag, not signed. `testing-hub --version` names the commit (`testing-hub 0.1.0 (build abc1234)`).
@@ -144,7 +144,7 @@ a tag stays "queued" (no red mark, discarded after 24 h).
   code on the runner's machine. Fork pull requests also need the maintainer's approval before any workflow runs.
 - The first run of a commit that is not signed by a registered device stops at the runner guard of testing.nvim
   (`docs/RUNNER-GUARD.md` there); signed commits of the maintainer pass.
-- Linux (`ubuntu-22.04`) and macOS (`macos-latest`, arm64, experimental) build on GitHub-hosted throw-away VMs,
+- Linux (`ubuntu-22.04`) and macOS (`macos-latest`, arm64) build on GitHub-hosted throw-away VMs,
   which cost nothing for a public repository; each Unix leg runs `scripts/test-install.sh` on the program it built.
   `tools/check-rolling-workflow.py` (a CI step) keeps their guards in both workflows.
 - The sources outside this repository (the engine at the pinned commits of `engine.lock`, appkit through Cargo and

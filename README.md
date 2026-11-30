@@ -87,7 +87,7 @@ There are two channels, and both carry an install script that installs exactly t
 - **The rolling build** (the pre-release `latest`): the newest green commit of `main`, rebuilt after every green CI
   run, for trying what is new and not for anything that matters.
 
-Both carry Windows (x86-64), Linux (x86-64) and macOS (Apple silicon, experimental): Windows builds on the
+Both carry Windows (x86-64), Linux (x86-64) and macOS (Apple silicon): Windows builds on the
 maintainer's self-hosted Windows runner, Linux and macOS on GitHub-hosted runners (see
 [docs/RELEASING.md](docs/RELEASING.md)). The repository is public: the scripts are plain downloads, with no GitHub
 login and no token, and they install for the current user without administrator or root rights.
@@ -104,7 +104,8 @@ curl -fsSL https://github.com/WKDSteve/testing-desktop/releases/download/latest/
 The archive is `testing-hub-x86_64-unknown-linux-gnu.tar.gz` or `testing-hub-aarch64-apple-darwin.tar.gz` on
 `latest`, `testing-hub-<version>-<triple>.tar.gz` in a release. Run the script again to update; `uninstall.sh` of the
 same page removes the program (`sh uninstall.sh [--purge-settings]`). Linux is built on x86-64 (Ubuntu 22.04); the
-macOS build is experimental: the CI builds, installs and uninstalls it, but it has not been started on a real Mac.
+macOS build is required like the others: the CI builds, installs and uninstalls it, but it has not been started on a
+real Mac.
 
 **Windows:** in PowerShell (not elevated, not from inside a program that sandboxes AppData):
 

@@ -20,7 +20,7 @@ GOOD = """jobs:
             runs-on: ubuntu-22.04
             experimental: false
           - name: macos
-            experimental: true
+            experimental: false
     steps:
       - run: |
           tar -tzf "dist/$ASSET" > stage.list
@@ -38,6 +38,10 @@ GOOD = """jobs:
       - run: |
           test -f dist/testing-hub-windows-x86_64.exe
           test -f dist/testing-hub-x86_64-unknown-linux-gnu.tar.gz
+          test -f dist/testing-hub-aarch64-apple-darwin.tar.gz
+      - uses: WKDSteve/appkit/release-kit/publish@x
+        with:
+          expect: 3
 """
 
 
@@ -85,6 +89,9 @@ RELEASE = """jobs:
           - name: linux
             triple: x86_64-unknown-linux-gnu
             experimental: false
+          - name: macos
+            triple: aarch64-apple-darwin
+            experimental: false
     steps:
       - run: |
           tar -tzf "dist/$name" > stage.list
@@ -96,7 +103,10 @@ RELEASE = """jobs:
       - run: |
           test -f "dist/testing-hub-${VERSION}-x86_64-pc-windows-msvc.zip" || exit 1
           test -f "dist/testing-hub-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || exit 1
-          gh release delete-asset "$GITHUB_REF_NAME" "$mac" --yes || true
+          test -f "dist/testing-hub-${VERSION}-aarch64-apple-darwin.tar.gz" || exit 1
+      - uses: WKDSteve/appkit/release-kit/publish@x
+        with:
+          expect: 3
 """
 
 
@@ -143,9 +153,19 @@ class CheckReleaseWorkflow(unittest.TestCase):
                                "triple: x86_64-unknown-linux-gnu\n            experimental: true")
         self.assertIn("build-unix: the linux leg is not experimental: false", check.release_problems(text))
 
-    def test_release_keeping_a_stale_macos_file(self):
-        text = RELEASE.replace('          gh release delete-asset "$GITHUB_REF_NAME" "$mac" --yes || true\n', "")
-        self.assertTrue(any("delete-asset" in p for p in check.release_problems(text)))
+    def test_release_with_an_experimental_macos_leg(self):
+        text = RELEASE.replace("triple: aarch64-apple-darwin\n            experimental: false",
+                               "triple: aarch64-apple-darwin\n            experimental: true")
+        self.assertIn("build-unix: the macos leg is not experimental: false", check.release_problems(text))
+
+    def test_release_without_the_macos_file_check(self):
+        text = RELEASE.replace('          test -f "dist/testing-hub-${VERSION}-aarch64-apple-darwin.tar.gz" || exit 1\n', "")
+        self.assertIn("publish: no test -f requires the macOS file", check.release_problems(text))
+
+    def test_release_that_counts_its_files(self):
+        text = RELEASE.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
+        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
+                      check.release_problems(text))
 
 
 class CheckRollingRequiredLegs(unittest.TestCase):
@@ -157,6 +177,19 @@ class CheckRollingRequiredLegs(unittest.TestCase):
         text = GOOD.replace("runs-on: ubuntu-22.04\n            experimental: false",
                             "runs-on: ubuntu-22.04\n            experimental: true")
         self.assertIn("build: the linux leg is not experimental: false", check.problems(text))
+
+    def test_rolling_with_an_experimental_macos_leg(self):
+        text = GOOD.replace("- name: macos\n            experimental: false", "- name: macos\n            experimental: true")
+        self.assertIn("build: the macos leg is not experimental: false", check.problems(text))
+
+    def test_rolling_without_the_macos_file_check(self):
+        text = GOOD.replace("          test -f dist/testing-hub-aarch64-apple-darwin.tar.gz\n", "")
+        self.assertIn("publish: no test -f requires the macOS file", check.problems(text))
+
+    def test_rolling_that_counts_its_files(self):
+        text = GOOD.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
+        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
+                      check.problems(text))
 
 
 class CheckMain(unittest.TestCase):

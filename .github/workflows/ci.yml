@@ -145,8 +145,8 @@ jobs:
   # cache is the repository's and its branch's: a branch ci/<name> reads the dates of main but cannot write them, and
   # nothing in this job builds a crate (no build script runs here). It runs for every new tree (no paths in the plan
   # file): an allowance in mobile/lock-age-allow.json ends on a day, so the same files can turn red.
-  # Not yet appkit ci-kit/lock-age: the kit of v0.88.0 saves the cache after a failed run too, which this job does not
-  # (below); it moves to the kit once a tag carries the fix.
+  # Both checks are appkit ci-kit/lock-age (one call per lock file; each saves the dates only after a check that went
+  # through, under the key of its own lock file). The second runs also when the first is red, so a run names both.
   lock-age:
     needs: plan
     # A name with a hyphen is read by index: `.lock-age` would be a minus.
@@ -157,26 +157,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
-      - id: lock-age-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ runner.temp }}/lock-age-cache.json
-          key: lock-age-${{ hashFiles('Cargo.lock', 'mobile/Cargo.lock') }}
-          restore-keys: lock-age-
       - id: lock-age
-        env:
-          LOCK_AGE_CACHE: ${{ runner.temp }}/lock-age-cache.json
-        run: |
-          python3 tools/check-lock-age.py --min-days 7
-          python3 tools/check-lock-age.py --min-days 7 --lock mobile/Cargo.lock
-      # Saved only after a run that went through: the script keeps the dates it has found even when it stops half way
-      # (crates.io refuses), and a half cache under the key of the lock files would be a hit for every later run, which
-      # then asks again for the missing ones and never saves them.
-      - if: ${{ steps.lock-age.outcome == 'success' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: ${{ !cancelled() }}
+        uses: WKDSteve/appkit/ci-kit/lock-age@5e74b0985577e03fb9e880d2263af3329d7a080d # v0.91.0
         with:
-          path: ${{ runner.temp }}/lock-age-cache.json
-          key: lock-age-${{ hashFiles('Cargo.lock', 'mobile/Cargo.lock') }}
+          min-days: "7"
+      - id: lock-age-mobile
+        if: ${{ !cancelled() }}
+        uses: WKDSteve/appkit/ci-kit/lock-age@5e74b0985577e03fb9e880d2263af3329d7a080d # v0.91.0
+        with:
+          min-days: "7"
+          lock: mobile/Cargo.lock
+          args: --lock mobile/Cargo.lock
 
   ui:
     needs: plan

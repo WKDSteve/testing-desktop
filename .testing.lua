@@ -31,6 +31,18 @@ return {
         ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
         env = { NVIM_MACHINE_ROLE = "workstation" },
       },
+      -- The same hub with two repositories and a real run each (tools/sheet-hub.mjs fixture): a history, a run with
+      -- its files and a sheet that asks, for what the page shows only with data.
+      ["hub-fixture"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "testing-hub", "--locked" },
+        },
+        -- The role of the machine is left as it is (as ui/e2e/hub.ts does): the runs of the fixture and the stepped
+        -- run are real runs of testing.nvim, which refuses them on the workstation.
+        run = { "node", "tools/sheet-hub.mjs", "${temp}", "47394", "fixture" },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
+      },
       -- The release build of testing-hub (a window program) started the way a link starts it (testing.nvim `start =
       -- "link"`: no standard handles, no console of a parent), against a config.json it cannot use in a folder of the
       -- run. The hub in the background ends at once on the config; the start sees that within about 2 s (appkit

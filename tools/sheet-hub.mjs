@@ -1,14 +1,14 @@
 // The app "hub" of the test sheets (.testing.lua): a testing-hub of the run on an empty machine, started the way
 // ui/e2e/hub.ts starts one (the real binary, the real engine), with nothing of the person's settings, repositories or
 // runs. Prints the pairing link on its stdout once the engine answers, and ends the hub when its stdin closes.
-//   node tools/sheet-hub.mjs <folder of the run> <port>
+//   node tools/sheet-hub.mjs <folder of the run> <port> [fixture]
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const [folder, port] = process.argv.slice(2);
-if (!folder || !/^\d+$/.test(port ?? '')) {
-  console.error('usage: node tools/sheet-hub.mjs <folder of the run> <port>');
+const [folder, port, mode] = process.argv.slice(2);
+if (!folder || !/^\d+$/.test(port ?? '') || (mode !== undefined && mode !== 'fixture')) {
+  console.error('usage: node tools/sheet-hub.mjs <folder of the run> <port> [fixture]');
   process.exit(2);
 }
 
@@ -21,12 +21,47 @@ if (!engine) {
   process.exit(2);
 }
 
-// An empty machine: no repository, no run, no area.
+// An empty machine: no repository, no run, no area. With `fixture` (the app "hub-fixture"): two repositories with a
+// real run each, as ui/e2e/hub.ts makes them, so the page has a history, a run with its files and a sheet to step
+// through (alpha.nvim: red, a sheet that asks; beta.nvim: green).
 const config = join(folder, 'config');
 const state = join(folder, 'state');
 const repos = join(folder, 'repos');
 for (const dir of [config, state, repos]) mkdirSync(dir, { recursive: true });
-writeFileSync(join(folder, 'areas.json'), JSON.stringify({ schema: 1, areas: {} }));
+const areas = {};
+if (mode === 'fixture') {
+  const script = join(engine, 'scripts', 'testing.lua');
+  const fixture = [
+    { name: 'alpha.nvim', class: 'public', spec: 'describe("alpha", function()\n  it("adds", function()\n    assert.are.equal(3, 1 + 1)\n  end)\nend)\n' },
+    { name: 'beta.nvim', class: 'internal', spec: 'describe("beta", function()\n  it("holds", function()\n    assert.is_true(true)\n  end)\nend)\n' },
+  ];
+  for (const r of fixture) {
+    const dir = join(repos, r.name);
+    mkdirSync(join(dir, 'tests'), { recursive: true });
+    writeFileSync(join(dir, '.testing.lua'), 'return {}\n');
+    writeFileSync(join(dir, 'tests', `${r.name.split('.')[0]}_spec.lua`), r.spec);
+    // a real run into the state of the run; a red one ends with exit 1. `CI` trusts the root of the temp dir, and the
+    // run does not wait behind the heavy runs of other sessions on this machine.
+    const run = spawnSync('nvim', ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'run', '.', '--state-dir', state], {
+      cwd: dir,
+      env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off' },
+      stdio: 'ignore',
+    });
+    if (run.status !== 0 && run.status !== 1) {
+      console.error(`the run of ${r.name} failed (${run.status ?? run.error})`);
+      process.exit(1);
+    }
+    areas[r.name] = { class: r.class, repo: r.name };
+  }
+  const sheets = join(repos, 'alpha.nvim', 'TESTS', 'sheets');
+  mkdirSync(sheets, { recursive: true });
+  writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'minimal_init.lua'), '-- the child editor of the sheets of alpha.nvim\n');
+  writeFileSync(
+    join(sheets, 'ask.sheet.lua'),
+    'return {\n  id = "alpha.ask",\n  title = "alpha ask",\n  engine = "rpc",\n  steps = {\n    { ask = "Does the value look right?", note = "look at it" },\n  },\n}\n',
+  );
+}
+writeFileSync(join(folder, 'areas.json'), JSON.stringify({ schema: 1, areas }));
 writeFileSync(
   join(config, 'config.json'),
   JSON.stringify({ vault: repos, engine_dir: engine, state_dir: state, areas: join(folder, 'areas.json'), ask_github: false }),
@@ -34,6 +69,9 @@ writeFileSync(
 
 const env = { ...process.env, TESTING_DESKTOP_CONFIG_DIR: config, TESTING_DESKTOP_PORT: port, TESTING_RUNNER_ROOT: join(folder, 'runners') };
 for (const name of ['TESTING_DESKTOP_STATE_DIR', 'TESTING_DESKTOP_AREAS', 'TESTING_REPOS_ROOT']) delete env[name];
+// The repositories of the fixture are trusted for a stepped run of a sheet (the hub passes the trust on to `testing
+// sheets step`), as ui/e2e/hub.ts does; nothing else of the machine is.
+if (mode === 'fixture') env.TESTING_TRUST_ROOTS = repos;
 
 const hub = spawn(exe, ['serve'], { env, stdio: 'ignore' });
 const stop = () => {

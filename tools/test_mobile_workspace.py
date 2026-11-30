@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,9 +34,12 @@ class MobileWorkspace(unittest.TestCase):
             self.skipTest("n/a  cargo is not on PATH")
         self.dir = tempfile.mkdtemp(prefix="mobile-ws-")
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
-        # The main checkout: the hub's workspace with its members.
-        write(os.path.join(self.dir, "Cargo.toml"), read("Cargo.toml"))
-        for member in ("crates/testing-hub", "crates/test-priority"):
+        # The main checkout: the hub's workspace with its members, as its Cargo.toml names them.
+        root = read("Cargo.toml")
+        write(os.path.join(self.dir, "Cargo.toml"), root)
+        members = tomllib.loads(root)["workspace"]["members"]
+        self.assertTrue(members, "the hub's workspace names no members")
+        for member in members:
             write(os.path.join(self.dir, member, "Cargo.toml"), read(member + "/Cargo.toml"))
             write(os.path.join(self.dir, member, "src", "lib.rs"), "")
 

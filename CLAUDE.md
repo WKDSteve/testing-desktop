@@ -16,6 +16,10 @@ cd ui && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo fmt --manifest-path mobile/Cargo.toml --check   # testing mobil: eigener Cargo-Workspace (eigenes [workspace])
+cargo clippy --manifest-path mobile/Cargo.toml --all-targets --locked -- -D warnings  # braucht ui/dist-mobile (oben)
+cargo test --manifest-path mobile/Cargo.toml --locked
+python tools/check-appkit-pin.py --lock mobile/Cargo.lock
 python -m unittest discover -s tools -p "test_*.py"
 python tools/check-control-chars.py
 python tools/check-color-literals.py --tokens ui/src/palette.css

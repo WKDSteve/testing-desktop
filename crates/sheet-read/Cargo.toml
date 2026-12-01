@@ -1,0 +1,14 @@
+[package]
+name = "sheet-read"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Reads a test sheet (*.sheet.lua) as data: its fields and its steps with their spans, nothing run"
+
+[lints]
+workspace = true
+
+# No dependency: the reader of the test case editor's core, which the web variant builds to WebAssembly.
+[dependencies]

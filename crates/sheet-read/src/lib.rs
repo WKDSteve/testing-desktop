@@ -7,8 +7,9 @@
 //! (its own format is `*.case.json`, `testing-case/1`); this is the reading side only.
 //!
 //! The reader knows the part of Lua a table literal is made of: strings (quoted with escapes, long brackets), numbers,
-//! `true`/`false`/`nil`, tables with `name =`, `[key] =` and positional fields, and comments. Anything else in a value
-//! (a name, a call, an operator) makes that value an expression: its text up to the next separator of the table.
+//! `true`/`false`/`nil`, tables with `name =`, `[key] =` and positional fields, and comments. String literals joined
+//! with `..` (a long title over two lines) are one string. Anything else in a value (a name, a call, another operator)
+//! makes that value an expression: its text up to the next separator of the table.
 
 use std::ops::Range;
 
@@ -614,12 +615,39 @@ impl Parser<'_> {
             return self.expression(start);
         }
         if let Some(v) = simple {
+            let first = self.pos;
             self.pos += 1;
+            let v = match v {
+                Value::Str(s) => Value::Str(self.concatenated(s)),
+                v => v,
+            };
             if self.ends_value() {
                 return Ok(v);
             }
+            self.pos = first;
         }
         self.expression(start)
+    }
+
+    /// A string literal followed by `.. "literal"` (any form, any number of them) is one string: a long title split
+    /// over lines is data. Stops before a `..` whose right side is no string literal; the caller then sees no end of
+    /// the value and reads the whole as an expression (`"x" .. LIB`, `"a" .. 1`).
+    fn concatenated(&mut self, mut s: String) -> String {
+        while self.is("..")
+            && self
+                .tokens
+                .get(self.pos + 1)
+                .is_some_and(|t| t.kind == Tok::Str)
+        {
+            s.push_str(
+                self.tokens[self.pos + 1]
+                    .value
+                    .as_deref()
+                    .unwrap_or_default(),
+            );
+            self.pos += 2;
+        }
+        s
     }
 
     fn ends_value(&self) -> bool {
@@ -715,6 +743,43 @@ mod tests {
             Some(Value::Str("a\tb\\cAB\u{263A}d".to_owned()))
         );
         assert!(!steps[3].literal);
+    }
+
+    #[test]
+    fn a_concatenation_of_string_literals_is_one_string() {
+        let text = "return {\n  title = \"a long \" ..\n    'title' .. [[ in parts]],\n  steps = { { keys = \"x\" .. \"y\", note = \"n\" } },\n}";
+        let sheet = read(text).unwrap();
+        assert_eq!(
+            sheet.table.get("title"),
+            Some(&Value::Str("a long title in parts".to_owned()))
+        );
+        let steps = listed(&sheet);
+        assert!(steps[0].literal);
+        assert_eq!(
+            steps[0].table.as_ref().unwrap().get("keys"),
+            Some(&Value::Str("xy".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_concatenation_with_a_name_a_call_or_a_number_stays_an_expression() {
+        for (value, expr) in [
+            ("LIB .. \" ~= nil\"", "LIB .. \" ~= nil\""),
+            ("\"a\" .. LIB", "\"a\" .. LIB"),
+            ("\"a\" .. \"b\" .. f(1)", "\"a\" .. \"b\" .. f(1)"),
+            ("\"a\" .. 1", "\"a\" .. 1"),
+            ("\"a\" .. \"b\" == \"ab\"", "\"a\" .. \"b\" == \"ab\""),
+        ] {
+            let text = format!("return {{ steps = {{ {{ expect = {value} }} }} }}");
+            let sheet = read(&text).unwrap();
+            let steps = listed(&sheet);
+            assert!(!steps[0].literal, "{value}");
+            assert_eq!(
+                steps[0].table.as_ref().unwrap().get("expect"),
+                Some(&Value::Expr(expr.to_owned())),
+                "{value}"
+            );
+        }
     }
 
     #[test]

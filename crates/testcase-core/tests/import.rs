@@ -41,6 +41,28 @@ fn the_sheet_of_the_docs_is_the_example_case_byte_for_byte() {
 }
 
 #[test]
+fn a_title_and_a_step_from_string_literals_joined_with_dots_are_imported() {
+    // a long title split over lines (docmap-desktop's rules-run-decide.sheet.lua) is data, not code
+    let sheet = r#"return {
+  id = "long",
+  title = "a title that is too long "
+    .. "for one line",
+  steps = { { keys = "a" .. 'b' } },
+}"#;
+    let got = import::from_sheet(sheet, &catalog()).unwrap();
+    assert!(
+        got.text
+            .contains(r#""title": "a title that is too long for one line","#),
+        "{}",
+        got.text
+    );
+    assert!(got.text.contains(r#"{"keys":"ab"}"#), "{}", got.text);
+    // a name in the chain keeps it code: named, nothing written
+    let computed = sheet.replace(r#"'b'"#, "B");
+    assert!(import::from_sheet(&computed, &catalog()).is_err());
+}
+
+#[test]
 fn a_comment_over_a_step_with_a_note_is_named_as_left_out() {
     let sheet = r#"return { id = "a", title = "A", steps = {
   -- the comment

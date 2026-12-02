@@ -40,4 +40,8 @@ ignore = [
     # proc-macro-error: unmaintained, a macro of the build that tauri's own macros pull in; it runs at compile time only
     # and holds no known hole. Look again when tauri moves.
     "RUSTSEC-2024-0370",
+    # pin-project-lite: crates.io yanked every version up to 0.2.18 on 2026-12-02; 0.2.19 of that day is younger than
+    # the week tools/check-lock-age.py asks for, and its allow-list takes advisories only. The old version stays until
+    # 2026-12-09, then the lock moves to 0.2.19 and this entry goes (testing-desktop/pin-project-lite-auf-0-2-19-heben).
+    { crate = "pin-project-lite@0.2.17", reason = "yanked 2026-12-02, the only newer version is too young until 2026-12-09" },
 ]

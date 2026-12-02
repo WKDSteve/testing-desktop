@@ -3,7 +3,7 @@
 use testcase_core::{import, Catalog};
 
 fn catalog() -> Catalog {
-    Catalog::from_json(include_str!("fixtures/testing-sheet-steps.json")).unwrap()
+    Catalog::pinned()
 }
 
 fn messages(text: &str) -> Vec<String> {

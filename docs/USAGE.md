@@ -221,6 +221,22 @@ reason: trust comes from `TESTING_TRUST_ROOTS` of the hub's environment, as in a
 **View › All repositories**) does not end the run; **View › Step by step** comes back to it, and the hub's own stop
 ends it.
 
+### Test cases of the editor
+
+The test cases of a repository (`testing-case/1` of testing.nvim, the files `TESTS/cases/<id>.case.json`, the modules
+`<id>.module.json` and the lists `<id>.list.json`) are read and written by the hub through its core (`testcase-core`):
+each problem of a file comes with its step (counted from 1, as testing.nvim names it) and its field, the steps are
+checked against the catalog of the engine of `engine.lock` (the action fits the case's engine, its fields and their
+types), a target of a module (`{ "module": <id>, "target": <name> }`) is looked up in the module next to the case, and a
+file is only ever written in the canonical form, the one testing.nvim writes: a change of one step is a change of one
+line. The PC only.
+
+| Route | Body or query | Answer |
+| --- | --- | --- |
+| `GET /api/testing/cases` | `?key=<key of the fleet>` | `{ "schema": 1, "kind": "hub.cases", "key", "files": [{ "file", "kind", "id", "title", "engine", "problems": <count>, "canonical" } \| { "file", "refused": "<why it is no file of the schema>" }] }`; no folder `TESTS/cases` is no file |
+| `GET /api/testing/cases/file` | `?key=<key of the fleet>&file=<id>.case.json` (or `.module.json`, `.list.json`) | `{ "schema": 1, "kind": "hub.case-file", "key", "file", "digest": "sha256:...", "doc", "refused", "problems": [{ "file", "step", "field", "at": "steps[2].keys", "message" }], "canonical" }`; `404` no such file |
+| `POST /api/testing/cases/file` | `{ "key", "file", "digest": "<digest read>" \| null, "doc": { ... } }` | `{ "schema": 1, "kind": "hub.case-written", "key", "file", "digest", "problems": [...] }`: written in the canonical form; problems in the steps are named, not refused (a case is saved while it is made). `409 changed` with the `digest` the file has now (it changed since it was read, or a new file is there already): nothing written. `422 refused`: the head does not fit (schema, kind, id and name), nothing written |
+
 ### Releasing a commit for the runner
 
 The runner guard of testing.nvim keeps foreign code off a self-hosted runner: a job of a public repository runs only

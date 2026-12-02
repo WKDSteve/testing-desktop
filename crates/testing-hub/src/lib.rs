@@ -21,6 +21,7 @@ pub mod alarm;
 mod answer;
 pub mod app;
 pub mod background;
+mod cases;
 pub mod engine;
 pub mod github;
 pub mod launch;

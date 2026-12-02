@@ -1,0 +1,457 @@
+//! The test cases of a repository for the editor (`testing-case/1`, `TESTS/cases/` of the repository), read and
+//! written through the core of `testcase-core`: every answer carries the problems of a file with their step and field,
+//! as testing.nvim names them, and a file is only ever written in the canonical form.
+//!
+//! - `GET /api/testing/cases?key=<key>`: the files of the folder, each with its kind, id, title, engine and the
+//!   number of its problems; a file that is no file of the schema says why.
+//! - `GET /api/testing/cases/file?key=<key>&file=<name>`: one file: its document, its problems, whether it is in the
+//!   canonical form, and its `digest`.
+//! - `POST /api/testing/cases/file` `{ "key", "file", "digest", "doc" }`: write the document as that file, in the
+//!   canonical form. `digest` is the one the page read (`null` for a new file): a file changed since (in the editor of
+//!   the person, by another page) is `409` with the digest it has now, and nothing is written. A document whose head
+//!   is wrong (schema, kind, id, a name that does not fit) is `422` and not written; one with problems in its steps
+//!   is written (the editor saves a case while it is made) and the answer names them.
+//!
+//! A file is named by its plain name (`<id>.case.json`, `.module.json`, `.list.json`): no folder, no path, nothing
+//! escaped. No answer names a folder of the machine. The steps are checked against the catalog of the engine of
+//! `engine.lock` (`Catalog::pinned`). PC only: no phone reaches these routes (`phone::DEVICE_ROUTES`).
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use appkit_hub::{error_body, json_response};
+use axum::body::Bytes;
+use axum::extract::{RawQuery, State};
+use axum::http::StatusCode;
+use axum::response::Response;
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use testcase_core::check::{self, Kind, Problem, MAX_BYTES};
+use testcase_core::{canonical, Catalog};
+
+use crate::routes::Shared;
+use crate::stepping::root_of;
+
+/// Held while a file is written.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The largest body of a write: a file of the largest size, escaped, and the rest of the request.
+const MAX_BODY: usize = 2 * MAX_BYTES + 4096;
+
+/// The folder of the cases below the root of a repository.
+fn folder(root: &Path) -> PathBuf {
+    root.join("TESTS").join("cases")
+}
+
+/// `sha256:<hex>` of a file's bytes.
+fn digest(bytes: &[u8]) -> String {
+    let sum = Sha256::digest(bytes);
+    let mut out = String::from("sha256:");
+    for b in sum {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+/// What is at the place of a file: a plain file with its length and the digest of its bytes (read in pieces, never
+/// whole), nothing, or something else (a link, a folder), which is no file of the cases: the list leaves it out, a
+/// read does not follow it and a write does not replace it.
+enum Place {
+    File(u64, String),
+    Missing,
+    Other,
+}
+
+fn place(path: &Path) -> std::io::Result<Place> {
+    use std::io::Read as _;
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Place::Missing),
+        Err(e) => return Err(e),
+    };
+    if !meta.is_file() {
+        return Ok(Place::Other);
+    }
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let mut out = String::from("sha256:");
+    for b in hasher.finalize() {
+        out.push_str(&format!("{b:02x}"));
+    }
+    Ok(Place::File(meta.len(), out))
+}
+
+/// A problem as the page gets it: where (step from 1, field) and what; the file is the one asked for.
+fn problem_json(p: &Problem) -> Value {
+    json!({ "file": p.file, "step": p.step, "field": p.field, "at": p.at(), "message": p.message })
+}
+
+/// The query of these routes: `key` (a key of the fleet) and, for one file, `file` (a plain file name of the schema).
+fn query_of(
+    query: Option<&str>,
+    with_file: bool,
+) -> Result<(String, Option<String>), &'static str> {
+    let query = query.filter(|q| !q.is_empty()).ok_or("key is missing")?;
+    let (mut key, mut file) = (None, None);
+    for pair in query.split('&') {
+        let (name, value) = pair.split_once('=').ok_or("a query part has no value")?;
+        let slot = match name {
+            "key" => &mut key,
+            "file" if with_file => &mut file,
+            _ => return Err("unknown query parameter"),
+        };
+        if slot.replace(value).is_some() {
+            return Err("a query parameter is given twice");
+        }
+    }
+    let key = key.ok_or("key is missing")?;
+    if !crate::engine::is_repo_key(key) {
+        return Err("key is not a key of the fleet");
+    }
+    let file = match (with_file, file) {
+        (false, _) => None,
+        (true, None) => return Err("file is missing"),
+        (true, Some(f)) if Kind::of_file(f).is_none() => {
+            return Err("file is not <id>.case.json, <id>.module.json or <id>.list.json");
+        }
+        (true, Some(f)) => Some(f.to_owned()),
+    };
+    Ok((key.to_owned(), file))
+}
+
+fn bad_query(why: &str) -> Response {
+    error_body(StatusCode::BAD_REQUEST, "bad_query", why)
+}
+
+fn unreadable() -> Response {
+    error_body(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "unreadable",
+        "the folder of the cases cannot be read",
+    )
+}
+
+/// One row of the list: what the file is, or why it is none.
+fn row(dir: &Path, name: &str, catalog: &Catalog) -> Value {
+    match check::load(&dir.join(name), catalog) {
+        Ok(loaded) => {
+            let text = |k: &str| loaded.doc.get(k).and_then(Value::as_str).map(str::to_owned);
+            json!({
+                "file": name,
+                "kind": loaded.kind.word(),
+                "id": text("id"),
+                "title": text("title"),
+                "engine": text("engine"),
+                "problems": loaded.problems.len(),
+                "canonical": loaded.canonical,
+            })
+        }
+        Err(p) => json!({ "file": name, "refused": p.message }),
+    }
+}
+
+/// The rows of the folder, by name; no folder is no file.
+fn list(dir: &Path) -> std::io::Result<Vec<Value>> {
+    let catalog = Catalog::pinned();
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| Kind::of_file(n).is_some())
+        .collect();
+    names.sort();
+    Ok(names.iter().map(|n| row(dir, n, &catalog)).collect())
+}
+
+/// `GET /api/testing/cases?key=<key>`.
+pub(crate) async fn cases(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let (key, _) = match query_of(query.as_deref(), false) {
+        Ok(q) => q,
+        Err(why) => return bad_query(why),
+    };
+    let root = match root_of(&st, &key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    match tokio::task::spawn_blocking(move || list(&folder(&root))).await {
+        Ok(Ok(files)) => json_response(
+            StatusCode::OK,
+            json!({ "schema": 1, "kind": "hub.cases", "key": key, "files": files }).to_string(),
+            None,
+        ),
+        Ok(Err(e)) => {
+            eprintln!("cases: the folder of the cases cannot be read: {e}");
+            unreadable()
+        }
+        Err(_) => unreadable(),
+    }
+}
+
+/// What a read of one file found.
+enum Read {
+    Missing,
+    Refused(String, Problem),
+    Loaded(String, check::Loaded),
+}
+
+fn read_one(dir: &Path, name: &str) -> std::io::Result<Read> {
+    let path = dir.join(name);
+    let refused = |sum: String, message: String| {
+        Read::Refused(
+            sum,
+            Problem {
+                file: name.to_owned(),
+                step: None,
+                field: None,
+                message,
+            },
+        )
+    };
+    let (len, sum) = match place(&path)? {
+        Place::File(len, sum) => (len, sum),
+        Place::Missing | Place::Other => return Ok(Read::Missing),
+    };
+    if len > MAX_BYTES as u64 {
+        return Ok(refused(sum, format!("larger than {MAX_BYTES} bytes")));
+    }
+    let Ok(text) = String::from_utf8(std::fs::read(&path)?) else {
+        return Ok(refused(sum, "not UTF-8".to_owned()));
+    };
+    Ok(
+        match check::check_text(&text, name, Some(dir), &Catalog::pinned()) {
+            Ok(loaded) => Read::Loaded(sum, loaded),
+            Err(p) => Read::Refused(sum, p),
+        },
+    )
+}
+
+/// `GET /api/testing/cases/file?key=<key>&file=<name>`.
+pub(crate) async fn file(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let (key, Some(name)) = (match query_of(query.as_deref(), true) {
+        Ok(q) => q,
+        Err(why) => return bad_query(why),
+    }) else {
+        return bad_query("file is missing");
+    };
+    let root = match root_of(&st, &key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    let asked = name.clone();
+    let read = tokio::task::spawn_blocking(move || read_one(&folder(&root), &asked)).await;
+    let body = match read {
+        Ok(Ok(Read::Missing)) => {
+            return error_body(StatusCode::NOT_FOUND, "not_found", "no such file");
+        }
+        Ok(Ok(Read::Refused(sum, p))) => json!({
+            "schema": 1, "kind": "hub.case-file", "key": key, "file": name, "digest": sum,
+            "doc": null, "refused": problem_json(&p), "problems": [], "canonical": false,
+        }),
+        Ok(Ok(Read::Loaded(sum, loaded))) => json!({
+            "schema": 1, "kind": "hub.case-file", "key": key, "file": name, "digest": sum,
+            "doc": Value::Object(loaded.doc), "refused": null,
+            "problems": loaded.problems.iter().map(problem_json).collect::<Vec<_>>(),
+            "canonical": loaded.canonical,
+        }),
+        Ok(Err(e)) => {
+            eprintln!("cases: a file of the cases cannot be read: {e}");
+            return unreadable();
+        }
+        Err(_) => return unreadable(),
+    };
+    json_response(StatusCode::OK, body.to_string(), None)
+}
+
+/// What a write did.
+enum Wrote {
+    Done(String, Vec<Problem>),
+    Changed(Option<String>),
+    Refused(Problem),
+}
+
+/// Write `doc` as `name` in `dir` when the file there still has the digest `was` (`None`: no file yet).
+fn write_one(
+    dir: &Path,
+    name: &str,
+    was: Option<&str>,
+    doc: &Map<String, Value>,
+) -> std::io::Result<Wrote> {
+    // one write at a time: between the look at the digest and the rename no other write of this hub comes
+    let _one = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let catalog = Catalog::pinned();
+    let text = canonical::encode(doc, &catalog);
+    let loaded = match check::check_text(&text, name, Some(dir), &catalog) {
+        Ok(loaded) => loaded,
+        Err(p) => return Ok(Wrote::Refused(p)),
+    };
+    let path = dir.join(name);
+    let now = match place(&path)? {
+        Place::File(_, sum) => Some(sum),
+        Place::Missing => None,
+        Place::Other => {
+            return Ok(Wrote::Refused(Problem {
+                file: name.to_owned(),
+                step: None,
+                field: None,
+                message: "is a link or a folder, not a file of the cases".to_owned(),
+            }));
+        }
+    };
+    if now.as_deref() != was {
+        return Ok(Wrote::Changed(now));
+    }
+    std::fs::create_dir_all(dir)?;
+    // a file of its own next to it, then renamed over it: a reader never sees half a file
+    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, text.as_bytes())?;
+    if let Err(e) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(Wrote::Done(digest(text.as_bytes()), loaded.problems))
+}
+
+/// `POST /api/testing/cases/file` `{ "key", "file", "digest", "doc" }`.
+pub(crate) async fn write(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    if body.len() > MAX_BODY {
+        return error_body(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "the body is larger than this route takes",
+        );
+    }
+    let bad = |why: &str| error_body(StatusCode::BAD_REQUEST, "bad_body", why);
+    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&body) else {
+        return bad("the body must be a JSON object");
+    };
+    if let Some(other) = map
+        .keys()
+        .find(|k| !matches!(k.as_str(), "key" | "file" | "digest" | "doc"))
+    {
+        return bad(&format!("unknown field {other}"));
+    }
+    let Some(key) = map
+        .get("key")
+        .and_then(Value::as_str)
+        .filter(|k| crate::engine::is_repo_key(k))
+    else {
+        return bad("key is not a key of the fleet");
+    };
+    let Some(name) = map
+        .get("file")
+        .and_then(Value::as_str)
+        .filter(|f| Kind::of_file(f).is_some())
+    else {
+        return bad("file is not <id>.case.json, <id>.module.json or <id>.list.json");
+    };
+    let was = match map.get("digest") {
+        Some(Value::Null) => None,
+        Some(Value::String(d)) => Some(d.clone()),
+        _ => return bad("digest is the digest the page read, or null for a new file"),
+    };
+    let Some(Value::Object(doc)) = map.get("doc") else {
+        return bad("doc must be the document, an object");
+    };
+    let root = match root_of(&st, key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    let (asked, doc) = (name.to_owned(), doc.clone());
+    let wrote = tokio::task::spawn_blocking(move || {
+        write_one(&folder(&root), &asked, was.as_deref(), &doc)
+    })
+    .await;
+    match wrote {
+        Ok(Ok(Wrote::Done(sum, problems))) => json_response(
+            StatusCode::OK,
+            json!({
+                "schema": 1, "kind": "hub.case-written", "key": key, "file": name, "digest": sum,
+                "problems": problems.iter().map(problem_json).collect::<Vec<_>>(),
+            })
+            .to_string(),
+            None,
+        ),
+        Ok(Ok(Wrote::Changed(now))) => json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": { "code": "changed", "message": "the file changed since it was read" },
+                "digest": now,
+            })
+            .to_string(),
+            None,
+        ),
+        Ok(Ok(Wrote::Refused(p))) => json_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({
+                "error": { "code": "refused", "message": p.to_string() },
+                "problems": [problem_json(&p)],
+            })
+            .to_string(),
+            None,
+        ),
+        Ok(Err(e)) => {
+            eprintln!("cases: a file of the cases cannot be written: {e}");
+            error_body(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "unwritable",
+                "the file cannot be written",
+            )
+        }
+        Err(_) => error_body(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unwritable",
+            "the file cannot be written",
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_query_is_one_key_and_one_plain_file_name() {
+        assert_eq!(
+            query_of(Some("key=alpha.nvim-0123456789ab&file=a.case.json"), true),
+            Ok((
+                "alpha.nvim-0123456789ab".to_owned(),
+                Some("a.case.json".to_owned())
+            ))
+        );
+        for bad in [
+            "key=alpha.nvim-0123456789ab",
+            "key=alpha.nvim-0123456789ab&file=..%2Fa.case.json",
+            "key=alpha.nvim-0123456789ab&file=../a.case.json",
+            "key=alpha.nvim-0123456789ab&file=a.sheet.lua",
+            "key=alpha.nvim-0123456789ab&file=a.case.json&file=b.case.json",
+            "key=alpha.nvim-0123456789ab&file=a.case.json&x=1",
+            "file=a.case.json",
+        ] {
+            assert!(query_of(Some(bad), true).is_err(), "{bad}");
+        }
+        assert!(query_of(Some("key=alpha.nvim-0123456789ab&file=a.case.json"), false).is_err());
+    }
+
+    #[test]
+    fn the_digest_is_sha256_of_the_bytes() {
+        assert_eq!(
+            digest(b""),
+            "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+}

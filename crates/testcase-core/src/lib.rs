@@ -6,13 +6,17 @@
 //!   so the editor writes a file back unchanged and a diff shows the one step that changed.
 //! - [`catalog`]: the steps and their fields, read from `testing call steps` (`testing-sheet-steps/1`), which give the
 //!   order of the fields of a step.
+//! - [`check`]: a file read and checked as testing.nvim does, each problem with its file, step and field; the
+//!   steps against the catalog of the case's engine, the targets of modules looked up next to it.
 //! - [`import`]: a `*.sheet.lua` whose steps are literals, read with `sheet-read`, as a case.
 
 pub mod canonical;
 pub mod catalog;
+pub mod check;
 pub mod import;
 
 pub use catalog::Catalog;
+pub use check::{Kind, Loaded, Problem};
 
 /// The schema of the files.
 pub const SCHEMA: &str = "testing-case/1";

@@ -1,0 +1,614 @@
+//! Reading a file of `testing-case/1` and checking it, as `testing.case` and `testing.sheet` of testing.nvim do: the
+//! head of the file (schema, kind, id and file name), then every field and step, each problem with its file, its step
+//! (counted from 1, as testing.nvim names them) and its field. The steps are checked against the [`Catalog`]: one
+//! action, an action of the case's engine, only the fields of that action, the required ones, and each value of the
+//! type the catalog gives it in that engine. A value `{ "module": <id>, "target": <name> }` names a target of a module
+//! next to the file; it is looked up there and checked as the value it stands for.
+//!
+//! [`decode`] refuses what is no file of this schema (one problem, nothing else can be said); [`check`] gives every
+//! problem of a decoded file. [`load`] does both for a file on disk and says whether it is in the canonical form.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::catalog::{Field, StepKind};
+use crate::{canonical, Catalog, SCHEMA};
+
+/// The largest file read, as `testing.case.MAX_BYTES`.
+pub const MAX_BYTES: usize = 1024 * 1024;
+
+/// The engine of a case that runs no step but asks a person (`ask` steps only).
+pub const MANUAL: &str = "manual";
+
+/// What a file of the schema is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Case,
+    Module,
+    List,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::Case, Kind::Module, Kind::List];
+
+    /// The word of `kind`.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Case => "case",
+            Kind::Module => "module",
+            Kind::List => "list",
+        }
+    }
+
+    /// How a file of this kind ends: `<id>.case.json`.
+    #[must_use]
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Kind::Case => ".case.json",
+            Kind::Module => ".module.json",
+            Kind::List => ".list.json",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.word() == word)
+    }
+
+    /// The kind and the id a plain file name says (`login.module.json`); `None` for any other name, a path among them.
+    #[must_use]
+    pub fn of_file(name: &str) -> Option<(Kind, &str)> {
+        Kind::ALL.into_iter().find_map(|k| {
+            let id = name.strip_suffix(k.suffix())?;
+            is_id(id).then_some((k, id))
+        })
+    }
+}
+
+/// Letters, digits, `_`, `-`, `.`, not starting with a mark: the id of a case, a module, a list, a feature.
+#[must_use]
+pub fn is_id(s: &str) -> bool {
+    let mut bytes = s.bytes();
+    bytes.next().is_some_and(|b| b.is_ascii_alphanumeric())
+        && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+/// One problem of a file: where it is (the step counted from 1, the field) and what is wrong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub file: String,
+    pub step: Option<usize>,
+    pub field: Option<String>,
+    pub message: String,
+}
+
+impl Problem {
+    fn new(
+        file: &str,
+        step: Option<usize>,
+        field: Option<&str>,
+        message: impl Into<String>,
+    ) -> Problem {
+        Problem {
+            file: file.to_owned(),
+            step,
+            field: field.map(str::to_owned),
+            message: message.into(),
+        }
+    }
+
+    /// Where in the file, as testing.nvim names it: `steps[2].keys`, `title`, or nothing.
+    #[must_use]
+    pub fn at(&self) -> String {
+        match (self.step, &self.field) {
+            (Some(n), Some(f)) => format!("steps[{n}].{f}"),
+            (Some(n), None) => format!("steps[{n}]"),
+            (None, Some(f)) => f.clone(),
+            (None, None) => String::new(),
+        }
+    }
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let at = self.at();
+        if at.is_empty() {
+            write!(f, "{}: {}", self.file, self.message)
+        } else {
+            write!(f, "{}: {at}: {}", self.file, self.message)
+        }
+    }
+}
+
+/// The head of a file: JSON, an object of this schema, a kind, an id, and a file name that fits them (`name` is the
+/// path or the file name the text came from). One problem: after it, nothing else of the file can be read.
+///
+/// # Errors
+///
+/// What makes the text no file of this schema.
+pub fn decode(text: &str, name: &str) -> Result<(Kind, Map<String, Value>), Problem> {
+    let refuse = |m: String| Problem::new(name, None, None, m);
+    if text.len() > MAX_BYTES {
+        return Err(refuse(format!("larger than {MAX_BYTES} bytes")));
+    }
+    let doc: Value = serde_json::from_str(text).map_err(|e| refuse(format!("not JSON ({e})")))?;
+    let Value::Object(doc) = doc else {
+        return Err(refuse("a case file is a JSON object".into()));
+    };
+    let schema = doc.get("schema").and_then(Value::as_str);
+    if schema != Some(SCHEMA) {
+        let newer = schema
+            .and_then(|s| s.strip_prefix("testing-case/"))
+            .and_then(|v| v.parse::<u64>().ok())
+            .is_some_and(|v| v > 1);
+        return Err(refuse(if newer {
+            format!(
+                "written for {}, this app reads {SCHEMA} (update testing-desktop)",
+                schema.unwrap_or_default()
+            )
+        } else {
+            format!("schema must be \"{SCHEMA}\"")
+        }));
+    }
+    let kind = doc
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(Kind::parse)
+        .ok_or_else(|| refuse("kind must be \"case\", \"module\" or \"list\"".into()))?;
+    let id = doc
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| is_id(id))
+        .ok_or_else(|| Problem::new(name, None, Some("id"), "letters, digits, '_', '-', '.'"))?;
+    let base = Path::new(name)
+        .file_name()
+        .and_then(|b| b.to_str())
+        .unwrap_or(name);
+    if base.ends_with(".json") && !base.ends_with(kind.suffix()) {
+        return Err(refuse(format!(
+            "a {} is a file *{}",
+            kind.word(),
+            kind.suffix()
+        )));
+    }
+    if let Some(stem) = base.strip_suffix(kind.suffix())
+        && stem != id
+    {
+        return Err(Problem::new(
+            name,
+            None,
+            Some("id"),
+            format!("id is \"{id}\", the file is named \"{stem}\""),
+        ));
+    }
+    Ok((kind, doc))
+}
+
+/// The modules next to a case, read once each.
+pub struct Modules {
+    dir: Option<PathBuf>,
+    read: HashMap<String, Result<Map<String, Value>, String>>,
+}
+
+impl Modules {
+    /// The modules of the folder `dir`; `None`: no folder, every module is missing.
+    #[must_use]
+    pub fn in_dir(dir: Option<&Path>) -> Modules {
+        Modules {
+            dir: dir.map(Path::to_path_buf),
+            read: HashMap::new(),
+        }
+    }
+
+    /// The module `id` of `engine`, or why there is none.
+    fn get(&mut self, id: &str, engine: &str) -> Result<&Map<String, Value>, String> {
+        if !self.read.contains_key(id) {
+            let got = self.read_module(id);
+            self.read.insert(id.to_owned(), got);
+        }
+        let module = self.read[id].as_ref().map_err(Clone::clone)?;
+        let Some(theirs) = module.get("engine").and_then(Value::as_str) else {
+            return Err(format!("module {id} names no engine"));
+        };
+        if theirs != engine {
+            return Err(format!(
+                "module {id} is for {theirs}, the case for {engine}"
+            ));
+        }
+        Ok(module)
+    }
+
+    fn read_module(&self, id: &str) -> Result<Map<String, Value>, String> {
+        if !is_id(id) {
+            return Err(format!("module \"{id}\": letters, digits, '_', '-', '.'"));
+        }
+        let file = format!("{id}{}", Kind::Module.suffix());
+        let Some(dir) = &self.dir else {
+            return Err(format!("no {file}"));
+        };
+        let path = dir.join(&file);
+        let text = read_limited(&path).map_err(|_| format!("no {file}"))?;
+        let (kind, doc) = decode(&text, &file).map_err(|p| p.to_string())?;
+        if kind != Kind::Module {
+            return Err(format!("{file}: kind must be \"module\""));
+        }
+        if !doc.get("targets").is_some_and(Value::is_object) {
+            return Err(format!("{file}: targets must be an object"));
+        }
+        Ok(doc)
+    }
+}
+
+/// Whether a value names a target of a module: `{ "module": <id>, "target": <name> }`, nothing else.
+#[must_use]
+pub fn is_use(v: &Value) -> bool {
+    v.as_object().is_some_and(|m| {
+        m.len() == 2
+            && m.get("module").is_some_and(Value::is_string)
+            && m.get("target").is_some_and(Value::is_string)
+    })
+}
+
+/// Every problem of a decoded file; `modules` are the modules next to it (a case that uses one).
+#[must_use]
+pub fn check(
+    kind: Kind,
+    doc: &Map<String, Value>,
+    file: &str,
+    catalog: &Catalog,
+    modules: &mut Modules,
+) -> Vec<Problem> {
+    let mut c = Checker {
+        file,
+        catalog,
+        problems: Vec::new(),
+    };
+    match kind {
+        Kind::Case => c.case(doc, modules),
+        Kind::Module => c.module(doc),
+        Kind::List => c.list(doc, modules.dir.as_deref()),
+    }
+    c.problems
+}
+
+/// A file read and checked.
+#[derive(Debug, Clone)]
+pub struct Loaded {
+    pub kind: Kind,
+    pub doc: Map<String, Value>,
+    /// Whether the text is in the canonical form (the editor writes it back unchanged).
+    pub canonical: bool,
+    pub problems: Vec<Problem>,
+}
+
+/// Check a text as the file `name` in the folder `dir` (where its modules and the cases of a list are).
+///
+/// # Errors
+///
+/// The text is no file of this schema ([`decode`]).
+pub fn check_text(
+    text: &str,
+    name: &str,
+    dir: Option<&Path>,
+    catalog: &Catalog,
+) -> Result<Loaded, Problem> {
+    let (kind, doc) = decode(text, name)?;
+    let problems = check(kind, &doc, name, catalog, &mut Modules::in_dir(dir));
+    let canonical = canonical::encode(&doc, catalog) == text;
+    Ok(Loaded {
+        kind,
+        doc,
+        canonical,
+        problems,
+    })
+}
+
+/// Read a file and check it; its problems name it by its file name.
+///
+/// # Errors
+///
+/// The file cannot be read, or is no file of this schema.
+pub fn load(path: &Path, catalog: &Catalog) -> Result<Loaded, Problem> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    let text = read_limited(path).map_err(|e| Problem::new(&name, None, None, e))?;
+    check_text(&text, &name, path.parent(), catalog)
+}
+
+/// The text of a file of at most [`MAX_BYTES`].
+fn read_limited(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| format!("cannot be read ({e})"))?;
+    let mut text = String::new();
+    file.take(MAX_BYTES as u64 + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| format!("cannot be read ({e})"))?;
+    Ok(text)
+}
+
+struct Checker<'a> {
+    file: &'a str,
+    catalog: &'a Catalog,
+    problems: Vec<Problem>,
+}
+
+/// The engines a case or a module names: the catalog's and `manual`.
+fn engine_words(catalog: &Catalog) -> String {
+    let mut words: Vec<&str> = catalog.engines.iter().map(String::as_str).collect();
+    words.push(MANUAL);
+    let last = words.pop().unwrap_or_default();
+    format!("{} or {last}", words.join(", "))
+}
+
+impl Checker<'_> {
+    fn problem(&mut self, step: Option<usize>, field: Option<&str>, message: impl Into<String>) {
+        self.problems
+            .push(Problem::new(self.file, step, field, message));
+    }
+
+    fn engine(&mut self, doc: &Map<String, Value>, manual: bool) -> Option<String> {
+        let engine = doc.get("engine").and_then(Value::as_str);
+        match engine {
+            Some(e) if self.catalog.engines.iter().any(|x| x == e) || (manual && e == MANUAL) => {
+                Some(e.to_owned())
+            }
+            _ => {
+                let words = engine_words(self.catalog);
+                self.problem(None, Some("engine"), format!("must be {words}"));
+                None
+            }
+        }
+    }
+
+    fn text(&mut self, doc: &Map<String, Value>, field: &str, required: bool) {
+        match doc.get(field) {
+            None if !required => {}
+            Some(Value::String(s)) if !s.is_empty() => {}
+            _ => self.problem(None, Some(field), "a text"),
+        }
+    }
+
+    fn strings(&mut self, doc: &Map<String, Value>, field: &str) {
+        if let Some(v) = doc.get(field)
+            && !v.as_array().is_some_and(|a| a.iter().all(Value::is_string))
+        {
+            self.problem(None, Some(field), "a list of texts");
+        }
+    }
+
+    fn case(&mut self, doc: &Map<String, Value>, modules: &mut Modules) {
+        self.text(doc, "title", true);
+        let engine = self.engine(doc, true);
+        for field in ["args", "fakes", "judge", "manual"] {
+            self.strings(doc, field);
+        }
+        if let Some(f) = doc.get("feature")
+            && !f.as_str().is_some_and(is_id)
+        {
+            self.problem(
+                None,
+                Some("feature"),
+                "an id: letters, digits, '_', '-', '.'",
+            );
+        }
+        if let Some(sizes) = doc.get("sizes") {
+            let ok = sizes.as_array().is_some_and(|a| {
+                !a.is_empty()
+                    && a.iter().all(|s| {
+                        s.as_object().is_some_and(|m| {
+                            m.len() == 2
+                                && ["rows", "cols"].iter().all(|k| {
+                                    m.get(*k).and_then(Value::as_u64).is_some_and(|n| n >= 1)
+                                })
+                        })
+                    })
+            });
+            if !ok {
+                self.problem(
+                    None,
+                    Some("sizes"),
+                    "a list of { rows, cols }, whole numbers from 1",
+                );
+            }
+        }
+        let Some(steps) = doc.get("steps").and_then(Value::as_array) else {
+            self.problem(None, Some("steps"), "a list of steps");
+            return;
+        };
+        let Some(engine) = engine else { return };
+        if engine != MANUAL && steps.is_empty() {
+            self.problem(None, Some("steps"), format!("a {engine} case needs steps"));
+        }
+        for (i, step) in steps.iter().enumerate() {
+            self.step(step, i + 1, &engine, modules);
+        }
+    }
+
+    fn module(&mut self, doc: &Map<String, Value>) {
+        self.text(doc, "title", false);
+        self.engine(doc, false);
+        if !doc.get("targets").is_some_and(Value::is_object) {
+            self.problem(None, Some("targets"), "an object: a name for each target");
+        }
+    }
+
+    fn list(&mut self, doc: &Map<String, Value>, dir: Option<&Path>) {
+        self.text(doc, "title", false);
+        let Some(cases) = doc
+            .get("cases")
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty())
+        else {
+            self.problem(None, Some("cases"), "a list of case ids");
+            return;
+        };
+        for (i, id) in cases.iter().enumerate() {
+            let field = format!("cases[{}]", i + 1);
+            match id.as_str().filter(|id| is_id(id)) {
+                None => self.problem(None, Some(&field), "an id"),
+                Some(id) => {
+                    let file = format!("{id}{}", Kind::Case.suffix());
+                    if let Some(dir) = dir
+                        && !dir.join(&file).is_file()
+                    {
+                        self.problem(None, Some(&field), format!("no {file}"));
+                    }
+                }
+            }
+        }
+    }
+
+    fn step(&mut self, step: &Value, n: usize, engine: &str, modules: &mut Modules) {
+        let Some(step) = step.as_object() else {
+            self.problem(Some(n), None, "a step is an object");
+            return;
+        };
+        let catalog = self.catalog;
+        let actions: Vec<&StepKind> = catalog
+            .steps
+            .iter()
+            .filter(|k| step.contains_key(&k.action))
+            .collect();
+        let kind = match actions.as_slice() {
+            [] => {
+                let names = catalog.actions().join(", ");
+                self.problem(Some(n), None, format!("has no action (one of {names})"));
+                return;
+            }
+            [one] => *one,
+            [a, b, ..] => {
+                self.problem(
+                    Some(n),
+                    None,
+                    format!(
+                        "has two actions ({} and {}): one per step",
+                        a.action, b.action
+                    ),
+                );
+                return;
+            }
+        };
+        let fits = if engine == MANUAL {
+            kind.action == "ask"
+        } else {
+            kind.engines.iter().any(|e| e == engine)
+        };
+        if !fits {
+            self.problem(
+                Some(n),
+                Some(&kind.action),
+                format!("{} is not a step of a {engine} case", kind.action),
+            );
+        }
+        for (name, value) in step {
+            let Some(field) = kind.field(name) else {
+                self.problem(
+                    Some(n),
+                    Some(name),
+                    format!("unknown field of a {} step", kind.action),
+                );
+                continue;
+            };
+            if is_use(value) {
+                let module = value["module"].as_str().unwrap_or_default();
+                let target = value["target"].as_str().unwrap_or_default();
+                let looked = modules.get(module, engine).and_then(|m| {
+                    m.get("targets")
+                        .and_then(|t| t.get(target))
+                        .cloned()
+                        .ok_or_else(|| format!("module {module} has no target {target}"))
+                });
+                match looked {
+                    Ok(v) => self.value(&v, field, engine, n),
+                    Err(why) => self.problem(Some(n), Some(name), why),
+                }
+            } else {
+                self.value(value, field, engine, n);
+            }
+        }
+        for field in kind.specs.iter().filter(|f| f.required) {
+            if !step.contains_key(&field.name) {
+                self.problem(Some(n), Some(&field.name), "missing");
+            }
+        }
+    }
+
+    /// A value of a field, of the type the catalog gives it in `engine`.
+    fn value(&mut self, v: &Value, field: &Field, engine: &str, n: usize) {
+        if let Some(why) = wrong(v, field, engine) {
+            self.problem(Some(n), Some(&field.name), why);
+        }
+    }
+}
+
+/// Why a value is not of its field's type in `engine`, or `None`.
+fn wrong(v: &Value, field: &Field, engine: &str) -> Option<String> {
+    let text = |v: &Value| v.as_str().is_some_and(|s| !s.is_empty());
+    let ok = match field.kind_in(engine) {
+        "boolean" => v.is_boolean(),
+        "true" => v == &Value::Bool(true),
+        "string" | "keys" | "lua" | "js" | "selector" | "element" => v.is_string(),
+        "name" => v.as_str().is_some_and(|s| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        }),
+        "enum" => v
+            .as_str()
+            .is_some_and(|s| field.values.iter().any(|x| x == s)),
+        "selector_or_false" => text(v) || v == &Value::Bool(false),
+        "target" | "js_or_target" | "want" => text(v) || v.is_object(),
+        "table" => v.is_object() || v.is_array(),
+        "ms" | "integer" => {
+            return whole(v, field);
+        }
+        "number" => {
+            return number(v, field, v.as_f64().is_some_and(f64::is_finite), "a number");
+        }
+        // a type this app does not know yet: testing.nvim checks it when the case runs
+        _ => true,
+    };
+    (!ok).then(|| {
+        let what = match field.kind_in(engine) {
+            "enum" => format!("one of {}", field.values.join(", ")),
+            "true" => "true".to_owned(),
+            "boolean" => "true or false".to_owned(),
+            "name" => "letters, digits, '_' and '-'".to_owned(),
+            "selector_or_false" => "a CSS selector, or false".to_owned(),
+            "target" | "js_or_target" | "want" => "a text or an object".to_owned(),
+            "table" => "a table".to_owned(),
+            _ => "a text".to_owned(),
+        };
+        format!("must be {what}")
+    })
+}
+
+fn whole(v: &Value, field: &Field) -> Option<String> {
+    // a whole number also when it is written with a fraction of zero (`2000.0`), as testing.nvim takes it
+    let is_whole = v
+        .as_f64()
+        .is_some_and(|x| x.is_finite() && x.fract() == 0.0);
+    number(v, field, is_whole, "a whole number")
+}
+
+fn number(v: &Value, field: &Field, is_number: bool, what: &str) -> Option<String> {
+    let x = v.as_f64().filter(|_| is_number);
+    let within =
+        x.is_some_and(|x| field.min.is_none_or(|m| x >= m) && field.max.is_none_or(|m| x <= m));
+    if within {
+        return None;
+    }
+    Some(match (field.min, field.max) {
+        (Some(lo), Some(hi)) => format!("must be {what} from {lo} to {hi}"),
+        (Some(lo), None) => format!("must be {what} from {lo}"),
+        (None, Some(hi)) => format!("must be {what} up to {hi}"),
+        (None, None) => format!("must be {what}"),
+    })
+}

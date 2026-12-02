@@ -31,6 +31,10 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The test cases of the editor (src/cases.rs): read, checked against the catalog of the pinned engine, written in the
+# canonical form; and the digest a page writes against.
+testcase-core = { path = "../testcase-core" }
+sha2 = "0.11"
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "signal", "process", "time", "io-util", "fs"] }
 
 [dev-dependencies]

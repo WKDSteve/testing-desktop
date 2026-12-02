@@ -1584,6 +1584,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "test-priority",
+ "testcase-core",
  "tokio",
 ]
 

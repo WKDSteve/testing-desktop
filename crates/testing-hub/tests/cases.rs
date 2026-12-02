@@ -1,0 +1,414 @@
+//! The routes of the test cases (`cases`, `cases/file`): the files of `TESTS/cases` of a repository, read with their
+//! problems and written in the canonical form, against an engine in the process that names the root of a repository
+//! for its key. No Neovim is needed.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use appkit_hub::engine::{CallFuture, Engine, EngineError, Method, Reply};
+use appkit_hub::{HubStatus, Limits, RunningServer};
+use appkit_scratch::Scratch;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use testing_hub::engine::Ask;
+use testing_hub::Origins;
+
+mod common;
+
+use common::{get, post, session};
+
+const HELLO: &str = include_str!("fixtures/golden/hello.json");
+const FLEET: &str = include_str!("fixtures/golden/fleet.json");
+const KEY: &str = "alpha.nvim-0123456789ab";
+
+const SIGN_IN: &str = include_str!("../../testcase-core/tests/fixtures/sign-in.case.json");
+const LOGIN: &str = include_str!("../../testcase-core/tests/fixtures/login.module.json");
+
+/// A case with a problem in its second step (a field `keys` does not have), its first step not in the canonical form.
+const BROKEN: &str = r#"{
+  "schema": "testing-case/1",
+  "kind": "case",
+  "id": "broken",
+  "title": "Broken",
+  "engine": "rpc",
+  "steps": [
+    { "keys": "x" },
+    {"keys":"y","speed":2}
+  ]
+}
+"#;
+
+struct Fixture {
+    dir: Scratch,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = Scratch::new("cases");
+        let cases = dir.join("root").join("TESTS").join("cases");
+        std::fs::create_dir_all(&cases).unwrap();
+        std::fs::write(cases.join("sign-in.case.json"), SIGN_IN).unwrap();
+        std::fs::write(cases.join("login.module.json"), LOGIN).unwrap();
+        std::fs::write(cases.join("broken.case.json"), BROKEN).unwrap();
+        std::fs::write(cases.join("torn.case.json"), "{").unwrap();
+        std::fs::write(cases.join("README.md"), "not a case\n").unwrap();
+        Self { dir }
+    }
+
+    fn root(&self) -> PathBuf {
+        self.dir.join("root")
+    }
+
+    fn case(&self, name: &str) -> PathBuf {
+        self.root().join("TESTS").join("cases").join(name)
+    }
+}
+
+/// `hello` and `fleet` as the golden documents, `repo` in the local form with the root of the fixture for `KEY`.
+struct RootEngine {
+    root: PathBuf,
+}
+
+impl Engine for RootEngine {
+    fn call<'a>(&'a self, method: Method, params: Option<&'a Value>) -> CallFuture<'a> {
+        Box::pin(async move {
+            let text = match method.as_str() {
+                "hello" => HELLO.to_owned(),
+                "fleet" => FLEET.to_owned(),
+                "repo" => {
+                    let params = params.cloned().unwrap_or(Value::Null);
+                    if params["repo"] != KEY {
+                        return Err(EngineError::Failed {
+                            code: Some(2),
+                            detail: "testing call: no repository".to_owned(),
+                        });
+                    }
+                    json!({
+                        "schema": "testing-export/1",
+                        "kind": "repo",
+                        "form": "local",
+                        "repo": { "key": KEY, "name": "alpha.nvim", "root": self.root.display().to_string() },
+                    })
+                    .to_string()
+                }
+                other => panic!("the engine was asked {other}"),
+            };
+            Ok(Reply {
+                kind: method.reply_kind().to_owned(),
+                text,
+            })
+        })
+    }
+}
+
+struct Hub {
+    server: RunningServer,
+    token: String,
+}
+
+async fn start_hub(fx: &Fixture) -> Hub {
+    let control = Secret::generate(TOKEN_BYTES).unwrap();
+    let server = testing_hub::start(testing_hub::Start {
+        addr: "127.0.0.1:0".parse().unwrap(),
+        limits: Limits::default(),
+        clock: Arc::new(ManualClock::new()),
+        pairing_ttl: Duration::from_secs(60),
+        control_secret: control.clone(),
+        instance: Secret::generate(CODE_BYTES).unwrap(),
+        status: HubStatus {
+            engine_ready: true,
+            problem: None,
+            capabilities: vec!["hello".into(), "fleet".into(), "repo".into()],
+        },
+        engine: Some(Arc::new(RootEngine { root: fx.root() }) as Arc<dyn Engine>),
+        ask: Ask::default(),
+        origins: Origins::default(),
+        watch: None,
+        step: None,
+        tasks_vault: None,
+        ui: testing_hub::ui::UiFiles::none(),
+        warm: false,
+        phone: None,
+        rerun: None,
+        login: None,
+    })
+    .await
+    .expect("the hub starts");
+    let token = session(&server, &control).await;
+    Hub { server, token }
+}
+
+fn route(name: &str) -> String {
+    testing_hub::IDENTITY.route(name)
+}
+
+fn digest(bytes: &[u8]) -> String {
+    let sum = Sha256::digest(bytes);
+    format!(
+        "sha256:{}",
+        sum.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    )
+}
+
+impl Hub {
+    async fn get(&self, path: &str) -> appkit_testkit::wire::Reply {
+        get(&self.server, path, Some(&self.token)).await
+    }
+
+    async fn file(&self, name: &str) -> appkit_testkit::wire::Reply {
+        self.get(&format!("{}?key={KEY}&file={name}", route("cases/file")))
+            .await
+    }
+
+    async fn write(&self, body: Value) -> appkit_testkit::wire::Reply {
+        post(
+            &self.server,
+            &route("cases/file"),
+            Some(&self.token),
+            &body.to_string(),
+        )
+        .await
+    }
+}
+
+/// No answer names the folder of the repository.
+fn no_path(fx: &Fixture, body: &str) {
+    let root = fx.root().display().to_string();
+    for shown in [
+        root.clone(),
+        root.replace('\\', "/"),
+        root.replace('\\', "\\\\"),
+    ] {
+        assert!(!body.contains(&shown), "a path in the answer: {body}");
+    }
+}
+
+#[tokio::test]
+async fn the_list_names_each_file_of_the_schema_with_its_problems_and_no_path() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let r = hub.get(&format!("{}?key={KEY}", route("cases"))).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    no_path(&fx, &r.body);
+    let files = r.json()["files"].clone();
+    let names: Vec<&str> = files
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["file"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "broken.case.json",
+            "login.module.json",
+            "sign-in.case.json",
+            "torn.case.json"
+        ]
+    );
+    assert_eq!(files[0]["problems"], 1);
+    assert_eq!(files[1]["kind"], "module");
+    assert_eq!(files[2]["title"], "Sign in with a known user");
+    assert_eq!(files[2]["engine"], "browser");
+    assert_eq!(files[2]["problems"], 0);
+    assert_eq!(files[2]["canonical"], true);
+    assert!(
+        files[3]["refused"]
+            .as_str()
+            .unwrap()
+            .starts_with("not JSON"),
+        "{files}"
+    );
+    // Another key: the engine knows none; a query that is no key never reaches it.
+    let gone = hub
+        .get(&format!("{}?key=gone.nvim-0123456789ab", route("cases")))
+        .await;
+    assert_eq!(gone.status, 404, "{gone:?}");
+    for bad in [
+        "",
+        "?key=..",
+        "?key=C:/td",
+        "?root=x",
+        "?key={KEY}&file=a.case.json",
+    ] {
+        let r = hub
+            .get(&format!("{}{}", route("cases"), bad.replace("{KEY}", KEY)))
+            .await;
+        assert_eq!(r.status, 400, "{bad}: {r:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_file_comes_with_its_problems_by_step_and_field_and_its_digest() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let r = hub.file("broken.case.json").await;
+    assert_eq!(r.status, 200, "{r:?}");
+    no_path(&fx, &r.body);
+    let doc = r.json();
+    assert_eq!(doc["digest"], digest(BROKEN.as_bytes()));
+    assert_eq!(doc["doc"]["id"], "broken");
+    assert_eq!(
+        doc["problems"],
+        json!([{
+            "file": "broken.case.json", "step": 2, "field": "speed", "at": "steps[2].speed",
+            "message": "unknown field of a keys step",
+        }])
+    );
+    // the canonical form writes a step as compact JSON: `{ "keys": "x" }` is not
+    assert_eq!(doc["canonical"], false);
+    let clean = hub.file("sign-in.case.json").await.json();
+    assert_eq!(clean["problems"], json!([]));
+    assert_eq!(clean["canonical"], true);
+    let torn = hub.file("torn.case.json").await.json();
+    assert!(torn["doc"].is_null());
+    assert!(torn["refused"]["message"]
+        .as_str()
+        .unwrap()
+        .starts_with("not JSON"));
+    assert_eq!(hub.file("nope.case.json").await.status, 404);
+    for bad in [
+        "../secret.case.json",
+        "..%2Fsecret.case.json",
+        "a.sheet.lua",
+        "README.md",
+    ] {
+        assert_eq!(hub.file(bad).await.status, 400, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn a_write_is_canonical_checked_and_refused_when_the_file_changed_since() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let doc = json!({
+        "schema": "testing-case/1", "kind": "case", "id": "new", "title": "New", "engine": "browser",
+        "steps": [{"fill": {"module": "login", "target": "user"}, "value": "me"}, {"click": "#go", "speed": 1}],
+    });
+    // a new file: digest null
+    let r = hub
+        .write(json!({ "key": KEY, "file": "new.case.json", "digest": null, "doc": doc }))
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    no_path(&fx, &r.body);
+    let written = std::fs::read(fx.case("new.case.json")).unwrap();
+    assert_eq!(r.json()["digest"], digest(&written));
+    let text = String::from_utf8(written).unwrap();
+    assert!(
+        text.contains(
+            "    {\"fill\":{\"module\":\"login\",\"target\":\"user\"},\"value\":\"me\"},\n"
+        ),
+        "{text}"
+    );
+    // the step with a field `click` does not have is written, and named
+    assert_eq!(r.json()["problems"][0]["at"], "steps[2].speed");
+    let first = r.json()["digest"].clone();
+
+    // written again on what the page read: fine
+    let again = hub
+        .write(json!({ "key": KEY, "file": "new.case.json", "digest": first, "doc": doc }))
+        .await;
+    assert_eq!(again.status, 200, "{again:?}");
+
+    // the file changed meanwhile (the editor of the person): 409, nothing written
+    std::fs::write(fx.case("new.case.json"), "{}\n").unwrap();
+    let stale = hub
+        .write(json!({ "key": KEY, "file": "new.case.json", "digest": first, "doc": doc }))
+        .await;
+    assert_eq!(stale.status, 409, "{stale:?}");
+    assert_eq!(stale.json()["digest"], digest(b"{}\n"));
+    assert_eq!(
+        std::fs::read_to_string(fx.case("new.case.json")).unwrap(),
+        "{}\n"
+    );
+    // a new file that is there already: 409 too
+    let there = hub
+        .write(
+            json!({ "key": KEY, "file": "sign-in.case.json", "digest": null,
+            "doc": serde_json::from_str::<Value>(SIGN_IN).unwrap() }),
+        )
+        .await;
+    assert_eq!(there.status, 409, "{there:?}");
+    assert_eq!(
+        std::fs::read_to_string(fx.case("sign-in.case.json")).unwrap(),
+        SIGN_IN
+    );
+
+    // the id does not fit the name: 422, nothing written
+    let r = hub
+        .write(json!({ "key": KEY, "file": "other.case.json", "digest": null, "doc": doc }))
+        .await;
+    assert_eq!(r.status, 422, "{r:?}");
+    assert_eq!(r.json()["problems"][0]["field"], "id");
+    assert!(!fx.case("other.case.json").exists());
+
+    // what the route does not take
+    for body in [
+        json!({ "key": KEY, "file": "../x.case.json", "digest": null, "doc": doc }),
+        json!({ "key": KEY, "file": "new.case.json", "doc": doc }),
+        json!({ "key": KEY, "file": "new.case.json", "digest": null, "doc": "text" }),
+        json!({ "key": KEY, "file": "new.case.json", "digest": null, "doc": doc, "path": "C:/" }),
+        json!({ "key": "C:/td", "file": "new.case.json", "digest": null, "doc": doc }),
+    ] {
+        let r = hub.write(body.clone()).await;
+        assert_eq!(r.status, 400, "{body}: {r:?}");
+    }
+    // no file of its own is left beside them
+    let left: Vec<String> = std::fs::read_dir(fx.root().join("TESTS").join("cases"))
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".tmp"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[tokio::test]
+async fn a_write_makes_the_folder_of_the_cases_when_there_is_none() {
+    let fx = Fixture::new();
+    std::fs::remove_dir_all(fx.root().join("TESTS")).unwrap();
+    let hub = start_hub(&fx).await;
+    let listed = hub.get(&format!("{}?key={KEY}", route("cases"))).await;
+    assert_eq!(listed.json()["files"], json!([]));
+    let r = hub
+        .write(
+            json!({ "key": KEY, "file": "sign-in.case.json", "digest": null,
+            "doc": serde_json::from_str::<Value>(SIGN_IN).unwrap() }),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    // the example is canonical: written back byte for byte
+    assert_eq!(
+        std::fs::read_to_string(fx.case("sign-in.case.json")).unwrap(),
+        SIGN_IN
+    );
+}
+
+#[tokio::test]
+async fn a_folder_with_the_name_of_a_case_is_no_case_and_a_large_file_is_refused_unread() {
+    let fx = Fixture::new();
+    std::fs::create_dir(fx.case("folder.case.json")).unwrap();
+    let big = format!("{{\"pad\":\"{}\"}}", "x".repeat(1024 * 1024));
+    std::fs::write(fx.case("big.case.json"), &big).unwrap();
+    let hub = start_hub(&fx).await;
+    // the list leaves the folder out
+    let listed = hub.get(&format!("{}?key={KEY}", route("cases"))).await;
+    assert!(!listed.body.contains("folder.case.json"), "{}", listed.body);
+    // a read does not follow it, a write does not replace it
+    assert_eq!(hub.file("folder.case.json").await.status, 404);
+    let r = hub
+        .write(
+            json!({ "key": KEY, "file": "folder.case.json", "digest": null,
+            "doc": { "schema": "testing-case/1", "kind": "case", "id": "folder", "title": "F",
+                     "engine": "rpc", "steps": [{"keys": "x"}] } }),
+        )
+        .await;
+    assert_eq!(r.status, 422, "{r:?}");
+    assert!(fx.case("folder.case.json").is_dir());
+    // a file over the limit is named with its digest, not read as a document
+    let r = hub.file("big.case.json").await;
+    assert_eq!(r.status, 200, "{r:?}");
+    assert_eq!(r.json()["digest"], digest(big.as_bytes()));
+    assert_eq!(r.json()["refused"]["message"], "larger than 1048576 bytes");
+}

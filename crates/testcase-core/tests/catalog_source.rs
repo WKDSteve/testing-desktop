@@ -1,5 +1,5 @@
-//! `fixtures/testing-sheet-steps.json` is no file of testing.nvim but what `testing call steps` prints: the steps and
-//! their fields come from one source, the engine of `engine.lock`. This test asks that engine and compares. It runs
+//! `testing-sheet-steps.json` (the catalog of `Catalog::pinned`) is no file of testing.nvim but what
+//! `testing call steps` prints: the steps and their fields come from one source, the engine of `engine.lock`. This test asks that engine and compares. It runs
 //! when the checkout (`TESTING_ENGINE_DIR`, else `$REPOS_DIR/testing.nvim`) has the pinned commit out, as in CI; any
 //! other checkout says so and passes, unless `TESTING_HUB_REQUIRE_ENGINE=1` (CI).
 
@@ -69,13 +69,12 @@ fn the_catalog_fixture_is_what_the_pinned_engine_prints() {
     );
     // stdout of Neovim ends its line with CRLF on Windows; the fixture is LF.
     let printed: Vec<u8> = out.stdout.into_iter().filter(|b| *b != b'\r').collect();
-    let ours = std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/testing-sheet-steps.json"),
-    )
-    .unwrap();
+    let ours =
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("testing-sheet-steps.json"))
+            .unwrap();
     assert!(
         ours == printed,
-        "tests/fixtures/testing-sheet-steps.json is not what `testing call steps` prints at {}",
+        "testing-sheet-steps.json is not what `testing call steps` prints at {}",
         pinned()
     );
 }

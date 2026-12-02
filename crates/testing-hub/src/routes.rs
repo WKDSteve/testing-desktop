@@ -10,7 +10,8 @@
 //! a repository of the fleet and pass it a command of a closed list; those of a run through the engine (`run/*`, in
 //! `launching`) start its command line for a suite, a file or the sheets of a task; `ci-rerun` starts the failed
 //! jobs of a red CI run again; the routes of the release assistant (`release/*`, in `releasing`) ask the steps of
-//! the engine's `testing ci release`.
+//! the engine's `testing ci release`; those of the test cases (`cases`, `cases/file`, in `cases`) read and write the
+//! files of `testing-case/1` of a repository through the core of `testcase-core`.
 
 use std::sync::Arc;
 
@@ -58,6 +59,10 @@ pub const ROUTES: &[(&str, MakeRoute)] = &[
     ("release/show", || get(releasing::show)),
     ("release/outcome", || get(releasing::outcome)),
     ("autostart", || get(autostart_get).post(autostart_set)),
+    ("cases", || get(crate::cases::cases)),
+    ("cases/file", || {
+        get(crate::cases::file).post(crate::cases::write)
+    }),
 ];
 
 /// The router of the app, built from [`ROUTES`] and from nothing else. Invariant: this stays a
@@ -370,6 +375,8 @@ mod tests {
                 "release/show",
                 "release/outcome",
                 "autostart",
+                "cases",
+                "cases/file",
             ]
         );
     }

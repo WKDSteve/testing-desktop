@@ -1,0 +1,278 @@
+//! A file is read and checked as testing.nvim does: the examples of testing.nvim are clean, and each kind of mistake is
+//! named with its file, its step (from 1) and its field.
+
+use std::path::{Path, PathBuf};
+
+use testcase_core::check::{self, Kind, Modules, Problem};
+use testcase_core::Catalog;
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+/// The problems of a case with these steps (and engine), checked as `t.case.json` in the fixtures folder.
+fn problems_of(engine: &str, steps: &str) -> Vec<Problem> {
+    let text = format!(
+        r#"{{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"{engine}","steps":[{steps}]}}"#
+    );
+    check::check_text(&text, "t.case.json", Some(&fixtures()), &Catalog::pinned())
+        .unwrap()
+        .problems
+}
+
+fn one(engine: &str, steps: &str) -> (Option<usize>, Option<String>, String) {
+    let p = problems_of(engine, steps);
+    assert_eq!(p.len(), 1, "{p:?}");
+    (p[0].step, p[0].field.clone(), p[0].message.clone())
+}
+
+#[test]
+fn the_examples_of_testing_nvim_are_clean_and_canonical() {
+    let catalog = Catalog::pinned();
+    for name in [
+        "sign-in.case.json",
+        "float.case.json",
+        "login.module.json",
+        "smoke.list.json",
+    ] {
+        let loaded = check::load(&fixtures().join(name), &catalog).unwrap();
+        assert!(loaded.problems.is_empty(), "{name}: {:?}", loaded.problems);
+        assert!(loaded.canonical, "{name}");
+    }
+    let list = check::load(&fixtures().join("smoke.list.json"), &catalog).unwrap();
+    assert_eq!(list.kind, Kind::List);
+}
+
+#[test]
+fn a_file_of_another_schema_kind_or_name_is_refused_with_one_problem() {
+    let catalog = Catalog::pinned();
+    let refused = |text: &str, name: &str| {
+        check::check_text(text, name, None, &catalog)
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(refused("{", "a.case.json").contains("not JSON"));
+    assert!(refused("[]", "a.case.json").contains("a JSON object"));
+    assert_eq!(
+        refused(r#"{"schema":"testing-case/2"}"#, "a.case.json"),
+        "a.case.json: written for testing-case/2, this app reads testing-case/1 (update testing-desktop)"
+    );
+    let head = r#"{"schema":"testing-case/1","kind":"case","id":"a","title":"A","engine":"rpc","steps":[]}"#;
+    assert_eq!(
+        refused(head, "b.case.json"),
+        r#"b.case.json: id: id is "a", the file is named "b""#
+    );
+    assert_eq!(
+        refused(head, "a.module.json"),
+        "a.module.json: a case is a file *.case.json"
+    );
+    assert!(
+        refused(&head.replace("\"case\"", "\"suite\""), "a.case.json").contains("kind must be")
+    );
+    assert!(refused(
+        &head.replace("\"id\":\"a\"", "\"id\":\"../a\""),
+        "a.case.json"
+    )
+    .contains("id: letters"));
+}
+
+#[test]
+fn a_step_is_named_by_its_number_and_field() {
+    // an unknown field of a step
+    assert_eq!(
+        one("rpc", r#"{"keys":"x"},{"keys":"y","speed":2}"#),
+        (
+            Some(2),
+            Some("speed".into()),
+            "unknown field of a keys step".into()
+        )
+    );
+    // no action, two actions
+    let (step, field, message) = one("rpc", r#"{"note":"n"}"#);
+    assert_eq!((step, field), (Some(1), None));
+    assert!(
+        message.starts_with("has no action (one of keys, "),
+        "{message}"
+    );
+    assert_eq!(
+        one("rpc", r#"{"keys":"x","lua":"y"}"#).2,
+        "has two actions (keys and lua): one per step"
+    );
+    // a required field
+    assert_eq!(
+        one("browser", r##"{"fill":"#name"}"##),
+        (Some(1), Some("value".into()), "missing".into())
+    );
+    // a type, a limit, the values of an enum
+    assert_eq!(
+        one("rpc", r#"{"keys":"x","ignore_errmsg":"yes"}"#),
+        (
+            Some(1),
+            Some("ignore_errmsg".into()),
+            "must be true or false".into()
+        )
+    );
+    assert_eq!(
+        one("rpc", r#"{"wait":"true","timeout":0}"#).2,
+        "must be a whole number from 1 to 600000"
+    );
+    assert_eq!(
+        one("rpc", r#"{"wait":"true","timeout":1.5}"#).2,
+        "must be a whole number from 1 to 600000"
+    );
+    assert_eq!(
+        one("browser", r#"{"scheme":"blue"}"#).2,
+        "must be one of light, dark"
+    );
+    assert_eq!(
+        one("rpc", r#"{"screen":"a b"}"#).2,
+        "must be letters, digits, '_' and '-'"
+    );
+    assert_eq!(one("browser", r#"{"blur":false}"#).2, "must be true");
+    // a step is an object
+    assert_eq!(one("rpc", r#""x""#).2, "a step is an object");
+}
+
+#[test]
+fn a_step_of_another_engine_is_named_and_a_field_takes_the_type_of_its_engine() {
+    assert_eq!(
+        one("rpc", r##"{"click":"#save"}"##),
+        (
+            Some(1),
+            Some("click".into()),
+            "click is not a step of a rpc case".into()
+        )
+    );
+    // `wait` is Lua in the editor, a text or { name, state } on the desktop: an object is right only there
+    assert!(problems_of("desktop", r#"{"wait":{"name":"Save","state":"enabled"}}"#).is_empty());
+    assert_eq!(
+        one("rpc", r#"{"wait":{"name":"Save"}}"#).2,
+        "must be a text"
+    );
+    // a manual case asks only
+    assert!(problems_of("manual", r#"{"ask":"Does it look right?"}"#).is_empty());
+    assert_eq!(
+        one("manual", r#"{"keys":"x"}"#).2,
+        "keys is not a step of a manual case"
+    );
+}
+
+#[test]
+fn the_head_of_a_case_is_checked_field_by_field() {
+    let catalog = Catalog::pinned();
+    let text = r#"{"schema":"testing-case/1","kind":"case","id":"t","title":"","engine":"vim","sizes":[{"rows":0,"cols":80}],"judge":"x","steps":[]}"#;
+    let got = check::check_text(text, "t.case.json", None, &catalog).unwrap();
+    let at: Vec<String> = got.problems.iter().map(Problem::at).collect();
+    assert_eq!(
+        at,
+        ["title", "engine", "judge", "sizes"],
+        "{:?}",
+        got.problems
+    );
+    assert_eq!(
+        got.problems[1].to_string(),
+        "t.case.json: engine: must be rpc, browser, webview, desktop or manual"
+    );
+    assert!(!got.canonical);
+    // an rpc case without steps
+    let empty = r#"{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"rpc","steps":[]}"#;
+    let got = check::check_text(empty, "t.case.json", None, &catalog).unwrap();
+    assert_eq!(got.problems[0].message, "a rpc case needs steps");
+}
+
+#[test]
+fn a_target_of_a_module_is_looked_up_next_to_the_case_and_checked_as_its_value() {
+    // login.module.json (browser): targets user, password, submit
+    assert!(problems_of(
+        "browser",
+        r#"{"fill":{"module":"login","target":"user"},"value":"me"}"#
+    )
+    .is_empty());
+    assert_eq!(
+        one("browser", r#"{"click":{"module":"login","target":"nope"}}"#),
+        (
+            Some(1),
+            Some("click".into()),
+            "module login has no target nope".into()
+        )
+    );
+    let (_, _, message) = one("browser", r#"{"click":{"module":"gone","target":"x"}}"#);
+    assert_eq!(message, "no gone.module.json");
+    // the module is for the browser
+    let (_, field, message) = one(
+        "desktop",
+        r#"{"click":{"module":"login","target":"submit"}}"#,
+    );
+    assert_eq!(field.as_deref(), Some("click"));
+    assert_eq!(message, "module login is for browser, the case for desktop");
+    // without a folder no module is there
+    let text = r#"{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"browser","steps":[{"click":{"module":"login","target":"submit"}}]}"#;
+    let mut none = Modules::in_dir(None);
+    let (kind, doc) = check::decode(text, "t.case.json").unwrap();
+    let p = check::check(kind, &doc, "t.case.json", &Catalog::pinned(), &mut none);
+    assert_eq!(p[0].message, "no login.module.json");
+}
+
+#[test]
+fn a_list_names_cases_that_are_there_and_a_module_has_targets() {
+    let catalog = Catalog::pinned();
+    let list = r#"{"schema":"testing-case/1","kind":"list","id":"l","cases":["sign-in","gone",3]}"#;
+    let got = check::check_text(list, "l.list.json", Some(&fixtures()), &catalog).unwrap();
+    let said: Vec<String> = got.problems.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        said,
+        [
+            "l.list.json: cases[2]: no gone.case.json",
+            "l.list.json: cases[3]: an id",
+        ]
+    );
+    let module =
+        r#"{"schema":"testing-case/1","kind":"module","id":"m","engine":"manual","targets":[]}"#;
+    let got = check::check_text(module, "m.module.json", None, &catalog).unwrap();
+    let at: Vec<String> = got.problems.iter().map(Problem::at).collect();
+    assert_eq!(at, ["engine", "targets"]);
+}
+
+#[test]
+fn a_file_name_says_its_kind_and_id_and_nothing_else_is_one() {
+    assert_eq!(
+        Kind::of_file("login.module.json"),
+        Some((Kind::Module, "login"))
+    );
+    assert_eq!(Kind::of_file("a.b.case.json"), Some((Kind::Case, "a.b")));
+    for bad in [
+        "../a.case.json",
+        "a/b.case.json",
+        ".case.json",
+        "a.json",
+        "-a.list.json",
+        "a b.case.json",
+    ] {
+        assert_eq!(Kind::of_file(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn a_whole_number_written_with_a_zero_fraction_is_whole_as_testing_nvim_takes_it() {
+    assert!(problems_of("rpc", r#"{"wait":"true","timeout":2000.0}"#).is_empty());
+    assert_eq!(
+        one("rpc", r#"{"wait":"true","timeout":2000.5}"#).2,
+        "must be a whole number from 1 to 600000"
+    );
+}
+
+#[test]
+fn a_module_that_names_no_engine_is_said_so() {
+    let dir = std::env::temp_dir().join(format!("testcase-core-noengine-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("bare.module.json"),
+        r##"{"schema":"testing-case/1","kind":"module","id":"bare","targets":{"go":"#go"}}"##,
+    )
+    .unwrap();
+    let text = r#"{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"browser","steps":[{"click":{"module":"bare","target":"go"}}]}"#;
+    let got = check::check_text(text, "t.case.json", Some(&dir), &Catalog::pinned()).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(got.problems.len(), 1, "{:?}", got.problems);
+    assert_eq!(got.problems[0].message, "module bare names no engine");
+}

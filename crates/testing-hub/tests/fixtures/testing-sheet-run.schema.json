@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/WKDSteve/testing.nvim/schemas/testing-sheet-run/1/testing-sheet-run.schema.json",
   "title": "testing-sheet-run/1",
-  "description": "The last line of stdout of `testing sheets run ... --result` (docs/SHEETS.md): what ran and what was written, for a program that started the run. The exit code is 1 for a red sheet and for a task that could not be written alike; `red` and `written` tell the two apart. A run that was refused or could not start (exit 2, or 3 before a sheet ran) prints no document. Texts carry no control characters and no more than about 300 characters. A reader ignores unknown fields and refuses a higher schema.",
+  "description": "The last line of stdout of `testing sheets run ... --result` (docs/SHEETS.md): what ran and what was written, for a program that started the run. The exit code is 1 for a red sheet and for a task that could not be written alike; `red` and `written` tell the two apart. A run that was refused or could not start (exit 2, or 3 before a sheet ran), or whose Result-IR could not be written, prints no document. Texts carry no control characters and no more than about 300 characters. A reader ignores unknown fields and refuses a higher schema.",
   "type": "object",
   "required": ["schema", "exit", "task", "sheets", "red", "tasks", "written"],
   "properties": {
     "schema": { "const": "testing-sheet-run/1" },
-    "exit": { "description": "The exit code of the command: 0 green and written, 1 a sheet is red or a task was not written, 3 the engine of tasks.nvim could not be reached or the Result-IR not written.", "enum": [0, 1, 3] },
+    "exit": { "description": "The exit code of the command: 0 green and written, 1 a sheet is red or a task was not written, 3 the engine of tasks.nvim could not be reached after the sheets ran (`problem`). A run whose Result-IR (`--json`) could not be written also ends with 3, but prints no document.", "enum": [0, 1, 3] },
     "task": { "description": "The task of `--task`; null for `--all` and `--sheet`.", "type": ["string", "null"] },
     "sheets": { "description": "The sheets of the run, in the order they ran.", "type": "array", "items": { "$ref": "#/$defs/sheet" } },
     "red": { "description": "A sheet is red: it failed or does not load; under `--strict` a skipped sheet too.", "type": "boolean" },
@@ -21,7 +21,46 @@
       "required": ["id", "status"],
       "properties": {
         "id": { "description": "The id of the sheet; of a sheet that does not load, its file below the root.", "type": "string", "minLength": 1 },
-        "status": { "description": "skip: it could not run here (no browser, a live sheet without --live); a sheet that waits for a person's judgement is pass.", "enum": ["pass", "fail", "skip"] }
+        "status": { "description": "skip: it could not run here (no browser, a live sheet without --live); a sheet that waits for a person's judgement is pass.", "enum": ["pass", "fail", "skip"] },
+        "unstarted": { "description": "Only on a failed sheet, and only true: every failure is a child that did not start in time (a busy machine, a low CPU priority). The sheet is red, but its steps did not run: no finding of the sheet. Absent otherwise.", "const": true },
+        "runs": { "description": "Only with `--repeat N`: how often the sheet ran (fewer than N when a run was red or skipped; that run counts).", "type": "integer", "minimum": 1 },
+        "timings": { "description": "Only with `--repeat N`: one row per step that ran, in the order they first ran, and one more per browser `wait` (`kind = after`): the time from the start of the step that acted (`after_n`) to the moment its condition held. Milliseconds, measured next to the target.", "type": "array", "items": { "$ref": "#/$defs/timing" } },
+        "measures": { "description": "Only with `--repeat N`: one row per `measure` step; one reading per run (the median of its `runs`), in the step's `unit`.", "type": "array", "items": { "$ref": "#/$defs/measure" } }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "required": ["runs", "median", "min", "max", "sd", "values"],
+      "properties": {
+        "runs": { "description": "How many readings there are.", "type": "integer", "minimum": 1 },
+        "median": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "sd": { "description": "The sample standard deviation; 0 for one reading.", "type": "number", "minimum": 0 },
+        "values": { "description": "The readings, in the order of the runs.", "type": "array", "items": { "type": "number" } }
+      }
+    },
+    "timing": {
+      "allOf": [{ "$ref": "#/$defs/stats" }],
+      "type": "object",
+      "required": ["size", "n", "step", "kind"],
+      "properties": {
+        "size": { "description": "The size it ran in (`1000x700`).", "type": "string" },
+        "n": { "description": "The number of the step, from 1.", "type": "integer", "minimum": 1 },
+        "step": { "description": "What the step is (`click #save`), as a failure line names it.", "type": "string" },
+        "kind": { "description": "step: the step itself; after: a `wait` from the start of step `after_n`.", "enum": ["step", "after"] },
+        "after_n": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "measure": {
+      "allOf": [{ "$ref": "#/$defs/stats" }],
+      "type": "object",
+      "required": ["size", "n", "name"],
+      "properties": {
+        "size": { "type": "string" },
+        "n": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "unit": { "type": "string" }
       }
     },
     "task": {

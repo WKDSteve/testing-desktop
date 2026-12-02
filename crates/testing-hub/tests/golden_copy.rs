@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Each copy (relative to this repository) and the file of testing.nvim it is a copy of.
-const COPIES: [(&str, &str); 13] = [
+const COPIES: [(&str, &str); 17] = [
     (
         "crates/testing-hub/tests/fixtures/golden/findings.json",
         "TESTS/golden/testing-export-1-findings/findings.json",
@@ -64,6 +64,23 @@ const COPIES: [(&str, &str); 13] = [
     (
         "crates/testing-hub/tests/fixtures/golden-export/repos/gamma.nvim-bed2b5150df9.json",
         "TESTS/golden/testing-export-1/repos/gamma.nvim-bed2b5150df9.json",
+    ),
+    // The examples of testing-case/1 the canonical writer and the reader of testcase-core are tested on.
+    (
+        "crates/testcase-core/tests/fixtures/sign-in.case.json",
+        "schemas/testing-case/1/examples/sign-in.case.json",
+    ),
+    (
+        "crates/testcase-core/tests/fixtures/float.case.json",
+        "schemas/testing-case/1/examples/float.case.json",
+    ),
+    (
+        "crates/testcase-core/tests/fixtures/login.module.json",
+        "schemas/testing-case/1/examples/login.module.json",
+    ),
+    (
+        "crates/testcase-core/tests/fixtures/smoke.list.json",
+        "schemas/testing-case/1/examples/smoke.list.json",
     ),
 ];
 

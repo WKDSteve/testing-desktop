@@ -3,10 +3,10 @@
 "use strict";
 export const validate = validate20;
 export default validate20;
-const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://github.com/WKDSteve/testing.nvim/schemas/testing-sheet-session/1/testing-sheet-session.schema.json","title":"testing-sheet-session/1","description":"One line on stdout of `testing sheets step`: an event of a test sheet run step by step. The commands go the other way, one line each on stdin: `next`, `continue`, `until <n>`, `break <n>`, `clear <n>`, `answer yes|no [text]`, `note <text>`, `abort`; closed stdin is `abort`. A reader ignores unknown events and fields and refuses a higher schema.","type":"object","required":["schema","event"],"properties":{"schema":{"const":"testing-sheet-session/1"},"event":{"type":"string","minLength":1}},"allOf":[{"if":{"properties":{"event":{"const":"start"}}},"then":{"$ref":"#/$defs/start"}},{"if":{"properties":{"event":{"const":"size"}}},"then":{"$ref":"#/$defs/size"}},{"if":{"properties":{"event":{"const":"step-before"}}},"then":{"$ref":"#/$defs/stepBefore"}},{"if":{"properties":{"event":{"const":"step-after"}}},"then":{"$ref":"#/$defs/stepAfter"}},{"if":{"properties":{"event":{"const":"paused"}}},"then":{"$ref":"#/$defs/paused"}},{"if":{"properties":{"event":{"const":"ask"}}},"then":{"$ref":"#/$defs/ask"}},{"if":{"properties":{"event":{"const":"note"}}},"then":{"$ref":"#/$defs/note"}},{"if":{"properties":{"event":{"const":"task"}}},"then":{"$ref":"#/$defs/task"}},{"if":{"properties":{"event":{"const":"error"}}},"then":{"$ref":"#/$defs/error"}},{"if":{"properties":{"event":{"const":"explain"}}},"then":{"$ref":"#/$defs/explain"}},{"if":{"properties":{"event":{"const":"end"}}},"then":{"$ref":"#/$defs/end"}}],"$defs":{"tag":{"description":"A size as a tag: columns x rows (a browser: width x height).","type":"string","pattern":"^[0-9]+x[0-9]+$"},"n":{"description":"The number of a step, from 1.","type":"integer","minimum":1},"value":{"description":"The action's value, as in the sheet.","anyOf":[{"type":"string"},{"type":"number"}]},"strings":{"type":"array","items":{"type":"string"}},"start":{"description":"The first line: the whole sheet, so that a client can draw every step before the first one runs.","type":"object","required":["id","title","engine","root","sizes","steps","headed","delay_ms","breaks"],"properties":{"id":{"type":"string","minLength":1},"title":{"type":"string"},"engine":{"type":"string","minLength":1},"task":{"type":"string"},"app":{"description":"The program of `sheets.apps` the sheet runs against.","type":"string"},"path":{"type":"string"},"root":{"type":"string"},"sizes":{"type":"array","minItems":1,"items":{"type":"object","required":["rows","cols"],"properties":{"rows":{"type":"integer","minimum":1},"cols":{"type":"integer","minimum":1}}}},"steps":{"type":"array","items":{"type":"object","required":["n","action","value"],"properties":{"n":{"$ref":"#/$defs/n"},"action":{"type":"string"},"value":{"$ref":"#/$defs/value"},"note":{"type":"string"}}}},"headed":{"description":"A visible window: asked for with --headed and the engine has one.","type":"boolean"},"delay_ms":{"type":"integer","minimum":0},"breaks":{"type":"array","items":{"$ref":"#/$defs/n"}},"judge":{"$ref":"#/$defs/strings"},"manual":{"$ref":"#/$defs/strings"}}},"size":{"description":"A size's target: started, could not start (`reason` is the failure line), or the sheet is skipped.","type":"object","required":["size","state"],"properties":{"size":{"$ref":"#/$defs/tag"},"state":{"enum":["open","failed","skip"]},"reason":{"type":"string"}}},"stepBefore":{"description":"What the step will do; nothing of it has happened yet.","type":"object","required":["size","n","total","action","value"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"total":{"type":"integer","minimum":1},"action":{"type":"string"},"value":{"$ref":"#/$defs/value"},"note":{"type":"string"}}},"stepAfter":{"description":"What the step did. The first failed step ends its size.","type":"object","required":["size","n","status","ms"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"status":{"description":"skip: the step could not be done here (an rpc `shot` without a browser); the others go on, the sheet ends as a skip.","enum":["pass","fail","skip"]},"ms":{"type":"integer","minimum":0},"reason":{"description":"Why it failed, or why it was skipped.","type":"string"},"failure":{"description":"The failure line as a normal run writes it.","type":"string"},"shot":{"description":"The file of a `shot` step.","type":"string"},"image":{"description":"browser and desktop engine: the picture of the target after this step, in a folder of the run.","type":"string"},"screen":{"description":"rpc engine: the child's screen after the step, one string per row.","$ref":"#/$defs/strings"},"measure":{"description":"A `measure` step: what it measured (also when the value broke its bound); `value` is the median of `values`.","type":"object","required":["name","value","values"],"properties":{"name":{"type":"string"},"value":{"type":"number"},"values":{"type":"array","items":{"type":"number"}},"unit":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"},"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"}}}}},"paused":{"description":"Waiting for a command. `n` is the step about to run; after `failed` the step that failed.","type":"object","required":["size","n","reason"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"reason":{"enum":["start","step","break","until","failed"]}}},"ask":{"description":"A question to a person: the run waits for `answer yes|no [text]`. A no fails the step.","type":"object","required":["size","n","text"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string"}}},"noteItem":{"type":"object","required":["size","n","text","time"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string","minLength":1},"time":{"description":"UTC, YYYY-MM-DDTHH:MM:SSZ.","type":"string"}}},"note":{"description":"A note taken (`note <text>`): it belongs to the step the run stands before, else to the one that ran last. Taken at once, also while a step runs.","$ref":"#/$defs/noteItem"},"task":{"description":"With --tasks: what became of the task's block, after a run that counts as a verdict.","type":"object","required":["id","outcome"],"properties":{"id":{"type":"string"},"outcome":{"type":"string"},"message":{"type":"string"}}},"explain":{"description":"The answer to `explain <n> <kind>`: the request an AI would get about a step, for the client to show. Nothing was sent; the run stays where it is. Not part of the recording of a run.","type":"object","required":["size","n","kind","system","prompt"],"properties":{"size":{"type":"string"},"n":{"type":"integer","minimum":1},"kind":{"enum":["what","watch","result"]},"system":{"type":"string","minLength":1},"prompt":{"type":"string","minLength":1}}},"error":{"description":"A command that could not be done; the run stays paused.","type":"object","required":["message"],"properties":{"message":{"type":"string"}}},"end":{"description":"The last line; the target and everything else of the run is gone by now.","type":"object","required":["status","ok","verdict","failures","snapshots","ms"],"properties":{"status":{"enum":["pass","fail","skip","manual","aborted"]},"ok":{"type":"boolean"},"verdict":{"description":"Whether this run may count as a verdict: it ran to its end, without an abort. The command itself writes nothing.","type":"boolean"},"failures":{"$ref":"#/$defs/strings"},"snapshots":{"$ref":"#/$defs/strings"},"skipped":{"type":"string"},"ms":{"type":"integer","minimum":0},"notes":{"description":"The notes of the run, when there are any.","type":"array","items":{"$ref":"#/$defs/noteItem"}},"answers":{"type":"array","items":{"type":"object","required":["size","n","text","answer"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string"},"answer":{"enum":["yes","no"]},"note":{"type":"string"}}}}}}}};
-const schema59 = {"description":"With --tasks: what became of the task's block, after a run that counts as a verdict.","type":"object","required":["id","outcome"],"properties":{"id":{"type":"string"},"outcome":{"type":"string"},"message":{"type":"string"}}};
-const schema60 = {"description":"A command that could not be done; the run stays paused.","type":"object","required":["message"],"properties":{"message":{"type":"string"}}};
-const schema61 = {"description":"The answer to `explain <n> <kind>`: the request an AI would get about a step, for the client to show. Nothing was sent; the run stays where it is. Not part of the recording of a run.","type":"object","required":["size","n","kind","system","prompt"],"properties":{"size":{"type":"string"},"n":{"type":"integer","minimum":1},"kind":{"enum":["what","watch","result"]},"system":{"type":"string","minLength":1},"prompt":{"type":"string","minLength":1}}};
+const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://github.com/WKDSteve/testing.nvim/schemas/testing-sheet-session/1/testing-sheet-session.schema.json","title":"testing-sheet-session/1","description":"One line on stdout of `testing sheets step`: an event of a test sheet run step by step. The commands go the other way, one line each on stdin: `next`, `continue`, `until <n>`, `break <n>`, `clear <n>`, `answer yes|no [text]`, `note <text>`, `abort`; closed stdin is `abort`. A reader ignores unknown events and fields and refuses a higher schema.","type":"object","required":["schema","event"],"properties":{"schema":{"const":"testing-sheet-session/1"},"event":{"type":"string","minLength":1}},"allOf":[{"if":{"properties":{"event":{"const":"start"}}},"then":{"$ref":"#/$defs/start"}},{"if":{"properties":{"event":{"const":"size"}}},"then":{"$ref":"#/$defs/size"}},{"if":{"properties":{"event":{"const":"step-before"}}},"then":{"$ref":"#/$defs/stepBefore"}},{"if":{"properties":{"event":{"const":"step-after"}}},"then":{"$ref":"#/$defs/stepAfter"}},{"if":{"properties":{"event":{"const":"paused"}}},"then":{"$ref":"#/$defs/paused"}},{"if":{"properties":{"event":{"const":"ask"}}},"then":{"$ref":"#/$defs/ask"}},{"if":{"properties":{"event":{"const":"note"}}},"then":{"$ref":"#/$defs/note"}},{"if":{"properties":{"event":{"const":"task"}}},"then":{"$ref":"#/$defs/task"}},{"if":{"properties":{"event":{"const":"error"}}},"then":{"$ref":"#/$defs/error"}},{"if":{"properties":{"event":{"const":"explain"}}},"then":{"$ref":"#/$defs/explain"}},{"if":{"properties":{"event":{"const":"end"}}},"then":{"$ref":"#/$defs/end"}}],"$defs":{"tag":{"description":"A size as a tag: columns x rows (a browser: width x height).","type":"string","pattern":"^[0-9]+x[0-9]+$"},"n":{"description":"The number of a step, from 1.","type":"integer","minimum":1},"value":{"description":"The action's value, as in the sheet.","anyOf":[{"type":"string"},{"type":"number"}]},"strings":{"type":"array","items":{"type":"string"}},"start":{"description":"The first line: the whole sheet, so that a client can draw every step before the first one runs.","type":"object","required":["id","title","engine","root","sizes","steps","headed","delay_ms","breaks"],"properties":{"id":{"type":"string","minLength":1},"title":{"type":"string"},"engine":{"type":"string","minLength":1},"task":{"type":"string"},"app":{"description":"The program of `sheets.apps` the sheet runs against.","type":"string"},"path":{"type":"string"},"root":{"type":"string"},"sizes":{"type":"array","minItems":1,"items":{"type":"object","required":["rows","cols"],"properties":{"rows":{"type":"integer","minimum":1},"cols":{"type":"integer","minimum":1}}}},"steps":{"type":"array","items":{"type":"object","required":["n","action","value"],"properties":{"n":{"$ref":"#/$defs/n"},"action":{"type":"string"},"value":{"$ref":"#/$defs/value"},"note":{"type":"string"}}}},"headed":{"description":"A visible window: asked for with --headed and the engine has one.","type":"boolean"},"delay_ms":{"type":"integer","minimum":0},"breaks":{"type":"array","items":{"$ref":"#/$defs/n"}},"judge":{"$ref":"#/$defs/strings"},"manual":{"$ref":"#/$defs/strings"}}},"size":{"description":"A size's target: started, could not start (`reason` is the failure line), or the sheet is skipped.","type":"object","required":["size","state"],"properties":{"size":{"$ref":"#/$defs/tag"},"state":{"enum":["open","failed","skip"]},"reason":{"type":"string"}}},"stepBefore":{"description":"What the step will do; nothing of it has happened yet.","type":"object","required":["size","n","total","action","value"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"total":{"type":"integer","minimum":1},"action":{"type":"string"},"value":{"$ref":"#/$defs/value"},"note":{"type":"string"}}},"stepAfter":{"description":"What the step did. The first failed step ends its size.","type":"object","required":["size","n","status","ms"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"status":{"description":"skip: the step could not be done here (an rpc `shot` without a browser); the others go on, the sheet ends as a skip.","enum":["pass","fail","skip"]},"ms":{"description":"How long the step took; a driver that measures next to its target (the browser) is believed over the clock of testing.nvim.","type":"integer","minimum":0},"after_ms":{"description":"A browser `wait`: from the start of the last acting step (`after_n`, a click, a press) to the moment its condition held.","type":"integer","minimum":0},"after_n":{"description":"The number of that acting step.","$ref":"#/$defs/n"},"reason":{"description":"Why it failed, or why it was skipped.","type":"string"},"failure":{"description":"The failure line as a normal run writes it.","type":"string"},"shot":{"description":"The file of a `shot` step.","type":"string"},"image":{"description":"browser and desktop engine: the picture of the target after this step, in a folder of the run.","type":"string"},"screen":{"description":"rpc engine: the child's screen after the step, one string per row.","$ref":"#/$defs/strings"},"measure":{"description":"A `measure` step: what it measured (also when the value broke its bound); `value` is the median of `values`.","type":"object","required":["name","value","values"],"properties":{"name":{"type":"string"},"value":{"type":"number"},"values":{"type":"array","items":{"type":"number"}},"unit":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"},"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"}}}}},"paused":{"description":"Waiting for a command. `n` is the step about to run; after `failed` the step that failed.","type":"object","required":["size","n","reason"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"reason":{"enum":["start","step","break","until","failed"]}}},"ask":{"description":"A question to a person: the run waits for `answer yes|no [text]`. A no fails the step.","type":"object","required":["size","n","text"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string"}}},"noteItem":{"type":"object","required":["size","n","text","time"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string","minLength":1},"time":{"description":"UTC, YYYY-MM-DDTHH:MM:SSZ.","type":"string"}}},"note":{"description":"A note taken (`note <text>`): it belongs to the step the run stands before, else to the one that ran last. Taken at once, also while a step runs.","$ref":"#/$defs/noteItem"},"task":{"description":"With --tasks: what became of the task's block, after a run that counts as a verdict.","type":"object","required":["id","outcome"],"properties":{"id":{"type":"string"},"outcome":{"type":"string"},"message":{"type":"string"}}},"explain":{"description":"The answer to `explain <n> <kind>`: the request an AI would get about a step, for the client to show. Nothing was sent; the run stays where it is. Not part of the recording of a run.","type":"object","required":["size","n","kind","system","prompt"],"properties":{"size":{"type":"string"},"n":{"type":"integer","minimum":1},"kind":{"enum":["what","watch","result"]},"system":{"type":"string","minLength":1},"prompt":{"type":"string","minLength":1}}},"error":{"description":"A command that could not be done; the run stays paused.","type":"object","required":["message"],"properties":{"message":{"type":"string"}}},"end":{"description":"The last line; the target and everything else of the run is gone by now.","type":"object","required":["status","ok","verdict","failures","snapshots","ms"],"properties":{"status":{"enum":["pass","fail","skip","manual","aborted"]},"ok":{"type":"boolean"},"verdict":{"description":"Whether this run may count as a verdict: it ran to its end, without an abort. The command itself writes nothing.","type":"boolean"},"failures":{"$ref":"#/$defs/strings"},"snapshots":{"$ref":"#/$defs/strings"},"skipped":{"type":"string"},"ms":{"type":"integer","minimum":0},"notes":{"description":"The notes of the run, when there are any.","type":"array","items":{"$ref":"#/$defs/noteItem"}},"answers":{"type":"array","items":{"type":"object","required":["size","n","text","answer"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string"},"answer":{"enum":["yes","no"]},"note":{"type":"string"}}}}}}}};
+const schema60 = {"description":"With --tasks: what became of the task's block, after a run that counts as a verdict.","type":"object","required":["id","outcome"],"properties":{"id":{"type":"string"},"outcome":{"type":"string"},"message":{"type":"string"}}};
+const schema61 = {"description":"A command that could not be done; the run stays paused.","type":"object","required":["message"],"properties":{"message":{"type":"string"}}};
+const schema62 = {"description":"The answer to `explain <n> <kind>`: the request an AI would get about a step, for the client to show. Nothing was sent; the run stays where it is. Not part of the recording of a run.","type":"object","required":["size","n","kind","system","prompt"],"properties":{"size":{"type":"string"},"n":{"type":"integer","minimum":1},"kind":{"enum":["what","watch","result"]},"system":{"type":"string","minLength":1},"prompt":{"type":"string","minLength":1}}};
 const schema32 = {"description":"The first line: the whole sheet, so that a client can draw every step before the first one runs.","type":"object","required":["id","title","engine","root","sizes","steps","headed","delay_ms","breaks"],"properties":{"id":{"type":"string","minLength":1},"title":{"type":"string"},"engine":{"type":"string","minLength":1},"task":{"type":"string"},"app":{"description":"The program of `sheets.apps` the sheet runs against.","type":"string"},"path":{"type":"string"},"root":{"type":"string"},"sizes":{"type":"array","minItems":1,"items":{"type":"object","required":["rows","cols"],"properties":{"rows":{"type":"integer","minimum":1},"cols":{"type":"integer","minimum":1}}}},"steps":{"type":"array","items":{"type":"object","required":["n","action","value"],"properties":{"n":{"$ref":"#/$defs/n"},"action":{"type":"string"},"value":{"$ref":"#/$defs/value"},"note":{"type":"string"}}}},"headed":{"description":"A visible window: asked for with --headed and the engine has one.","type":"boolean"},"delay_ms":{"type":"integer","minimum":0},"breaks":{"type":"array","items":{"$ref":"#/$defs/n"}},"judge":{"$ref":"#/$defs/strings"},"manual":{"$ref":"#/$defs/strings"}}};
 const schema33 = {"description":"The number of a step, from 1.","type":"integer","minimum":1};
 const schema34 = {"description":"The action's value, as in the sheet.","anyOf":[{"type":"string"},{"type":"number"}]};
@@ -798,7 +798,7 @@ return errors === 0;
 }
 validate25.evaluated = {"props":{"size":true,"n":true,"total":true,"action":true,"value":true,"note":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema44 = {"description":"What the step did. The first failed step ends its size.","type":"object","required":["size","n","status","ms"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"status":{"description":"skip: the step could not be done here (an rpc `shot` without a browser); the others go on, the sheet ends as a skip.","enum":["pass","fail","skip"]},"ms":{"type":"integer","minimum":0},"reason":{"description":"Why it failed, or why it was skipped.","type":"string"},"failure":{"description":"The failure line as a normal run writes it.","type":"string"},"shot":{"description":"The file of a `shot` step.","type":"string"},"image":{"description":"browser and desktop engine: the picture of the target after this step, in a folder of the run.","type":"string"},"screen":{"description":"rpc engine: the child's screen after the step, one string per row.","$ref":"#/$defs/strings"},"measure":{"description":"A `measure` step: what it measured (also when the value broke its bound); `value` is the median of `values`.","type":"object","required":["name","value","values"],"properties":{"name":{"type":"string"},"value":{"type":"number"},"values":{"type":"array","items":{"type":"number"}},"unit":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"},"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"}}}}};
+const schema44 = {"description":"What the step did. The first failed step ends its size.","type":"object","required":["size","n","status","ms"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"status":{"description":"skip: the step could not be done here (an rpc `shot` without a browser); the others go on, the sheet ends as a skip.","enum":["pass","fail","skip"]},"ms":{"description":"How long the step took; a driver that measures next to its target (the browser) is believed over the clock of testing.nvim.","type":"integer","minimum":0},"after_ms":{"description":"A browser `wait`: from the start of the last acting step (`after_n`, a click, a press) to the moment its condition held.","type":"integer","minimum":0},"after_n":{"description":"The number of that acting step.","$ref":"#/$defs/n"},"reason":{"description":"Why it failed, or why it was skipped.","type":"string"},"failure":{"description":"The failure line as a normal run writes it.","type":"string"},"shot":{"description":"The file of a `shot` step.","type":"string"},"image":{"description":"browser and desktop engine: the picture of the target after this step, in a folder of the run.","type":"string"},"screen":{"description":"rpc engine: the child's screen after the step, one string per row.","$ref":"#/$defs/strings"},"measure":{"description":"A `measure` step: what it measured (also when the value broke its bound); `value` is the median of `values`.","type":"object","required":["name","value","values"],"properties":{"name":{"type":"string"},"value":{"type":"number"},"values":{"type":"array","items":{"type":"number"}},"unit":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"},"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"}}}}};
 
 function validate27(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -896,11 +896,20 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.reason !== undefined){
+if(data.after_ms !== undefined){
+let data4 = data.after_ms;
 const _errs10 = errors;
-if(typeof data.reason !== "string"){
-validate27.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/properties/reason/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
+validate27.errors = [{instancePath:instancePath+"/after_ms",schemaPath:"#/properties/after_ms/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs10){
+if((typeof data4 == "number") && (isFinite(data4))){
+if(data4 < 0 || isNaN(data4)){
+validate27.errors = [{instancePath:instancePath+"/after_ms",schemaPath:"#/properties/after_ms/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
 }
 var valid0 = _errs10 === errors;
 }
@@ -908,11 +917,21 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.failure !== undefined){
+if(data.after_n !== undefined){
+let data5 = data.after_n;
 const _errs12 = errors;
-if(typeof data.failure !== "string"){
-validate27.errors = [{instancePath:instancePath+"/failure",schemaPath:"#/properties/failure/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+const _errs13 = errors;
+if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+validate27.errors = [{instancePath:instancePath+"/after_n",schemaPath:"#/$defs/n/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs13){
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 < 1 || isNaN(data5)){
+validate27.errors = [{instancePath:instancePath+"/after_n",schemaPath:"#/$defs/n/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+return false;
+}
+}
 }
 var valid0 = _errs12 === errors;
 }
@@ -920,46 +939,70 @@ else {
 var valid0 = true;
 }
 if(valid0){
+if(data.reason !== undefined){
+const _errs15 = errors;
+if(typeof data.reason !== "string"){
+validate27.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/properties/reason/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+var valid0 = _errs15 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.failure !== undefined){
+const _errs17 = errors;
+if(typeof data.failure !== "string"){
+validate27.errors = [{instancePath:instancePath+"/failure",schemaPath:"#/properties/failure/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+var valid0 = _errs17 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
 if(data.shot !== undefined){
-const _errs14 = errors;
+const _errs19 = errors;
 if(typeof data.shot !== "string"){
 validate27.errors = [{instancePath:instancePath+"/shot",schemaPath:"#/properties/shot/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-var valid0 = _errs14 === errors;
+var valid0 = _errs19 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.image !== undefined){
-const _errs16 = errors;
+const _errs21 = errors;
 if(typeof data.image !== "string"){
 validate27.errors = [{instancePath:instancePath+"/image",schemaPath:"#/properties/image/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-var valid0 = _errs16 === errors;
+var valid0 = _errs21 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.screen !== undefined){
-let data8 = data.screen;
-const _errs18 = errors;
-const _errs19 = errors;
-if(errors === _errs19){
-if(Array.isArray(data8)){
-var valid4 = true;
-const len0 = data8.length;
+let data10 = data.screen;
+const _errs23 = errors;
+const _errs24 = errors;
+if(errors === _errs24){
+if(Array.isArray(data10)){
+var valid5 = true;
+const len0 = data10.length;
 for(let i0=0; i0<len0; i0++){
-const _errs21 = errors;
-if(typeof data8[i0] !== "string"){
+const _errs26 = errors;
+if(typeof data10[i0] !== "string"){
 validate27.errors = [{instancePath:instancePath+"/screen/" + i0,schemaPath:"#/$defs/strings/items/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-var valid4 = _errs21 === errors;
-if(!valid4){
+var valid5 = _errs26 === errors;
+if(!valid5){
 break;
 }
 }
@@ -969,64 +1012,64 @@ validate27.errors = [{instancePath:instancePath+"/screen",schemaPath:"#/$defs/st
 return false;
 }
 }
-var valid0 = _errs18 === errors;
+var valid0 = _errs23 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.measure !== undefined){
-let data10 = data.measure;
-const _errs23 = errors;
-if(errors === _errs23){
-if(data10 && typeof data10 == "object" && !Array.isArray(data10)){
+let data12 = data.measure;
+const _errs28 = errors;
+if(errors === _errs28){
+if(data12 && typeof data12 == "object" && !Array.isArray(data12)){
 let missing1;
-if((((data10.name === undefined) && (missing1 = "name")) || ((data10.value === undefined) && (missing1 = "value"))) || ((data10.values === undefined) && (missing1 = "values"))){
+if((((data12.name === undefined) && (missing1 = "name")) || ((data12.value === undefined) && (missing1 = "value"))) || ((data12.values === undefined) && (missing1 = "values"))){
 validate27.errors = [{instancePath:instancePath+"/measure",schemaPath:"#/properties/measure/required",keyword:"required",params:{missingProperty: missing1},message:"must have required property '"+missing1+"'"}];
 return false;
 }
 else {
-if(data10.name !== undefined){
-const _errs25 = errors;
-if(typeof data10.name !== "string"){
+if(data12.name !== undefined){
+const _errs30 = errors;
+if(typeof data12.name !== "string"){
 validate27.errors = [{instancePath:instancePath+"/measure/name",schemaPath:"#/properties/measure/properties/name/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-var valid5 = _errs25 === errors;
+var valid6 = _errs30 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
-if(valid5){
-if(data10.value !== undefined){
-let data12 = data10.value;
-const _errs27 = errors;
-if(!((typeof data12 == "number") && (isFinite(data12)))){
+if(valid6){
+if(data12.value !== undefined){
+let data14 = data12.value;
+const _errs32 = errors;
+if(!((typeof data14 == "number") && (isFinite(data14)))){
 validate27.errors = [{instancePath:instancePath+"/measure/value",schemaPath:"#/properties/measure/properties/value/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
-var valid5 = _errs27 === errors;
+var valid6 = _errs32 === errors;
 }
 else {
-var valid5 = true;
-}
-if(valid5){
-if(data10.values !== undefined){
-let data13 = data10.values;
-const _errs29 = errors;
-if(errors === _errs29){
-if(Array.isArray(data13)){
 var valid6 = true;
-const len1 = data13.length;
+}
+if(valid6){
+if(data12.values !== undefined){
+let data15 = data12.values;
+const _errs34 = errors;
+if(errors === _errs34){
+if(Array.isArray(data15)){
+var valid7 = true;
+const len1 = data15.length;
 for(let i1=0; i1<len1; i1++){
-let data14 = data13[i1];
-const _errs31 = errors;
-if(!((typeof data14 == "number") && (isFinite(data14)))){
+let data16 = data15[i1];
+const _errs36 = errors;
+if(!((typeof data16 == "number") && (isFinite(data16)))){
 validate27.errors = [{instancePath:instancePath+"/measure/values/" + i1,schemaPath:"#/properties/measure/properties/values/items/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
-var valid6 = _errs31 === errors;
-if(!valid6){
+var valid7 = _errs36 === errors;
+if(!valid7){
 break;
 }
 }
@@ -1036,57 +1079,57 @@ validate27.errors = [{instancePath:instancePath+"/measure/values",schemaPath:"#/
 return false;
 }
 }
-var valid5 = _errs29 === errors;
+var valid6 = _errs34 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
-if(valid5){
-if(data10.unit !== undefined){
-const _errs33 = errors;
-if(typeof data10.unit !== "string"){
+if(valid6){
+if(data12.unit !== undefined){
+const _errs38 = errors;
+if(typeof data12.unit !== "string"){
 validate27.errors = [{instancePath:instancePath+"/measure/unit",schemaPath:"#/properties/measure/properties/unit/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-var valid5 = _errs33 === errors;
+var valid6 = _errs38 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
-if(valid5){
-if(data10.min !== undefined){
-let data16 = data10.min;
-const _errs35 = errors;
-if(!((typeof data16 == "number") && (isFinite(data16)))){
+if(valid6){
+if(data12.min !== undefined){
+let data18 = data12.min;
+const _errs40 = errors;
+if(!((typeof data18 == "number") && (isFinite(data18)))){
 validate27.errors = [{instancePath:instancePath+"/measure/min",schemaPath:"#/properties/measure/properties/min/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
-var valid5 = _errs35 === errors;
+var valid6 = _errs40 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
-if(valid5){
-if(data10.max !== undefined){
-let data17 = data10.max;
-const _errs37 = errors;
-if(!((typeof data17 == "number") && (isFinite(data17)))){
+if(valid6){
+if(data12.max !== undefined){
+let data19 = data12.max;
+const _errs42 = errors;
+if(!((typeof data19 == "number") && (isFinite(data19)))){
 validate27.errors = [{instancePath:instancePath+"/measure/max",schemaPath:"#/properties/measure/properties/max/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
-var valid5 = _errs37 === errors;
+var valid6 = _errs42 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
-if(valid5){
-if(data10.size !== undefined){
-let data18 = data10.size;
-const _errs39 = errors;
-const _errs40 = errors;
-if(errors === _errs40){
-if(typeof data18 === "string"){
-if(!pattern4.test(data18)){
+if(valid6){
+if(data12.size !== undefined){
+let data20 = data12.size;
+const _errs44 = errors;
+const _errs45 = errors;
+if(errors === _errs45){
+if(typeof data20 === "string"){
+if(!pattern4.test(data20)){
 validate27.errors = [{instancePath:instancePath+"/measure/size",schemaPath:"#/$defs/tag/pattern",keyword:"pattern",params:{pattern: "^[0-9]+x[0-9]+$"},message:"must match pattern \""+"^[0-9]+x[0-9]+$"+"\""}];
 return false;
 }
@@ -1096,32 +1139,32 @@ validate27.errors = [{instancePath:instancePath+"/measure/size",schemaPath:"#/$d
 return false;
 }
 }
-var valid5 = _errs39 === errors;
+var valid6 = _errs44 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
-if(valid5){
-if(data10.n !== undefined){
-let data19 = data10.n;
-const _errs42 = errors;
-const _errs43 = errors;
-if(!(((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19))) && (isFinite(data19)))){
+if(valid6){
+if(data12.n !== undefined){
+let data21 = data12.n;
+const _errs47 = errors;
+const _errs48 = errors;
+if(!(((typeof data21 == "number") && (!(data21 % 1) && !isNaN(data21))) && (isFinite(data21)))){
 validate27.errors = [{instancePath:instancePath+"/measure/n",schemaPath:"#/$defs/n/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs43){
-if((typeof data19 == "number") && (isFinite(data19))){
-if(data19 < 1 || isNaN(data19)){
+if(errors === _errs48){
+if((typeof data21 == "number") && (isFinite(data21))){
+if(data21 < 1 || isNaN(data21)){
 validate27.errors = [{instancePath:instancePath+"/measure/n",schemaPath:"#/$defs/n/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid5 = _errs42 === errors;
+var valid6 = _errs47 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
 }
 }
@@ -1137,10 +1180,12 @@ validate27.errors = [{instancePath:instancePath+"/measure",schemaPath:"#/propert
 return false;
 }
 }
-var valid0 = _errs23 === errors;
+var valid0 = _errs28 === errors;
 }
 else {
 var valid0 = true;
+}
+}
 }
 }
 }
@@ -1161,9 +1206,9 @@ return false;
 validate27.errors = vErrors;
 return errors === 0;
 }
-validate27.evaluated = {"props":{"size":true,"n":true,"status":true,"ms":true,"reason":true,"failure":true,"shot":true,"image":true,"screen":true,"measure":true},"dynamicProps":false,"dynamicItems":false};
+validate27.evaluated = {"props":{"size":true,"n":true,"status":true,"ms":true,"after_ms":true,"after_n":true,"reason":true,"failure":true,"shot":true,"image":true,"screen":true,"measure":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema50 = {"description":"Waiting for a command. `n` is the step about to run; after `failed` the step that failed.","type":"object","required":["size","n","reason"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"reason":{"enum":["start","step","break","until","failed"]}}};
+const schema51 = {"description":"Waiting for a command. `n` is the step about to run; after `failed` the step that failed.","type":"object","required":["size","n","reason"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"reason":{"enum":["start","step","break","until","failed"]}}};
 
 function validate29(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -1231,7 +1276,7 @@ if(data.reason !== undefined){
 let data2 = data.reason;
 const _errs7 = errors;
 if(!(((((data2 === "start") || (data2 === "step")) || (data2 === "break")) || (data2 === "until")) || (data2 === "failed"))){
-validate29.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/properties/reason/enum",keyword:"enum",params:{allowedValues: schema50.properties.reason.enum},message:"must be equal to one of the allowed values"}];
+validate29.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/properties/reason/enum",keyword:"enum",params:{allowedValues: schema51.properties.reason.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -1253,7 +1298,7 @@ return errors === 0;
 }
 validate29.evaluated = {"props":{"size":true,"n":true,"reason":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema53 = {"description":"A question to a person: the run waits for `answer yes|no [text]`. A no fails the step.","type":"object","required":["size","n","text"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string"}}};
+const schema54 = {"description":"A question to a person: the run waits for `answer yes|no [text]`. A no fails the step.","type":"object","required":["size","n","text"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string"}}};
 
 function validate31(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -1342,7 +1387,7 @@ return errors === 0;
 }
 validate31.evaluated = {"props":{"size":true,"n":true,"text":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema56 = {"type":"object","required":["size","n","text","time"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string","minLength":1},"time":{"description":"UTC, YYYY-MM-DDTHH:MM:SSZ.","type":"string"}}};
+const schema57 = {"type":"object","required":["size","n","text","time"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string","minLength":1},"time":{"description":"UTC, YYYY-MM-DDTHH:MM:SSZ.","type":"string"}}};
 
 function validate33(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -1453,7 +1498,7 @@ return errors === 0;
 }
 validate33.evaluated = {"props":{"size":true,"n":true,"text":true,"time":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema62 = {"description":"The last line; the target and everything else of the run is gone by now.","type":"object","required":["status","ok","verdict","failures","snapshots","ms"],"properties":{"status":{"enum":["pass","fail","skip","manual","aborted"]},"ok":{"type":"boolean"},"verdict":{"description":"Whether this run may count as a verdict: it ran to its end, without an abort. The command itself writes nothing.","type":"boolean"},"failures":{"$ref":"#/$defs/strings"},"snapshots":{"$ref":"#/$defs/strings"},"skipped":{"type":"string"},"ms":{"type":"integer","minimum":0},"notes":{"description":"The notes of the run, when there are any.","type":"array","items":{"$ref":"#/$defs/noteItem"}},"answers":{"type":"array","items":{"type":"object","required":["size","n","text","answer"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string"},"answer":{"enum":["yes","no"]},"note":{"type":"string"}}}}}};
+const schema63 = {"description":"The last line; the target and everything else of the run is gone by now.","type":"object","required":["status","ok","verdict","failures","snapshots","ms"],"properties":{"status":{"enum":["pass","fail","skip","manual","aborted"]},"ok":{"type":"boolean"},"verdict":{"description":"Whether this run may count as a verdict: it ran to its end, without an abort. The command itself writes nothing.","type":"boolean"},"failures":{"$ref":"#/$defs/strings"},"snapshots":{"$ref":"#/$defs/strings"},"skipped":{"type":"string"},"ms":{"type":"integer","minimum":0},"notes":{"description":"The notes of the run, when there are any.","type":"array","items":{"$ref":"#/$defs/noteItem"}},"answers":{"type":"array","items":{"type":"object","required":["size","n","text","answer"],"properties":{"size":{"$ref":"#/$defs/tag"},"n":{"$ref":"#/$defs/n"},"text":{"type":"string"},"answer":{"enum":["yes","no"]},"note":{"type":"string"}}}}}};
 
 function validate36(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -1587,7 +1632,7 @@ if(data.status !== undefined){
 let data0 = data.status;
 const _errs1 = errors;
 if(!(((((data0 === "pass") || (data0 === "fail")) || (data0 === "skip")) || (data0 === "manual")) || (data0 === "aborted"))){
-validate35.errors = [{instancePath:instancePath+"/status",schemaPath:"#/properties/status/enum",keyword:"enum",params:{allowedValues: schema62.properties.status.enum},message:"must be equal to one of the allowed values"}];
+validate35.errors = [{instancePath:instancePath+"/status",schemaPath:"#/properties/status/enum",keyword:"enum",params:{allowedValues: schema63.properties.status.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -1823,7 +1868,7 @@ if(data12.answer !== undefined){
 let data16 = data12.answer;
 const _errs35 = errors;
 if(!((data16 === "yes") || (data16 === "no"))){
-validate35.errors = [{instancePath:instancePath+"/answers/" + i3+"/answer",schemaPath:"#/properties/answers/items/properties/answer/enum",keyword:"enum",params:{allowedValues: schema62.properties.answers.items.properties.answer.enum},message:"must be equal to one of the allowed values"}];
+validate35.errors = [{instancePath:instancePath+"/answers/" + i3+"/answer",schemaPath:"#/properties/answers/items/properties/answer/enum",keyword:"enum",params:{allowedValues: schema63.properties.answers.items.properties.answer.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid7 = _errs35 === errors;
@@ -2150,6 +2195,8 @@ props3.size = true;
 props3.n = true;
 props3.status = true;
 props3.ms = true;
+props3.after_ms = true;
+props3.after_n = true;
 props3.reason = true;
 props3.failure = true;
 props3.shot = true;
@@ -2659,7 +2706,7 @@ if(data.kind !== undefined){
 let data16 = data.kind;
 const _errs69 = errors;
 if(!(((data16 === "what") || (data16 === "watch")) || (data16 === "result"))){
-validate20.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/explain/properties/kind/enum",keyword:"enum",params:{allowedValues: schema61.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate20.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/explain/properties/kind/enum",keyword:"enum",params:{allowedValues: schema62.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid26 = _errs69 === errors;

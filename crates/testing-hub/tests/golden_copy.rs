@@ -184,3 +184,39 @@ fn every_pin_of_engine_lock_is_a_whole_commit_that_the_ci_fetches() {
         }
     }
 }
+
+/// A lib.nvim the CI checks out by `ref:` (the one of the test sheets, `.deps/lib.nvim`) is the `lib_commit` of
+/// `engine.lock`: the apps of the sheets start the engine of `engine.lock` with it, and that engine refuses an older
+/// lib.nvim (the e2e job of 3a29eda: "the run of alpha.nvim failed (3)").
+#[test]
+fn every_lib_nvim_the_ci_checks_out_is_the_lib_of_engine_lock() {
+    let text = std::fs::read_to_string(repo_root().join("engine.lock")).unwrap();
+    let lib = text
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .find(|(k, _)| k.trim() == "lib_commit")
+        .map(|(_, v)| v.trim().to_owned())
+        .expect("engine.lock names lib_commit");
+    let ci = std::fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();
+    let lines: Vec<&str> = ci.lines().collect();
+    let mut seen = 0;
+    for (i, line) in lines.iter().enumerate() {
+        if line.trim() == "repository: WKDSteve/lib.nvim" {
+            let reference = lines[i + 1..]
+                .iter()
+                .take(3)
+                .find_map(|l| l.trim().strip_prefix("ref: "))
+                .unwrap_or_else(|| {
+                    panic!("ci.yml line {}: a checkout of lib.nvim without ref", i + 1)
+                });
+            assert_eq!(
+                reference,
+                lib,
+                "ci.yml line {}: lib.nvim is not lib_commit",
+                i + 1
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen >= 1, "ci.yml checks out no lib.nvim by ref");
+}

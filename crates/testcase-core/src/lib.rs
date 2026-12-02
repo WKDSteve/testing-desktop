@@ -1,0 +1,18 @@
+//! The test cases of the editor as files (`testing-case/1` of testing.nvim, `schemas/testing-case/1` there): a case
+//! (`<id>.case.json`) is a test sheet as data, a module (`<id>.module.json`) names the targets of one engine, a list
+//! (`<id>.list.json`) names cases to run.
+//!
+//! - [`canonical`]: the one form the files are written in, byte for byte the form of `testing.case` in testing.nvim,
+//!   so the editor writes a file back unchanged and a diff shows the one step that changed.
+//! - [`catalog`]: the steps and their fields, read from `testing call steps` (`testing-sheet-steps/1`), which give the
+//!   order of the fields of a step.
+//! - [`import`]: a `*.sheet.lua` whose steps are literals, read with `sheet-read`, as a case.
+
+pub mod canonical;
+pub mod catalog;
+pub mod import;
+
+pub use catalog::Catalog;
+
+/// The schema of the files.
+pub const SCHEMA: &str = "testing-case/1";

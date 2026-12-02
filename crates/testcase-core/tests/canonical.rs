@@ -1,0 +1,76 @@
+//! The canonical form is the one of testing.nvim: its examples (copies in `fixtures/`, from
+//! `testing.nvim/schemas/testing-case/1/examples` at testing.nvim@6ca0f87, `testing-sheet-steps.json` is
+//! `testing call steps` there) are written back byte for byte, and a file written otherwise comes
+//! out as `testing.case.encode` writes it (the same input and expectation as `TESTS/testing/case_spec.lua` there).
+
+use testcase_core::{canonical, Catalog};
+
+fn catalog() -> Catalog {
+    Catalog::from_json(include_str!("fixtures/testing-sheet-steps.json")).unwrap()
+}
+
+#[test]
+fn the_examples_of_testing_nvim_are_written_back_byte_for_byte() {
+    let c = catalog();
+    for (name, text) in [
+        (
+            "sign-in.case.json",
+            include_str!("fixtures/sign-in.case.json"),
+        ),
+        ("float.case.json", include_str!("fixtures/float.case.json")),
+        (
+            "login.module.json",
+            include_str!("fixtures/login.module.json"),
+        ),
+        ("smoke.list.json", include_str!("fixtures/smoke.list.json")),
+    ] {
+        assert_eq!(canonical::reformat(text, &c).unwrap(), text, "{name}");
+    }
+}
+
+#[test]
+fn a_file_written_otherwise_comes_out_as_testing_nvim_writes_it() {
+    let messy = concat!(
+        r#"{ "zeta": 1, "steps": [ { "note": "n", "value": "v/ä", "fill": { "role": "textbox", "name": "Name" },"#,
+        r#" "extra": true } , {"wait": "x", "timeout": 2000.0} ], "engine": "browser", "alpha": {"b": [], "a": {}},"#,
+        r#" "title": "T\n\t\u0001", "id": "x", "kind": "case", "schema": "testing-case/1", "judge": [],"#,
+        r#" "sizes": [ {"rows": 700, "cols": 1000} ], "notes": "0.1" }"#,
+    );
+    let want = concat!(
+        "{\n",
+        "  \"schema\": \"testing-case/1\",\n",
+        "  \"kind\": \"case\",\n",
+        "  \"id\": \"x\",\n",
+        "  \"title\": \"T\\n\\t\\u0001\",\n",
+        "  \"engine\": \"browser\",\n",
+        "  \"sizes\": [{\"cols\":1000,\"rows\":700}],\n",
+        "  \"steps\": [\n",
+        "    {\"fill\":{\"name\":\"Name\",\"role\":\"textbox\"},\"value\":\"v/ä\",\"note\":\"n\",\"extra\":true},\n",
+        "    {\"wait\":\"x\",\"timeout\":2000}\n",
+        "  ],\n",
+        "  \"judge\": [],\n",
+        "  \"notes\": \"0.1\",\n",
+        "  \"alpha\": {\"a\":{},\"b\":[]},\n",
+        "  \"zeta\": 1\n",
+        "}\n",
+    );
+    assert_eq!(canonical::reformat(messy, &catalog()).unwrap(), want);
+}
+
+#[test]
+fn numbers_and_strings() {
+    let n = |s: &str| canonical::compact(&serde_json::from_str(s).unwrap());
+    assert_eq!(n("0.1"), "0.1");
+    assert_eq!(n("2500.5"), "2500.5");
+    assert_eq!(n("-3"), "-3");
+    assert_eq!(n("-3.0"), "-3");
+    assert_eq!(n(r#""a\u007fb/c""#), r#""a\u007fb/c""#);
+    assert_eq!(n("{}"), "{}");
+    assert_eq!(n("[]"), "[]");
+}
+
+#[test]
+fn what_is_no_object_is_refused() {
+    assert!(canonical::reformat("[]", &catalog()).is_err());
+    assert!(canonical::reformat("{", &catalog()).is_err());
+}

@@ -1562,6 +1562,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "testcase-core"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "sheet-read",
+]
+
+[[package]]
 name = "testing-hub"
 version = "0.1.0"
 dependencies = [

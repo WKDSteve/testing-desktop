@@ -1,0 +1,15 @@
+[package]
+name = "testcase-core"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The test cases of the editor (testing-case/1): the canonical form and the import of a test sheet"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = "1"
+sheet-read = { path = "../sheet-read" }

@@ -62,9 +62,9 @@ function hub() {
     if (init?.method === 'POST') {
       posts.push({ path, body: JSON.parse(String(init.body)) });
       if (path === '/api/testing/sheet-step/start') {
-        const body = JSON.parse(String(init.body)) as { sheet: string };
-        if (body.sheet === 'refused') return json({ error: { code: 'refused', message: 'refused on the workstation', exit: 2 } }, 422);
-        state = { ...state, session: 7, running: true, seq: 2, key: 'alpha.nvim-356bf237c7fc', sheet: body.sheet, events: [START, ev('size', { size: '80x24', state: 'open' })] };
+        const body = JSON.parse(String(init.body)) as { sheet?: string; case?: string };
+        if (body.sheet === 'refused' || body.case === 'refused.case.json') return json({ error: { code: 'refused', message: 'refused on the workstation', exit: 2 } }, 422);
+        state = { ...state, session: 7, running: true, seq: 2, key: 'alpha.nvim-356bf237c7fc', sheet: body.sheet ?? body.case, events: [START, ev('size', { size: '80x24', state: 'open' })] };
         return json(state);
       }
       if (path === '/api/testing/sheet-step/command') return json(state);
@@ -99,6 +99,32 @@ describe('the stepped run on the page', () => {
     expect(app.step.doc?.title).toBe(':UI option float');
     expect(app.step.sheet).toBe('float');
     expect(app.stepFailure).toBeNull();
+    app.stop();
+  });
+
+  it('runs a test case of the editor by its file, gives it the breakpoints first and stays in the editor', async () => {
+    const { app, posts } = await started();
+    const key = app.fleet!.repos[0]!.key;
+    await app.open(key);
+    expect(await app.stepCase('float.case.json', [2, 1], true)).toBe(true);
+    expect(posts).toEqual([
+      { path: '/api/testing/sheet-step/start', body: { key, case: 'float.case.json' } },
+      { path: '/api/testing/sheet-step/command', body: { command: 'break', n: 1 } },
+      { path: '/api/testing/sheet-step/command', body: { command: 'break', n: 2 } },
+      { path: '/api/testing/sheet-step/command', body: { command: 'continue' } },
+    ]);
+    expect(app.stepView).toBe(false);
+    expect(app.step.sheet).toBe('float.case.json');
+    expect(app.step.breaks).toEqual([1, 2]);
+    // step by step: the run waits before its first step, nothing but the start goes out
+    posts.length = 0;
+    expect(await app.stepCase('float.case.json', [], false)).toBe(true);
+    expect(posts.map((p) => p.path)).toEqual(['/api/testing/sheet-step/start']);
+    // a refused start says why and sends nothing more
+    posts.length = 0;
+    expect(await app.stepCase('refused.case.json', [1], true)).toBe(false);
+    expect(app.stepFailure).toBe('refused: refused on the workstation');
+    expect(posts.map((p) => p.path)).toEqual(['/api/testing/sheet-step/start']);
     app.stop();
   });
 

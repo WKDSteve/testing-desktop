@@ -7,7 +7,7 @@
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
   import { shown } from '../lib/model';
-  import { EXPLAIN_KINDS, NOTE_MAX_BYTES, noteProblem, oneLine, sheetTitle, statusLine } from '../lib/step';
+  import { EXPLAIN_KINDS, NOTE_MAX_BYTES, noteProblem, oneLine, sheetTitle, statusText as statusTextOf } from '../lib/step';
   import CopyText from './CopyText.svelte';
   import StepView from './StepView.svelte';
 
@@ -52,27 +52,7 @@
     }
   }
 
-  function statusText(): string {
-    const line = statusLine(run);
-    switch (line.kind) {
-      case 'finished':
-        return t('step.status.finished', { status: line.status, ms: formats().number(line.ms, 0) }) + (line.skipped ? ` (${oneLine(line.skipped, 100)})` : '');
-      case 'exit':
-        return t('step.status.exit', { code: line.code ?? '?' });
-      case 'asks':
-        return t('step.status.asks', { text: oneLine(line.text, 110) });
-      case 'paused_failed':
-        return t('step.status.paused_failed', { n: line.n, size: line.size });
-      case 'paused_before':
-        return t('step.status.paused_before', { n: line.n, size: line.size });
-      case 'running':
-        return t('step.status.running', { n: line.n, size: line.size });
-      case 'starting':
-        return t('step.status.starting');
-      case 'none':
-        return run.available ? t('step.none') : t('step.unavailable');
-    }
-  }
+  const statusText = (): string => statusTextOf(run, t, (n, digits) => formats().number(n, digits));
 
   function onYes(): void {
     void app.stepAnswer(true, answer);

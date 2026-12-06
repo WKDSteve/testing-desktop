@@ -358,3 +358,32 @@ describe('a draft with changes is never dropped unasked', () => {
     expect(editor.leaving).toBe('c.case.json');
   });
 });
+
+describe('breakpoints of the open case', () => {
+  it('stay on their steps when the steps move and when the file is saved, and go with another file', async () => {
+    const source = folder();
+    source.put('a.case.json', { ...newDoc('case', 'a', 'A', 'browser'), steps: [{ open: 'x' }, { open: 'y' }, { open: 'z' }] });
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    await editor.openFile('a.case.json');
+    expect(editor.toggleBreak(2)).toBe(true);
+    expect(editor.toggleBreak(9)).toBeNull();
+    expect(editor.breaks).toEqual([3]);
+    editor.moveStep(2, 0);
+    expect(editor.breaks).toEqual([1]);
+    expect(editor.hasBreak(0)).toBe(true);
+    expect(await editor.save()).toBe(true);
+    expect(editor.breaks).toEqual([1]);
+    // the file read again (opened once more, or its changes dropped): the breakpoints stay on their steps
+    await editor.openFile('a.case.json');
+    expect(editor.breaks).toEqual([1]);
+    editor.setHead('title', 'Other');
+    await editor.discard();
+    expect(editor.breaks).toEqual([1]);
+    expect(editor.toggleBreak(0)).toBe(false);
+    expect(editor.breaks).toEqual([]);
+    editor.toggleBreak(1);
+    await editor.openFile('b.case.json');
+    expect(editor.breaks).toEqual([]);
+  });
+});

@@ -25,6 +25,14 @@ for i = 4, #argv do
 end
 assert(sheet and root, "fake-step: a sheet and --root")
 root = root:gsub("\\", "/")
+-- What the hub gave as the sheet goes into `<root>/target.txt`; a case of the editor comes as the path of its file
+-- (`<root>/TESTS/cases/green.case.json`) and does what the sheet of its id does.
+do
+  local f = assert(io.open(root .. "/target.txt", "w"))
+  f:write(sheet)
+  f:close()
+end
+sheet = sheet:gsub("\\", "/"):match("([^/]+)%.case%.json$") or sheet
 
 local SCHEMA = "testing-sheet-session/1"
 

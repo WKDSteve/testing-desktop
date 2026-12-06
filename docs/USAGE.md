@@ -250,6 +250,13 @@ module. The steps in a row that take their target from the same module stand tog
 Change the module and every test case that uses it shows the new targets as such rows; a step whose target the module no
 longer has is marked by the core. A module of another engine than the case is refused.
 
+**Running a test case.** **Run** runs the saved case through testing.nvim (`testing sheets step` with the case file) up
+to the first breakpoint or the end; **Step by step** waits before every step (**Next**). The table shows where each step
+stands (pass, fail, next, not run), and a red step says why under its action. The dot at the end of a row is a
+breakpoint: the run stops before that step (**Continue** runs on). Breakpoints belong to the page, not to the file. A
+case with unsaved changes does not run, since the run reads the file; one run at a time per hub, so the buttons wait
+while another runs. A step that asks a question is answered in the panel of the run (**Answer in the run panel**).
+
 What the core finds wrong is marked at its cell while you edit, before anything is saved (a field the action needs, a
 value of the wrong type, a target of a module that is not there); a word in a number field is not taken at all.
 **Save** writes the case (a case with problems is saved too, and says how many it has), **Discard changes** reads it

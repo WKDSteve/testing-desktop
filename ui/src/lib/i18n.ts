@@ -598,6 +598,18 @@ const en = {
   'editor.drop.hint': 'Drag a module from the tree onto the table to use it, or use Insert into in its context menu.',
   'editor.error.module_empty': 'The module {message} has no target yet.',
   'editor.error.module_engine': 'The module {message} is for another engine than this test case.',
+  'editor.run.group': 'Run the test case',
+  'editor.run.run': 'Run',
+  'editor.run.step': 'Step by step',
+  'editor.run.show': 'Answer in the run panel',
+  'editor.run.unsaved': 'Save the changes first: the run reads the file.',
+  'editor.run.busy': 'A run of {sheet} is under way.',
+  'editor.run.refused': 'The run did not start: {message}',
+  'hint.form.editor.run': 'Runs the saved test case through testing.nvim, up to the first breakpoint or the end.',
+  'hint.form.editor.run_step': 'Runs the saved test case and waits before every step.',
+  'hint.form.editor.run_next': 'Runs the step the run waits before, and waits again.',
+  'hint.form.editor.run_continue': 'Runs on to the next breakpoint or the end.',
+  'hint.form.editor.break': 'A run of the case stops before this step. Kept by the page, not in the file.',
 } as const;
 
 export type Key = keyof typeof en;
@@ -1197,6 +1209,18 @@ const de: Record<Key, string> = {
   'editor.drop.hint': 'Zieh ein Modul aus dem Baum auf die Tabelle, um es zu verwenden, oder nimm In … einfügen in seinem Kontextmenü.',
   'editor.error.module_empty': 'Das Modul {message} hat noch kein Ziel.',
   'editor.error.module_engine': 'Das Modul {message} ist für eine andere Engine als dieser Testfall.',
+  'editor.run.group': 'Testfall laufen lassen',
+  'editor.run.run': 'Laufen lassen',
+  'editor.run.step': 'Schritt für Schritt',
+  'editor.run.show': 'Im Lauf-Panel antworten',
+  'editor.run.unsaved': 'Erst die Änderungen speichern: der Lauf liest die Datei.',
+  'editor.run.busy': 'Ein Lauf von {sheet} ist im Gang.',
+  'editor.run.refused': 'Der Lauf startete nicht: {message}',
+  'hint.form.editor.run': 'Lässt den gespeicherten Testfall über testing.nvim laufen, bis zum ersten Haltepunkt oder zum Ende.',
+  'hint.form.editor.run_step': 'Lässt den gespeicherten Testfall laufen und hält vor jedem Schritt an.',
+  'hint.form.editor.run_next': 'Führt den Schritt aus, vor dem der Lauf wartet, und wartet wieder.',
+  'hint.form.editor.run_continue': 'Läuft weiter bis zum nächsten Haltepunkt oder zum Ende.',
+  'hint.form.editor.break': 'Ein Lauf des Falls hält vor diesem Schritt an. Gehört der Seite, nicht der Datei.',
 };
 
 export const DICTIONARIES = { en, de } as const;

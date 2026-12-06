@@ -417,7 +417,7 @@
       </div>
       <div class="right">
         {#if editor.open}
-          <CaseFile {editor} loaded={editor.open} {t} />
+          <CaseFile {app} {editor} loaded={editor.open} {t} />
         {:else}
           <p class="muted">{t('editor.none_open')}</p>
         {/if}

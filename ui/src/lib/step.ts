@@ -4,6 +4,7 @@
 // (`testing.sheet.panel`), so that both surfaces read the same. Nothing here touches a transport or the DOM.
 
 import { markHidden } from 'appkit-ui/text';
+import type { Key } from './i18n';
 
 /** The contract the hub passes on; a higher one is refused. */
 export const SCHEMA = 'testing-sheet-session/1';
@@ -372,6 +373,36 @@ export function statusOf(state: StepState, n: number): StepStatus {
   }
   if (n === state.at) return state.stepping ? 'running' : 'next';
   return 'pending';
+}
+
+/**
+ * Where the run stands, in one sentence of the page: the line of the panel of a stepped run and of the editor. `num`
+ * writes a number in the reader's way (`getFormats().number`).
+ */
+export function statusText(
+  run: StepState,
+  t: (key: Key, params?: Record<string, string | number>) => string,
+  num: (n: number, digits: number) => string,
+): string {
+  const line = statusLine(run);
+  switch (line.kind) {
+    case 'finished':
+      return t('step.status.finished', { status: line.status, ms: num(line.ms, 0) }) + (line.skipped ? ` (${oneLine(line.skipped, 100)})` : '');
+    case 'exit':
+      return t('step.status.exit', { code: line.code ?? '?' });
+    case 'asks':
+      return t('step.status.asks', { text: oneLine(line.text, 110) });
+    case 'paused_failed':
+      return t('step.status.paused_failed', { n: line.n, size: line.size });
+    case 'paused_before':
+      return t('step.status.paused_before', { n: line.n, size: line.size });
+    case 'running':
+      return t('step.status.running', { n: line.n, size: line.size });
+    case 'starting':
+      return t('step.status.starting');
+    case 'none':
+      return run.available ? t('step.none') : t('step.unavailable');
+  }
 }
 
 /** The marks of the size that runs or ran last. */

@@ -110,6 +110,14 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.postJson<unknown>(this.route('sheet-step/start'), { key, sheet });
   }
 
+  /**
+   * Start a stepped run of a test case of the editor (`TESTS/cases/<file>`): the hub gives the engine the path of the
+   * file, so a sheet of the same name never runs in its place. The state of the run comes back; it names the file.
+   */
+  stepStartCase(key: string, file: string): Promise<unknown> {
+    return this.postJson<unknown>(this.route('sheet-step/start'), { key, case: file });
+  }
+
   /** One command of the list to the run. */
   stepCommand(command: StepCommand): Promise<unknown> {
     return this.postJson<unknown>(this.route('sheet-step/command'), command);

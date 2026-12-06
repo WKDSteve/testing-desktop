@@ -5,10 +5,14 @@
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
+  import type { App } from '../lib/app.svelte';
+  import { statusOf, marksOf, type StepStatus } from '../lib/step';
+  import CaseRun from './CaseRun.svelte';
   import ModuleTable from './ModuleTable.svelte';
   import StepTable from './StepTable.svelte';
 
-  let { editor, loaded, t }: { editor: Editor; loaded: Loaded; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
+  let { app, editor, loaded, t }: { app: App; editor: Editor; loaded: Loaded; t: (key: Key, params?: Record<string, string | number>) => string } =
+    $props();
 
   // `loaded?.`: while the file goes (deleted, renamed) the props are read once more before this view goes away
   const kind = $derived(kindOf(loaded?.file ?? '')?.kind ?? 'case');
@@ -16,6 +20,18 @@
   const title = $derived(typeof doc?.['title'] === 'string' ? doc['title'] : '');
   const problems = $derived(editor.checked.problems);
   const refused = $derived(editor.checked.refused);
+
+  // The run the hub holds, when it is one of this file: where each step of the table stands, and why a red one failed.
+  const ours = $derived(app.step.session !== null && app.step.key === editor.key && app.step.sheet === loaded?.file);
+  function runOf(n: number): { status: StepStatus; failure: string | null } | null {
+    if (!ours) return null;
+    const mark = marksOf(app.step)[n];
+    return { status: statusOf(app.step, n), failure: mark?.failure ?? mark?.reason ?? null };
+  }
+  // A breakpoint set or taken away while the run of this file is under way goes to it as well.
+  function onBreak(n: number, on: boolean): void {
+    if (ours && app.step.running) void app.stepCommand({ command: on ? 'break' : 'clear', n });
+  }
 
   const checkText = $derived.by((): string => {
     if (refused) return t('editor.check.refused', { message: shown(refused.message) ?? '' });
@@ -39,8 +55,9 @@
         <span class={problems.length > 0 || refused ? 'bad' : 'muted'} role="status">{checkText}</span>
       </div>
     {/if}
-    {#if kind === 'case'}
-      <StepTable {editor} {t} />
+    {#if kind === 'case' && loaded}
+      <CaseRun {app} {editor} file={loaded.file} {t} />
+      <StepTable {editor} run={runOf} onbreak={onBreak} {t} />
     {:else if kind === 'module'}
       <ModuleTable {editor} {t} />
     {:else}

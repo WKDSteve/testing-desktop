@@ -1,0 +1,81 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from './fixture';
+import { expectAccessible, violations, watchViolations } from './a11y';
+import { STATE } from './global';
+import { origin } from './hub';
+import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
+
+// A test case runs from the editor through the real hub and the real engine (`testing sheets step` with the path of
+// the case file): count.case.json of alpha.nvim (e2e/hub.ts) is an rpc case whose third step fails on purpose. The
+// table marks where each step stands, a red step with its message; a breakpoint stops the run before its step.
+
+test.use({ locale: 'en-US' });
+test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });
+
+const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
+
+async function watch(page: Page): Promise<{ errors: string[]; foreign: string[] }> {
+  const errors: string[] = [];
+  const foreign: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => {
+    if (new URL(r.url()).origin !== origin()) foreign.push(r.url());
+  });
+  await watchViolations(page);
+  return { errors, foreign };
+}
+
+/** The header cell of step `n`: its number and, in a run, where it stands. */
+const rowHead = (page: Page, n: number) => page.locator(`table.steps tr[data-at="${n - 1}"]:not(.slot) > th`);
+const runLine = (page: Page) => page.getByRole('group', { name: 'Run the test case' }).getByRole('status');
+
+test('a test case runs from the editor: a breakpoint stops it, each step shows where it stands, the red one why', async ({ page }) => {
+  const seen = await watch(page);
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'alpha.nvim' }).click();
+  await page.getByRole('button', { name: 'Edit test cases' }).click(ENGINE);
+  await page.getByRole('treeitem', { name: /^count/ }).click(ENGINE);
+  await expect(page.getByRole('heading', { name: /count\.case\.json/ })).toBeVisible(ENGINE);
+
+  // a draft with changes does not run: the run reads the file
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await expect(run).toBeEnabled(ENGINE);
+  await page.getByRole('textbox', { name: 'Note of step 1' }).fill('changed');
+  await expect(run).toBeDisabled();
+  await expect(runLine(page)).toHaveText('Save the changes first: the run reads the file.');
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(run).toBeEnabled(ENGINE);
+
+  // a breakpoint on step 2, then Run: step 1 passes, the run waits before step 2
+  const brk = page.getByRole('button', { name: 'Breakpoint on step 2' });
+  await brk.click();
+  await expect(brk).toHaveAttribute('aria-pressed', 'true');
+  await run.click();
+  await expect(rowHead(page, 1)).toContainText('pass', ENGINE);
+  await expect(rowHead(page, 2)).toContainText('next', ENGINE);
+  await expect(runLine(page)).toContainText('paused before step 2');
+  await expectAccessible(page, 'a run of a case paused at a breakpoint');
+
+  // Continue: step 2 passes, step 3 fails and says why; the run waits at the red step
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(rowHead(page, 3)).toContainText('fail', ENGINE);
+  await expect(rowHead(page, 2)).toContainText('pass');
+  await expect(page.locator('table.steps tr[data-at="2"] .run-failure')).toContainText('alpha_count == 2');
+  await expect(runLine(page)).toContainText('step 3 failed');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a red step of a run of a case (dark)');
+
+  // on to the end: the run is over, Run is offered again
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(runLine(page)).toContainText('finished: fail', ENGINE);
+  await expect(run).toBeEnabled();
+  await expect(rowHead(page, 3)).toContainText('fail');
+
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});

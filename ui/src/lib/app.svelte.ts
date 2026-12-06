@@ -440,6 +440,30 @@ export class App extends Reader {
     }
   }
 
+  /**
+   * Run a test case of the editor step by step, in the editor (the page stays where it is). The breakpoints the editor
+   * keeps go to the run before anything else; `go` runs on at once (to the first breakpoint or the end), without it the
+   * run waits before its first step. False when the hub refused the start (`stepFailure` says why).
+   */
+  async stepCase(file: string, breaks: readonly number[], go: boolean): Promise<boolean> {
+    const key = this.openKey;
+    if (key === null) return false;
+    this.stepFailure = null;
+    this.stepChosen = null;
+    try {
+      const doc = await this.env.hub.stepStartCase(key, file);
+      if (!this.live) return false;
+      this.takeStep(doc);
+    } catch (error) {
+      if (this.live) this.stepFailure = messageOf(error);
+      return false;
+    }
+    this.step = { ...this.step, breaks: [...breaks].sort((a, b) => a - b) };
+    for (const n of this.step.breaks) await this.stepCommand({ command: 'break', n });
+    if (go) await this.stepCommand({ command: 'continue' });
+    return this.stepFailure === null;
+  }
+
   /** One command to the run; what the hub answers is where the run stands now. */
   async stepCommand(command: StepCommand): Promise<void> {
     this.stepFailure = null;

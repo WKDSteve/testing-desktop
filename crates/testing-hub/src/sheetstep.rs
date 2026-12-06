@@ -504,8 +504,9 @@ impl SheetStep {
         }
     }
 
-    /// Start a run of `sheet` in `root`, the repository with the key `key`. Waits for the child's first event or its
-    /// end, at most `START_WAIT`; the state of the run is the answer.
+    /// Start a run in `root`, the repository with the key `key`: `target` is what `testing sheets step` is given (the
+    /// name of a sheet, or the path of a case file), `sheet` the name the state and a refusal show for it. Waits for the
+    /// child's first event or its end, at most `START_WAIT`; the state of the run is the answer.
     ///
     /// # Errors
     ///
@@ -514,6 +515,7 @@ impl SheetStep {
         self: &Arc<Self>,
         key: &str,
         sheet: &str,
+        target: &std::ffi::OsStr,
         root: &Path,
     ) -> Result<Value, StartError> {
         let Some(program) = &self.program else {
@@ -534,7 +536,8 @@ impl SheetStep {
             // Windows, a process group elsewhere), named in its log. An abort ends it with everything it started.
             let mut start = Start::as_given("testing-hub sheet step", &program.program)
                 .args(&program.args)
-                .args(["sheets", "step", sheet])
+                .args(["sheets", "step"])
+                .arg(target)
                 .arg("--root")
                 .arg(root)
                 .env(Environment::Only(program.env.clone()));

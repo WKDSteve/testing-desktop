@@ -12,7 +12,8 @@ use axum::extract::{RawQuery, State};
 use axum::http::header::{self, HeaderValue};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use testcase_core::check::Kind;
 
 use crate::answer::{engine_failure, engine_unavailable};
 use crate::engine::{is_repo_key, Calls, EngineError};
@@ -139,16 +140,55 @@ pub(crate) async fn state(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
     json_response(StatusCode::OK, st.rt().sheet_step.state().to_string(), None)
 }
 
-/// `POST /api/testing/sheet-step/start` `{ "key": "<key of the fleet>", "sheet": "<name>" }`: run that sheet of that
-/// repository step by step. One run per hub: a second is `409` and names the sheet that runs. The engine's refusal
-/// (the workstation, an untrusted root, no such sheet) is `422` with its reason.
+/// What a start names: a sheet below `TESTS/sheets` by its name, or a case of the editor below `TESTS/cases` by its
+/// file. A case goes to the engine as the path of its file, so that a sheet of the same name never runs in its place.
+enum Target {
+    Sheet(String),
+    Case(String),
+}
+
+fn target_of(map: &Map<String, Value>) -> Result<Target, Box<Response>> {
+    let bad = |code, why| Box::new(error_body(StatusCode::BAD_REQUEST, code, why));
+    match (map.get("sheet"), map.get("case")) {
+        (Some(sheet), None) => sheet
+            .as_str()
+            .filter(|s| is_sheet_name(s))
+            .map(|s| Target::Sheet(s.to_owned()))
+            .ok_or_else(|| {
+                bad(
+                    "bad_sheet",
+                    "sheet must be the name of a sheet below TESTS/sheets",
+                )
+            }),
+        (None, Some(case)) => case
+            .as_str()
+            .filter(|c| is_sheet_name(c) && matches!(Kind::of_file(c), Some((Kind::Case, _))))
+            .map(|c| Target::Case(c.to_owned()))
+            .ok_or_else(|| {
+                bad(
+                    "bad_case",
+                    "case must be the file of a test case, <id>.case.json",
+                )
+            }),
+        (Some(_), Some(_)) => Err(bad("bad_body", "a start names a sheet or a case, not both")),
+        (None, None) => Err(bad(
+            "bad_sheet",
+            "sheet must be the name of a sheet below TESTS/sheets",
+        )),
+    }
+}
+
+/// `POST /api/testing/sheet-step/start` `{ "key": "<key of the fleet>", "sheet": "<name>" }` or `{ "key", "case":
+/// "<id>.case.json" }`: run that sheet (or test case of the editor) of that repository step by step. One run per hub:
+/// a second is `409` and names the sheet that runs. The engine's refusal (the workstation, an untrusted root, no such
+/// sheet) is `422` with its reason.
 pub(crate) async fn start(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
     let map = match object_of(&body) {
         Ok(map) => map,
         Err(r) => return *r,
     };
     for field in map.keys() {
-        if field != "key" && field != "sheet" {
+        if field != "key" && field != "sheet" && field != "case" {
             return error_body(StatusCode::BAD_REQUEST, "bad_body", "unknown field");
         }
     }
@@ -163,16 +203,9 @@ pub(crate) async fn start(State(st): State<Arc<Shared>>, body: Bytes) -> Respons
             "key must be a key of the fleet",
         );
     };
-    let Some(sheet) = map
-        .get("sheet")
-        .and_then(Value::as_str)
-        .filter(|s| is_sheet_name(s))
-    else {
-        return error_body(
-            StatusCode::BAD_REQUEST,
-            "bad_sheet",
-            "sheet must be the name of a sheet below TESTS/sheets",
-        );
+    let target = match target_of(&map) {
+        Ok(target) => target,
+        Err(r) => return *r,
     };
     let step = Arc::clone(&st.rt().sheet_step);
     if !step.available() {
@@ -182,7 +215,11 @@ pub(crate) async fn start(State(st): State<Arc<Shared>>, body: Bytes) -> Respons
         Ok(root) => root,
         Err(r) => return *r,
     };
-    match step.start(key, sheet, &root).await {
+    let (sheet, path) = match &target {
+        Target::Sheet(name) => (name.as_str(), PathBuf::from(name)),
+        Target::Case(file) => (file.as_str(), root.join("TESTS").join("cases").join(file)),
+    };
+    match step.start(key, sheet, path.as_os_str(), &root).await {
         Ok(state) => json_response(StatusCode::OK, state.to_string(), None),
         Err(StartError::Unavailable) => unavailable(),
         Err(StartError::Busy { sheet }) => error_body(

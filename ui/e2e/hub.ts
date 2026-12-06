@@ -66,6 +66,23 @@ export const ASK_SHEET = [
   '}',
 ].join('\n');
 
+/**
+ * A test case of alpha.nvim for a run from the editor: rpc, its child editor unseen; the second step looks at what the
+ * first set, the third fails on purpose (a red step with its message).
+ */
+export const COUNT_CASE = {
+  schema: 'testing-case/1',
+  kind: 'case',
+  id: 'count',
+  title: 'count',
+  engine: 'rpc',
+  steps: [
+    { lua: 'vim.g.alpha_count = 1', note: 'set the value' },
+    { expect: 'vim.g.alpha_count == 1', note: 'the value holds' },
+    { expect: 'vim.g.alpha_count == 2', note: 'fails on purpose' },
+  ],
+};
+
 /** The files of `TESTS/cases` of beta.nvim (from `crates/testcase-core/tests/fixtures`), for the editor. */
 export const CASE_FIXTURES = ['login.module.json', 'sign-in.case.json', 'float.case.json', 'smoke.list.json'] as const;
 
@@ -165,6 +182,9 @@ function fill(root: string): { root: string; config: string } {
   writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'minimal_init.lua'), '-- the child editor of the sheets of alpha.nvim\n');
   writeFileSync(join(sheets, 'smoke.sheet.lua'), `${SMOKE_SHEET}\n`);
   writeFileSync(join(sheets, 'ask.sheet.lua'), `${ASK_SHEET}\n`);
+  // A test case of alpha.nvim, for a run from the editor.
+  mkdirSync(join(repos, 'alpha.nvim', 'TESTS', 'cases'), { recursive: true });
+  writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'cases', 'count.case.json'), `${JSON.stringify(COUNT_CASE, null, 2)}\n`);
   // The test cases of beta.nvim for the editor: the examples of the schema, as testing-desktop's core reads them.
   const cases = join(repos, 'beta.nvim', 'TESTS', 'cases');
   mkdirSync(cases, { recursive: true });

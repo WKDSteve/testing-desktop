@@ -69,8 +69,11 @@ export class Editor {
   leaving = $state<string | null>(null);
   /** A key per step of the draft, so that a row keeps its inputs when the steps move. */
   stepKeys = $state<number[]>([]);
+  /** The steps with a breakpoint, by their key: a breakpoint stays on its step when the steps move. */
+  breakKeys = $state<number[]>([]);
 
   private nextKey = 0;
+  private breakFile: string | null = null;
   private catalogs: Record<string, Catalog> = {};
   private checkTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -150,7 +153,35 @@ export class Editor {
     this.draft = loaded.doc ? (structuredClone($state.snapshot(loaded.doc)) as Record<string, unknown>) : null;
     this.dirty = false;
     this.checked = { problems: loaded.problems, refused: loaded.refused };
+    // the breakpoints of the file stay on their steps when it is read again (saved, changes dropped); another file has
+    // none
+    const kept = loaded.file === this.breakFile ? this.breaks : [];
     this.stepKeys = this.steps.map(() => this.nextKey++);
+    this.breakKeys = kept.filter((n) => n <= this.stepKeys.length).map((n) => this.stepKeys[n - 1] as number);
+    this.breakFile = loaded.file;
+  }
+
+  /** The numbers of the steps with a breakpoint, as a run counts them (1 is the first), in order. */
+  get breaks(): number[] {
+    return this.stepKeys.flatMap((k, i) => (this.breakKeys.includes(k) ? [i + 1] : []));
+  }
+
+  /** Whether the step at `i` (from 0) has a breakpoint. */
+  hasBreak(i: number): boolean {
+    const k = this.stepKeys[i];
+    return k !== undefined && this.breakKeys.includes(k);
+  }
+
+  /**
+   * A breakpoint on the step at `i` (from 0), or none. It is the page's, not the file's: a run of the case gets it at
+   * its start. Whether the step has one now; `null` for no such step.
+   */
+  toggleBreak(i: number): boolean | null {
+    const k = this.stepKeys[i];
+    if (k === undefined) return null;
+    const on = !this.breakKeys.includes(k);
+    this.breakKeys = on ? [...this.breakKeys, k] : this.breakKeys.filter((b) => b !== k);
+    return on;
   }
 
   /** The catalog of the engine of the open case, and the modules of the folder. */

@@ -7,9 +7,22 @@
   import { shown } from '../lib/model';
   import { actionOf, moreFields, newStep, problemsAt, specOf, targetsOf, withAction, withField, type FieldSpec, type Use } from '../lib/steps';
   import { moduleActions, stepForSlot, tableRows, type TableRow } from '../lib/modules';
+  import type { StepStatus } from '../lib/step';
   import FieldInput from './FieldInput.svelte';
 
-  let { editor, t }: { editor: Editor; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
+  let {
+    editor,
+    run = () => null,
+    onbreak = () => {},
+    t,
+  }: {
+    editor: Editor;
+    /** Where step `n` stands in a run of this case, and why it failed; `null` without such a run. */
+    run?: (n: number) => { status: StepStatus; failure: string | null } | null;
+    /** A breakpoint was set (`on`) or taken away on step `n`. */
+    onbreak?: (n: number, on: boolean) => void;
+    t: (key: Key, params?: Record<string, string | number>) => string;
+  } = $props();
 
   const catalog = $derived(editor.catalog);
   const steps = $derived(editor.steps);
@@ -162,8 +175,15 @@
           {@const more = moreFields(spec)}
           {@const own = [action ?? '', 'value', 'note', ...more.map((f) => f.name)]}
           {@const rowProblems = rowMessages(n, own)}
-          <tr data-at={i} class={{ bad: problemsAt(problems, n, null).length > 0 || rowProblems.length > 0, used: row.module !== null }}>
-            <th scope="row">{n}</th>
+        {@const state = run(n)}
+          <tr
+            data-at={i}
+            class={[{ bad: problemsAt(problems, n, null).length > 0 || rowProblems.length > 0, used: row.module !== null }, state && `run-${state.status}`]}
+          >
+            <th scope="row">
+              {n}
+              {#if state && state.status !== 'pending'}<span class="run-state">{t(`step.state.${state.status}` as Key)}</span>{/if}
+            </th>
             <td>
               <select
                 aria-label={t('editor.cell.action', { n })}
@@ -180,6 +200,7 @@
                   {#each rowProblems as m, k (k)}<li>{m}</li>{/each}
                 </ul>
               {/if}
+              {#if state?.status === 'fail' && state.failure}<p class="run-failure" translate="no">{state.failure}</p>{/if}
             </td>
             <td>
               {#if main && action}
@@ -220,6 +241,17 @@
               <FieldInput field={NOTE} value={step['note']} label={t('editor.cell.note', { n })} problems={messages(n, 'note')} onchange={(v) => setField(i, step, 'note', v === '' ? undefined : v)} {t} />
             </td>
             <td class="row-tools">
+              <button
+                type="button"
+                class="break"
+                aria-label={t('step.break_on', { n })}
+                aria-pressed={editor.hasBreak(i)}
+                data-hint={t('hint.form.editor.break')}
+                onclick={() => {
+                  const on = editor.toggleBreak(i);
+                  if (on !== null) onbreak(n, on);
+                }}><span aria-hidden="true">●</span></button
+              >
               <button type="button" aria-label={t('editor.row.up', { n })} disabled={i === 0} onclick={() => editor.moveStep(i, i - 1)}>↑</button>
               <button type="button" aria-label={t('editor.row.down', { n })} disabled={i === steps.length - 1} onclick={() => editor.moveStep(i, i + 1)}>↓</button>
               <button type="button" aria-label={t('editor.row.remove', { n })} onclick={() => editor.removeStep(i)}>✕</button>
@@ -301,6 +333,41 @@
   }
   .drop-hint {
     font-size: 0.85em;
+  }
+  /* a run of the case: where each step stands (the word says it, the colour only helps) */
+  .run-state {
+    display: block;
+    font-size: 0.75em;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  tr.run-pass > th:first-child {
+    box-shadow: inset 3px 0 0 var(--ok);
+  }
+  tr.run-fail > th:first-child,
+  tr.run-fail .run-state {
+    color: var(--bad);
+  }
+  tr.run-fail > th:first-child {
+    box-shadow: inset 3px 0 0 var(--bad);
+  }
+  tr.run-running,
+  tr.run-next {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .run-failure {
+    margin: 0.25rem 0 0;
+    color: var(--bad);
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .break span {
+    color: var(--muted);
+  }
+  .break[aria-pressed='true'] span {
+    color: var(--bad);
   }
   table {
     border-collapse: collapse;

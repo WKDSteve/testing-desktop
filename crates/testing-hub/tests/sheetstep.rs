@@ -216,6 +216,14 @@ impl Hub {
         .await
     }
 
+    async fn start_case(&self, file: &str) -> appkit_testkit::wire::Reply {
+        self.post(
+            "sheet-step/start",
+            &json!({ "key": KEY, "case": file }).to_string(),
+        )
+        .await
+    }
+
     async fn command(&self, body: Value) -> appkit_testkit::wire::Reply {
         self.post("sheet-step/command", &body.to_string()).await
     }
@@ -629,9 +637,65 @@ async fn what_is_not_a_command_of_the_list_never_reaches_the_child() {
         )
         .await;
     assert_eq!(r.status, 400, "{r:?}");
+    // A case names a file of a test case below TESTS/cases, and nothing else; never a sheet and a case at once.
+    for (body, code) in [
+        (
+            json!({ "key": KEY, "case": "../green.case.json" }),
+            "bad_case",
+        ),
+        (
+            json!({ "key": KEY, "case": "green.module.json" }),
+            "bad_case",
+        ),
+        (json!({ "key": KEY, "case": "green" }), "bad_case"),
+        (
+            json!({ "key": KEY, "case": "sub/green.case.json" }),
+            "bad_case",
+        ),
+        (json!({ "key": KEY, "case": 1 }), "bad_case"),
+        (
+            json!({ "key": KEY, "sheet": "green", "case": "green.case.json" }),
+            "bad_body",
+        ),
+        (json!({ "key": KEY }), "bad_sheet"),
+    ] {
+        let r = hub.post("sheet-step/start", &body.to_string()).await;
+        assert_eq!(r.status, 400, "{body}: {r:?}");
+        assert_eq!(r.json()["error"]["code"], code, "{body}");
+    }
     hub.command(json!({ "command": "abort" })).await;
     hub.ended().await;
     assert_eq!(fx.commands(), ["abort"]);
+}
+
+/// A test case of the editor runs by the path of its file (so a sheet of the same name never runs in its place); the
+/// state names the file, and nothing of the root reaches the page.
+#[tokio::test]
+async fn a_case_of_the_editor_runs_by_the_path_of_its_file() {
+    let fx = Fixture::new();
+    let Some(program) = program_or_skip() else {
+        return;
+    };
+    let hub = start_hub(&fx, Some(program)).await;
+    let started = hub.start_case("green.case.json").await;
+    assert_eq!(started.status, 200, "{started:?}");
+    let state = started.json();
+    assert_eq!(state["sheet"], "green.case.json");
+    assert_eq!(events(&state)[0], "start");
+    let root_text = fx.root().display().to_string();
+    for shown in [root_text.clone(), root_text.replace('\\', "/")] {
+        assert!(!started.body.contains(&shown), "a path: {}", started.body);
+    }
+    let given = std::fs::read_to_string(fx.root().join("target.txt")).unwrap();
+    assert_eq!(
+        PathBuf::from(given),
+        fx.root()
+            .join("TESTS")
+            .join("cases")
+            .join("green.case.json")
+    );
+    hub.command(json!({ "command": "abort" })).await;
+    hub.ended().await;
 }
 
 /// The time of the last life sign of the child, and whether it stops.

@@ -267,3 +267,73 @@ test('a browser case is built in the table: actions and targets from dropdowns, 
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
+
+test('a module dragged into a case is a module step; its targets are rows with an action, and follow the module', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New test case' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('with-module');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('with-module.case.json created.', ENGINE);
+
+  // the module login from the tree onto the table: one step on its first target, the others as rows without a step
+  await item(page, /^login/).dragTo(page.getByRole('group', { name: 'Steps (0)' }));
+  await expect(page.getByRole('row', { name: 'Module login' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Action of step 1' })).toHaveValue('wait');
+  await expect(page.getByRole('combobox', { name: 'Target of step 1: a target of a module' })).toHaveValue('["login","password"]');
+  const slot = (target: string) => page.getByRole('combobox', { name: `Action for the target ${target} of login` });
+  await expect(slot('submit')).toBeVisible();
+  await expect(slot('user')).toBeVisible();
+  await expect(slot('welcome')).toBeVisible();
+
+  // an action for a row makes it a step of the module; its value is typed in
+  await slot('user').selectOption('fill');
+  await expect(slot('user')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Value of step 2' }).fill('ada');
+  await slot('submit').selectOption('click');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('with-module.case.json saved.', ENGINE);
+  expect(read('with-module.case.json')['steps']).toEqual([
+    { wait: { module: 'login', target: 'password' } },
+    { fill: { module: 'login', target: 'user' }, value: 'ada' },
+    { click: { module: 'login', target: 'submit' } },
+  ]);
+
+  // with the keyboard: the context menu of the module inserts it into the open case
+  await item(page, /^login/).press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Insert into with-module.case.json' }).click();
+  // right after the module step it joins it: one head, a fourth step
+  await expect(page.getByRole('combobox', { name: 'Action of step 4' })).toHaveValue('wait');
+  await expect(page.getByRole('row', { name: 'Module login' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('combobox', { name: 'Action of step 4' })).toHaveCount(0, ENGINE);
+
+  // the module gets a target: the case shows it as a row to give an action
+  await item(page, /^login/).click();
+  await expect(page.getByRole('heading', { name: /login\.module\.json/ })).toBeVisible(ENGINE);
+  await page.getByRole('textbox', { name: 'Name of a new target' }).fill('remember');
+  await page.getByRole('button', { name: 'Add target' }).click();
+  await page.getByRole('textbox', { name: 'Target remember' }).fill('#remember');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('login.module.json saved.', ENGINE);
+  expect((read('login.module.json')['targets'] as Record<string, unknown>)['remember']).toBe('#remember');
+  await item(page, /^with-module/).click();
+  await expect(slot('remember')).toBeVisible(ENGINE);
+
+  await expectAccessible(page, 'a module step in the table');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a module step in the table (dark)');
+
+  // the module as it was, and the case gone, for the tests after this one
+  await item(page, /^login/).click();
+  await page.getByRole('button', { name: 'Remove the target remember' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('login.module.json saved.', ENGINE);
+  await item(page, /^with-module/).focus();
+  await page.keyboard.press('Delete');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(said(page)).toContainText('with-module.case.json deleted.', ENGINE);
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});

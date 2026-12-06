@@ -312,3 +312,26 @@ describe('the draft of an open case', () => {
     expect(asked).toEqual(['manual']);
   });
 });
+
+describe('a module used in the open case', () => {
+  it('starts a module step with its first target, and refuses a module of another engine or without a target', async () => {
+    const source = folder();
+    source.put('a.case.json', { ...newDoc('case', 'a', 'A', 'browser'), steps: [{ open: 'x' }] });
+    source.put('login.module.json', { ...newDoc('module', 'login', 'Login', 'browser'), targets: { user: '#u', pass: '#p' } });
+    source.put('app.module.json', { ...newDoc('module', 'app', 'App', 'desktop'), targets: { ok: 'OK' } });
+    source.put('none.module.json', newDoc('module', 'none', 'None', 'browser'));
+    source.caseCatalog = (engine: string) =>
+      Promise.resolve({ engine, engines: [engine], steps: [{ action: 'click', fields: [{ name: 'click', type: 'target', required: true }] }] });
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    await editor.openFile('a.case.json');
+    expect(editor.targets).toEqual({ app: ['ok'], login: ['pass', 'user'], none: [] });
+    expect(editor.insertModule('login', 0)).toBe(true);
+    expect(editor.steps).toEqual([{ click: { module: 'login', target: 'pass' } }, { open: 'x' }]);
+    expect(editor.insertModule('app')).toBe(false);
+    expect(editor.error).toEqual({ code: 'module_engine', message: 'app' });
+    expect(editor.insertModule('none')).toBe(false);
+    expect(editor.error).toEqual({ code: 'module_empty', message: 'none' });
+    expect(editor.steps).toHaveLength(2);
+  });
+});

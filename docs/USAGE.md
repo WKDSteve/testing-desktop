@@ -242,6 +242,14 @@ dropdown offers the targets of the modules of the case's engine (`login › user
 `{"role":"button","name":"OK"}` or a name. **Add step** puts a step of the chosen action at the end, the buttons of a
 row move it or take it out, and the head of the case has its title and engine.
 
+**Modules.** A module (`<id>.module.json`) names the targets of one engine: open it to give each target a name and how
+the engine finds it, and save. Drag a module from the tree onto the table of an open test case (or choose *Insert into*
+in the module's context menu) to use it: a **module step** starts, one step on its first target, and every other target
+of the module shows below it as a row without an action. Choose an action for such a row and it becomes a step of the
+module. The steps in a row that take their target from the same module stand together under the head *Module <id>*.
+Change the module and every test case that uses it shows the new targets as such rows; a step whose target the module no
+longer has is marked by the core. A module of another engine than the case is refused.
+
 What the core finds wrong is marked at its cell while you edit, before anything is saved (a field the action needs, a
 value of the wrong type, a target of a module that is not there); a word in a number field is not taken at all.
 **Save** writes the case (a case with problems is saved too, and says how many it has), **Discard changes** reads it

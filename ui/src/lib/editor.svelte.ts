@@ -4,7 +4,8 @@
 
 import { ApiError } from 'appkit-ui/client';
 import { casesOf, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, rowsFrom, type FileKind, type FileRow, type Loaded, type Problem } from './editor';
-import { catalogFrom, type Catalog } from './steps';
+import { stepsForModule } from './modules';
+import { catalogFrom, targetsOf, type Catalog } from './steps';
 import { messageOf } from './reader.svelte';
 
 /** The routes of the hub the editor uses (`HubSource` has them). */
@@ -20,7 +21,7 @@ export interface CasesSource {
 
 /** What went wrong with the last change, in words of the page (`i18n` keys `editor.error.*`) and the hub's message. */
 export interface EditorError {
-  code: 'changed' | 'taken' | 'bad_id' | 'refused' | 'unsaved' | 'other';
+  code: 'changed' | 'taken' | 'bad_id' | 'refused' | 'unsaved' | 'module_empty' | 'module_engine' | 'other';
   message: string;
 }
 
@@ -245,6 +246,35 @@ export class Editor {
     const size = this.steps.length;
     if (from < 0 || from >= size || to < 0 || to >= size || from === to) return;
     this.withSteps(moved(this.steps, from, to), moved(this.stepKeys, from, to));
+  }
+
+  /** The names of the targets of each module as read, by id. */
+  get targets(): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const [id, loaded] of Object.entries(this.modules)) out[id] = targetsOf(loaded.doc).map(([name]) => name);
+    return out;
+  }
+
+  /**
+   * Use a module in the open case: a module step at `at` (the end without), its first target with the first action that
+   * takes a target, its other targets as rows to give an action. A module of another engine, or one without a target,
+   * is refused and says so.
+   */
+  insertModule(id: string, at?: number): boolean {
+    if (this.draft?.['kind'] !== 'case') return false;
+    const module = this.modules[id]?.doc ?? null;
+    if (module && module['engine'] !== this.draft['engine']) {
+      this.error = { code: 'module_engine', message: id };
+      return false;
+    }
+    const steps = stepsForModule(id, this.targets[id] ?? [], this.catalog);
+    if (steps.length === 0) {
+      this.error = { code: 'module_empty', message: id };
+      return false;
+    }
+    this.error = null;
+    this.insertSteps(at ?? this.steps.length, steps);
+    return true;
   }
 
   /** Ask the core what is wrong with the draft; an answer for a draft that changed since is dropped. */

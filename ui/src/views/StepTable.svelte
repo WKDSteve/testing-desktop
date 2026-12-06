@@ -6,6 +6,7 @@
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
   import { actionOf, moreFields, newStep, problemsAt, specOf, targetsOf, withAction, withField, type FieldSpec, type Use } from '../lib/steps';
+  import { moduleActions, stepForSlot, tableRows, type TableRow } from '../lib/modules';
   import FieldInput from './FieldInput.svelte';
 
   let { editor, t }: { editor: Editor; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
@@ -50,6 +51,39 @@
     editor.insertSteps(steps.length, [newStep(addAction, catalog)]);
   }
 
+  // the rows: the steps, a head over each module step and the targets of the module no step of it uses yet
+  const rows = $derived(tableRows(steps, catalog, editor.targets));
+  const keyed = $derived(
+    rows.map((row, r): { row: TableRow; key: string } => {
+      if (row.kind === 'step') return { row, key: `s:${editor.stepKeys[row.index] ?? row.index}` };
+      if (row.kind === 'slot') return { row, key: `x:${row.module}:${row.target}:${row.at}` };
+      const next = rows[r + 1];
+      return { row, key: `h:${next?.kind === 'step' ? (editor.stepKeys[next.index] ?? r) : r}` };
+    }),
+  );
+  const slotActions = $derived(moduleActions(catalog));
+
+  // A module dragged from the tree onto the table: a module step before the row it is dropped on, or at the end.
+  const DRAG_MODULE = 'application/x-testing-module';
+  let dropping = $state(false);
+
+  function onDragOver(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes(DRAG_MODULE)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    dropping = true;
+  }
+
+  function onDrop(event: DragEvent): void {
+    dropping = false;
+    const id = event.dataTransfer?.getData(DRAG_MODULE);
+    if (!id) return;
+    event.preventDefault();
+    const row = (event.target instanceof Element ? event.target : null)?.closest('tr[data-at]');
+    const at = row ? Number(row.getAttribute('data-at')) : undefined;
+    editor.insertModule(id, Number.isInteger(at) ? at : undefined);
+  }
+
   const headProblems = $derived(problems.filter((p) => p.step === null));
   const engines = $derived(catalog?.engines ?? ['browser', 'webview', 'desktop', 'rpc', 'manual']);
   const valueField = (fields: readonly FieldSpec[]): FieldSpec | undefined => fields.find((f) => f.name === 'value');
@@ -79,7 +113,7 @@
   </ul>
 {/if}
 
-<div class="scroll">
+<div class={["scroll", { dropping }]} role="group" aria-label={t('editor.steps.caption', { n: steps.length })} ondragover={onDragOver} ondragleave={() => (dropping = false)} ondrop={onDrop}>
   <table class="steps">
     <caption>{t('editor.steps.caption', { n: steps.length })}</caption>
     <thead>
@@ -94,83 +128,110 @@
       </tr>
     </thead>
     <tbody>
-      {#each steps as step, i (editor.stepKeys[i] ?? i)}
-        {@const n = i + 1}
-        {@const action = actionOf(step, catalog)}
-        {@const spec = specOf(catalog, action)}
-        {@const main = spec?.fields.find((f) => f.name === action)}
-        {@const val = spec ? valueField(spec.fields) : undefined}
-        {@const more = moreFields(spec)}
-        {@const own = [action ?? '', 'value', 'note', ...more.map((f) => f.name)]}
-        {@const rowProblems = rowMessages(n, own)}
-        <tr class={{ bad: problemsAt(problems, n, null).length > 0 || rowProblems.length > 0 }}>
-          <th scope="row">{n}</th>
-          <td>
-            <select
-              aria-label={t('editor.cell.action', { n })}
-              data-hint={t('hint.form.editor.action')}
-              value={action ?? ''}
-              aria-invalid={!spec}
-              onchange={(e) => setAction(i, step, e.currentTarget.value)}
-            >
-              {#if !spec}<option value={action ?? ''}>{action ?? '—'}</option>{/if}
-              {#each actions as a (a)}<option value={a}>{a}</option>{/each}
-            </select>
-            {#if rowProblems.length > 0}
-              <ul class="cell-problems">
-                {#each rowProblems as m, k (k)}<li>{m}</li>{/each}
-              </ul>
-            {/if}
-          </td>
-          <td>
-            {#if main && action}
-              <FieldInput
-                field={main}
-                value={step[action]}
-                label={t('editor.cell.target', { n })}
-                problems={messages(n, action)}
-                {uses}
-                onchange={(v) => setField(i, step, action, v)}
-                {t}
-              />
-            {:else if action}
-              <code translate="no">{JSON.stringify(step[action])}</code>
-            {/if}
-          </td>
-          <td>
-            {#if val}
-              <FieldInput field={val} value={step['value']} label={t('editor.cell.value', { n })} problems={messages(n, 'value')} onchange={(v) => setField(i, step, 'value', v)} {t} />
-            {:else}
-              <span class="muted" aria-hidden="true">—</span>
-            {/if}
-          </td>
-          <td>
-            {#if more.length > 0}
-              <details open={more.some((f) => step[f.name] !== undefined || messages(n, f.name).length > 0) || undefined}>
-                <summary>{t('editor.more', { n: more.filter((f) => step[f.name] !== undefined).length, of: more.length })}</summary>
-                {#each more as f (f.name)}
-                  <div class="more">
-                    <span class="name" translate="no">{f.name}{f.required ? ' *' : ''}</span>
-                    <FieldInput field={f} value={step[f.name]} label={t('editor.cell.field', { field: f.name, n })} problems={messages(n, f.name)} onchange={(v) => setField(i, step, f.name, v)} {t} />
-                  </div>
-                {/each}
-              </details>
-            {/if}
-          </td>
-          <td>
-            <FieldInput field={NOTE} value={step['note']} label={t('editor.cell.note', { n })} problems={messages(n, 'note')} onchange={(v) => setField(i, step, 'note', v === '' ? undefined : v)} {t} />
-          </td>
-          <td class="row-tools">
-            <button type="button" aria-label={t('editor.row.up', { n })} disabled={i === 0} onclick={() => editor.moveStep(i, i - 1)}>↑</button>
-            <button type="button" aria-label={t('editor.row.down', { n })} disabled={i === steps.length - 1} onclick={() => editor.moveStep(i, i + 1)}>↓</button>
-            <button type="button" aria-label={t('editor.row.remove', { n })} onclick={() => editor.removeStep(i)}>✕</button>
-          </td>
-        </tr>
+      {#each keyed as { row, key } (key)}
+        {#if row.kind === 'head'}
+          <tr class="group">
+            <th colspan="7" scope="colgroup" class={{ bad: !row.known }} translate="no">
+              {row.known ? t('editor.group.head', { module: row.module }) : t('editor.group.missing', { module: row.module })}
+            </th>
+          </tr>
+        {:else if row.kind === 'slot'}
+          <tr class="slot used" data-at={row.at}>
+            <th scope="row"><span class="sr" translate="no">{row.target}</span><span aria-hidden="true">·</span></th>
+            <td>
+              <select
+                aria-label={t('editor.slot.action', { target: row.target, module: row.module })}
+                data-hint={t('hint.form.editor.slot')}
+                value=""
+                onchange={(e) => e.currentTarget.value && editor.insertSteps(row.at, [stepForSlot(e.currentTarget.value, row.module, row.target, catalog)])}
+              >
+                <option value="">{t('editor.slot.none')}</option>
+                {#each slotActions as a (a)}<option value={a}>{a}</option>{/each}
+              </select>
+            </td>
+            <td colspan="5"><span class="use" translate="no">{row.module} › {row.target}</span></td>
+          </tr>
+        {:else}
+          {@const i = row.index}
+          {@const step = steps[i] as Record<string, unknown>}
+          {@const n = i + 1}
+          {@const action = actionOf(step, catalog)}
+          {@const spec = specOf(catalog, action)}
+          {@const main = spec?.fields.find((f) => f.name === action)}
+          {@const val = spec ? valueField(spec.fields) : undefined}
+          {@const more = moreFields(spec)}
+          {@const own = [action ?? '', 'value', 'note', ...more.map((f) => f.name)]}
+          {@const rowProblems = rowMessages(n, own)}
+          <tr data-at={i} class={{ bad: problemsAt(problems, n, null).length > 0 || rowProblems.length > 0, used: row.module !== null }}>
+            <th scope="row">{n}</th>
+            <td>
+              <select
+                aria-label={t('editor.cell.action', { n })}
+                data-hint={t('hint.form.editor.action')}
+                value={action ?? ''}
+                aria-invalid={!spec}
+                onchange={(e) => setAction(i, step, e.currentTarget.value)}
+              >
+                {#if !spec}<option value={action ?? ''}>{action ?? '—'}</option>{/if}
+                {#each actions as a (a)}<option value={a}>{a}</option>{/each}
+              </select>
+              {#if rowProblems.length > 0}
+                <ul class="cell-problems">
+                  {#each rowProblems as m, k (k)}<li>{m}</li>{/each}
+                </ul>
+              {/if}
+            </td>
+            <td>
+              {#if main && action}
+                <FieldInput
+                  field={main}
+                  value={step[action]}
+                  label={t('editor.cell.target', { n })}
+                  problems={messages(n, action)}
+                  {uses}
+                  onchange={(v) => setField(i, step, action, v)}
+                  {t}
+                />
+              {:else if action}
+                <code translate="no">{JSON.stringify(step[action])}</code>
+              {/if}
+            </td>
+            <td>
+              {#if val}
+                <FieldInput field={val} value={step['value']} label={t('editor.cell.value', { n })} problems={messages(n, 'value')} onchange={(v) => setField(i, step, 'value', v)} {t} />
+              {:else}
+                <span class="muted" aria-hidden="true">—</span>
+              {/if}
+            </td>
+            <td>
+              {#if more.length > 0}
+                <details open={more.some((f) => step[f.name] !== undefined || messages(n, f.name).length > 0) || undefined}>
+                  <summary>{t('editor.more', { n: more.filter((f) => step[f.name] !== undefined).length, of: more.length })}</summary>
+                  {#each more as f (f.name)}
+                    <div class="more">
+                      <span class="name" translate="no">{f.name}{f.required ? ' *' : ''}</span>
+                      <FieldInput field={f} value={step[f.name]} label={t('editor.cell.field', { field: f.name, n })} problems={messages(n, f.name)} onchange={(v) => setField(i, step, f.name, v)} {t} />
+                    </div>
+                  {/each}
+                </details>
+              {/if}
+            </td>
+            <td>
+              <FieldInput field={NOTE} value={step['note']} label={t('editor.cell.note', { n })} problems={messages(n, 'note')} onchange={(v) => setField(i, step, 'note', v === '' ? undefined : v)} {t} />
+            </td>
+            <td class="row-tools">
+              <button type="button" aria-label={t('editor.row.up', { n })} disabled={i === 0} onclick={() => editor.moveStep(i, i - 1)}>↑</button>
+              <button type="button" aria-label={t('editor.row.down', { n })} disabled={i === steps.length - 1} onclick={() => editor.moveStep(i, i + 1)}>↓</button>
+              <button type="button" aria-label={t('editor.row.remove', { n })} onclick={() => editor.removeStep(i)}>✕</button>
+            </td>
+          </tr>
+        {/if}
       {/each}
     </tbody>
   </table>
 </div>
 {#if steps.length === 0}<p class="muted">{t('editor.steps.none')}</p>{/if}
+<p class="muted drop-hint">{t('editor.drop.hint')}</p>
 
 <div class="add">
   <label data-hint={t('hint.form.editor.action')}>
@@ -211,6 +272,35 @@
   }
   .scroll {
     overflow-x: auto;
+    min-height: 3rem;
+    border-radius: 6px;
+  }
+  .scroll.dropping {
+    outline: 2px dashed var(--accent);
+    outline-offset: 2px;
+  }
+  tr.group th {
+    font-weight: 600;
+    color: var(--text);
+    background: var(--surface-2);
+    padding-block: 0.2rem;
+  }
+  tr.group th.bad {
+    color: var(--bad);
+  }
+  tr.used > th:first-child {
+    box-shadow: inset 3px 0 0 var(--secondary);
+  }
+  tr.slot td,
+  tr.slot th {
+    color: var(--muted);
+  }
+  .use {
+    font-family: ui-monospace, monospace;
+    font-size: 0.9em;
+  }
+  .drop-hint {
+    font-size: 0.85em;
   }
   table {
     border-collapse: collapse;

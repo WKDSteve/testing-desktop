@@ -5,6 +5,7 @@
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
+  import ModuleTable from './ModuleTable.svelte';
   import StepTable from './StepTable.svelte';
 
   let { editor, loaded, t }: { editor: Editor; loaded: Loaded; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
@@ -13,7 +14,6 @@
   const kind = $derived(kindOf(loaded?.file ?? '')?.kind ?? 'case');
   const doc = $derived(editor.draft);
   const title = $derived(typeof doc?.['title'] === 'string' ? doc['title'] : '');
-  const engine = $derived(typeof doc?.['engine'] === 'string' ? doc['engine'] : null);
   const problems = $derived(editor.checked.problems);
   const refused = $derived(editor.checked.refused);
 
@@ -42,8 +42,7 @@
     {#if kind === 'case'}
       <StepTable {editor} {t} />
     {:else if kind === 'module'}
-      {#if title}<p class="title">{title}</p>{/if}
-      {#if engine}<p class="muted">{t('editor.engine', { engine })}</p>{/if}
+      <ModuleTable {editor} {t} />
     {:else}
       {#if title}<p class="title">{title}</p>{/if}
       <h3>{t('editor.list.cases')}</h3>

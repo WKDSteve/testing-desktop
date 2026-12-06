@@ -165,6 +165,13 @@
 
   function onDragStart(event: DragEvent, node: TreeNode): void {
     if (!event.dataTransfer) return;
+    if (node.kind === 'module') {
+      // a module goes onto the table of the open case (StepTable), not onto a list
+      event.dataTransfer.setData('application/x-testing-module', kindOf(node.file ?? '')?.id ?? '');
+      event.dataTransfer.setData('text/plain', node.label);
+      event.dataTransfer.effectAllowed = 'copy';
+      return;
+    }
     const payload =
       node.kind === 'member'
         ? { member: { list: node.file, index: node.member?.index }, file: fileName('case', node.member?.id ?? '') }
@@ -233,6 +240,10 @@
     }
     if (!node.file) return out;
     const file = node.file;
+    const open = editor.open;
+    if (node.kind === 'module' && open && editor.draft?.['kind'] === 'case') {
+      out.push({ kind: 'action', label: t('editor.insert_into', { file: open.file }), onselect: () => void editor.insertModule(kindOf(file)?.id ?? '') });
+    }
     if (node.kind === 'case') {
       for (const list of Object.keys(editor.lists)) {
         out.push({ kind: 'action', label: t('editor.add_to', { list: kindOf(list)?.id ?? list }), onselect: () => void editor.addToList(list, file) });
@@ -375,7 +386,7 @@
               tabindex={node.key === current ? 0 : -1}
               class={['node', node.kind, { drop: dropKey === node.key, missing: memberMissing(node) }]}
               style:--level={v.level}
-              draggable={node.kind === 'case' || node.kind === 'member' ? 'true' : undefined}
+              draggable={node.kind === 'case' || node.kind === 'member' || node.kind === 'module' ? 'true' : undefined}
               use:contextTarget={{ kind: 'tree-node', id: node.key }}
               onclick={() => {
                 focusKey = node.key;

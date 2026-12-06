@@ -335,3 +335,23 @@ describe('a module used in the open case', () => {
     expect(editor.steps).toHaveLength(2);
   });
 });
+
+describe('a draft with changes is never dropped unasked', () => {
+  it('stays when its own file is opened again, and when a new file is created', async () => {
+    const source = folder();
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    await editor.openFile('a.case.json');
+    editor.setHead('title', 'Mine');
+    await editor.openFile('a.case.json');
+    expect(editor.draft?.['title']).toBe('Mine');
+    expect(editor.dirty).toBe(true);
+    expect(editor.leaving).toBeNull();
+    expect(await editor.create('case', 'c', 'C', 'browser')).toBe(true);
+    expect(source.docs.has('c.case.json')).toBe(true);
+    // the new file waits behind the question; the draft is still the one with the changes
+    expect(editor.open?.file).toBe('a.case.json');
+    expect(editor.draft?.['title']).toBe('Mine');
+    expect(editor.leaving).toBe('c.case.json');
+  });
+});

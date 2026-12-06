@@ -608,3 +608,25 @@ async fn a_delete_takes_the_file_away_only_when_it_is_the_one_read() {
         .await;
     assert_eq!(again.status, 404, "{again:?}");
 }
+
+#[tokio::test]
+async fn a_rename_does_not_write_over_a_file_of_the_new_name_that_does_not_decode() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let r = hub
+        .send(
+            "cases/rename",
+            json!({ "key": KEY, "file": "sign-in.case.json", "digest": digest(SIGN_IN.as_bytes()), "to": "torn" }),
+        )
+        .await;
+    assert_eq!(r.status, 409, "{r:?}");
+    assert_eq!(r.json()["error"]["code"], "taken");
+    assert_eq!(
+        std::fs::read_to_string(fx.case("torn.case.json")).unwrap(),
+        "{"
+    );
+    assert_eq!(
+        std::fs::read_to_string(fx.case("sign-in.case.json")).unwrap(),
+        SIGN_IN
+    );
+}

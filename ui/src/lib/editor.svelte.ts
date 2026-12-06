@@ -127,8 +127,9 @@ export class Editor {
    * them.
    */
   async openFile(file: string, force = false): Promise<void> {
-    if (this.dirty && !force && this.open?.file !== file) {
-      this.leaving = file;
+    if (this.dirty && !force) {
+      // the file of the draft itself stays as it is being edited; another one asks first
+      if (this.open?.file !== file) this.leaving = file;
       return;
     }
     try {
@@ -338,7 +339,9 @@ export class Editor {
       const opened = await act();
       this.error = null;
       await this.load();
-      if (opened) await this.openFile(opened, true);
+      // a draft with changes (of another file: a rename or a delete of its own file is refused) is not dropped: the
+      // page asks first, as for any other file
+      if (opened) await this.openFile(opened, !this.dirty);
       // said once the page shows the new state, not before
       this.done = { what, file: opened ?? file };
       return true;

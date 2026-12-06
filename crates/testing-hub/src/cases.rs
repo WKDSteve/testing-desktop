@@ -661,6 +661,15 @@ fn rename_one(dir: &Path, name: &str, was: &str, to: &str) -> std::io::Result<Mo
     let new_path = dir.join(&first.name);
     // A name that differs only in case: the old file is renamed first, so that no system ends with both.
     let case_only = first.name.eq_ignore_ascii_case(name);
+    // A file of the new name that the core could not read (it decodes no document, so `edit::rename` does not know it)
+    // is a file all the same: it is not written over.
+    if !case_only && !matches!(place(&new_path)?, Place::Missing) {
+        return Ok(Moved::Refused(
+            StatusCode::CONFLICT,
+            "taken",
+            "a file of that name is there already",
+        ));
+    }
     if case_only {
         std::fs::rename(&path, &new_path)?;
     }

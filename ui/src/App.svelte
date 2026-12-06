@@ -9,6 +9,7 @@
   import { DICTIONARIES, langOf, textsOf, type Key } from './lib/i18n';
   import { shown } from './lib/model';
   import Detail from './views/Detail.svelte';
+  import EditorView from './views/Editor.svelte';
   import Frame from './views/Frame.svelte';
   import Overview from './views/Overview.svelte';
   import Release from './views/Release.svelte';
@@ -94,6 +95,8 @@
       <Release {app} {t} />
     {:else if app.stepView}
       <Step {app} {t} />
+    {:else if app.editor}
+      <EditorView {app} editor={app.editor} {t} />
     {:else if app.openKey}
       <Detail {app} {t} />
     {:else}

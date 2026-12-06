@@ -45,6 +45,11 @@ return {
     docs = "docs/USAGE.md",
   },
   {
+    id = "testing-desktop.case-editor",
+    title = "Build test cases in the editor: a tree of cases, modules and run lists, steps as a table with dropdowns",
+    docs = "docs/USAGE.md",
+  },
+  {
     id = "testing-desktop.web-variant",
     title = "testing.html opened from disk shows a folder of testing export, with no server and no request",
     docs = "docs/USAGE.md",

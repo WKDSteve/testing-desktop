@@ -412,3 +412,199 @@ async fn a_folder_with_the_name_of_a_case_is_no_case_and_a_large_file_is_refused
     assert_eq!(r.json()["digest"], digest(big.as_bytes()));
     assert_eq!(r.json()["refused"]["message"], "larger than 1048576 bytes");
 }
+
+impl Hub {
+    async fn send(&self, name: &str, body: Value) -> appkit_testkit::wire::Reply {
+        post(
+            &self.server,
+            &route(name),
+            Some(&self.token),
+            &body.to_string(),
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+async fn the_catalog_of_an_engine_offers_its_actions_and_no_other() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let r = hub
+        .get(&format!("{}?engine=browser", route("cases/catalog")))
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc = r.json();
+    assert_eq!(doc["kind"], "hub.case-catalog");
+    let actions: Vec<&str> = doc["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["action"].as_str().unwrap())
+        .collect();
+    assert!(actions.contains(&"fill"), "{actions:?}");
+    assert!(!actions.contains(&"keys"), "{actions:?}");
+    assert_eq!(
+        hub.get(&format!("{}?engine=nope", route("cases/catalog")))
+            .await
+            .status,
+        404
+    );
+    for bad in ["", "?engine=", "?engine=browser&x=1", "?x=browser"] {
+        let r = hub.get(&format!("{}{bad}", route("cases/catalog"))).await;
+        assert_eq!(r.status, 400, "{bad}: {r:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_check_names_the_problems_and_writes_nothing() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let doc = json!({
+        "schema": "testing-case/1", "kind": "case", "id": "draft", "title": "Draft", "engine": "browser",
+        "steps": [{"fill": {"module": "login", "target": "nope"}, "value": "me"}, {"click": ""}],
+    });
+    let r = hub
+        .send(
+            "cases/check",
+            json!({ "key": KEY, "file": "draft.case.json", "doc": doc }),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    no_path(&fx, &r.body);
+    let checked = r.json();
+    let at: Vec<&str> = checked["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["at"].as_str().unwrap())
+        .collect();
+    assert!(at.contains(&"steps[1].fill"), "{at:?}");
+    assert!(r.json()["refused"].is_null());
+    assert!(!fx.case("draft.case.json").exists());
+    // a head that does not fit the name is refused, as a write would refuse it
+    let r = hub
+        .send(
+            "cases/check",
+            json!({ "key": KEY, "file": "other.case.json", "doc": doc }),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    assert_eq!(r.json()["refused"]["field"], "id");
+    let r = hub
+        .send(
+            "cases/check",
+            json!({ "key": KEY, "file": "../x.case.json", "doc": doc }),
+        )
+        .await;
+    assert_eq!(r.status, 400, "{r:?}");
+}
+
+#[tokio::test]
+async fn a_module_renamed_takes_the_cases_that_use_it_along() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let was = digest(LOGIN.as_bytes());
+    let r = hub
+        .send(
+            "cases/rename",
+            json!({ "key": KEY, "file": "login.module.json", "digest": was, "to": "sign-in-form" }),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    no_path(&fx, &r.body);
+    assert_eq!(r.json()["to"], "sign-in-form.module.json");
+    assert_eq!(r.json()["along"], json!(["sign-in.case.json"]));
+    assert!(!fx.case("login.module.json").exists());
+    let module = std::fs::read(fx.case("sign-in-form.module.json")).unwrap();
+    assert_eq!(r.json()["digest"], digest(&module));
+    let case = std::fs::read_to_string(fx.case("sign-in.case.json")).unwrap();
+    assert!(case.contains("\"module\":\"sign-in-form\""), "{case}");
+    assert!(!case.contains("\"module\":\"login\""), "{case}");
+    // the case checks clean against the renamed module
+    let read = hub.file("sign-in.case.json").await;
+    assert_eq!(read.json()["problems"], json!([]), "{read:?}");
+}
+
+#[tokio::test]
+async fn a_rename_refuses_a_stale_digest_a_taken_name_and_a_bad_id() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let was = digest(SIGN_IN.as_bytes());
+    let send = |file: &'static str, digest: String, to: &'static str| json!({ "key": KEY, "file": file, "digest": digest, "to": to });
+    let stale = hub
+        .send(
+            "cases/rename",
+            send("sign-in.case.json", digest(b"x"), "other"),
+        )
+        .await;
+    assert_eq!(stale.status, 409, "{stale:?}");
+    assert_eq!(stale.json()["digest"], was);
+    let taken = hub
+        .send(
+            "cases/rename",
+            send("sign-in.case.json", was.clone(), "broken"),
+        )
+        .await;
+    assert_eq!(taken.status, 409, "{taken:?}");
+    assert_eq!(taken.json()["error"]["code"], "taken");
+    let bad = hub
+        .send(
+            "cases/rename",
+            send("sign-in.case.json", was.clone(), "../x"),
+        )
+        .await;
+    assert_eq!(bad.status, 422, "{bad:?}");
+    let gone = hub
+        .send("cases/rename", send("gone.case.json", was.clone(), "x"))
+        .await;
+    assert_eq!(gone.status, 404, "{gone:?}");
+    // a file that does not decode cannot be renamed
+    let torn = hub
+        .send(
+            "cases/rename",
+            send("torn.case.json", digest(b"{"), "mended"),
+        )
+        .await;
+    assert_eq!(torn.status, 422, "{torn:?}");
+    assert_eq!(
+        std::fs::read_to_string(fx.case("sign-in.case.json")).unwrap(),
+        SIGN_IN
+    );
+    // a rename in case only leaves one file of the new name
+    let r = hub
+        .send("cases/rename", send("sign-in.case.json", was, "Sign-in"))
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let names: Vec<String> = std::fs::read_dir(fx.root().join("TESTS").join("cases"))
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.eq_ignore_ascii_case("sign-in.case.json"))
+        .collect();
+    assert_eq!(names, ["Sign-in.case.json"]);
+}
+
+#[tokio::test]
+async fn a_delete_takes_the_file_away_only_when_it_is_the_one_read() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let body = |digest: String| json!({ "key": KEY, "file": "broken.case.json", "digest": digest });
+    let stale = hub.send("cases/delete", body(digest(b"other"))).await;
+    assert_eq!(stale.status, 409, "{stale:?}");
+    assert!(fx.case("broken.case.json").exists());
+    let missing_digest = hub
+        .send(
+            "cases/delete",
+            json!({ "key": KEY, "file": "broken.case.json" }),
+        )
+        .await;
+    assert_eq!(missing_digest.status, 400, "{missing_digest:?}");
+    let r = hub
+        .send("cases/delete", body(digest(BROKEN.as_bytes())))
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    assert!(!fx.case("broken.case.json").exists());
+    let again = hub
+        .send("cases/delete", body(digest(BROKEN.as_bytes())))
+        .await;
+    assert_eq!(again.status, 404, "{again:?}");
+}

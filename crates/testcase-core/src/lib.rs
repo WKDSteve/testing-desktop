@@ -8,11 +8,13 @@
 //!   order of the fields of a step.
 //! - [`check`]: a file read and checked as testing.nvim does, each problem with its file, step and field; the
 //!   steps against the catalog of the case's engine, the targets of modules looked up next to it.
+//! - [`edit`]: the catalog of one engine for the dropdowns of the editor, and a rename with the files that name it.
 //! - [`import`]: a `*.sheet.lua` whose steps are literals, read with `sheet-read`, as a case.
 
 pub mod canonical;
 pub mod catalog;
 pub mod check;
+pub mod edit;
 pub mod import;
 
 pub use catalog::Catalog;

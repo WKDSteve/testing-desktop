@@ -158,6 +158,41 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.json<unknown>(this.route('release/outcome'));
   }
 
+  /** The files of the test cases of a repository (`TESTS/cases`), each with what it is and how many problems it has. */
+  cases(key: string): Promise<unknown> {
+    return this.json<unknown>(`${this.route('cases')}?key=${encodeURIComponent(key)}`);
+  }
+
+  /** One file of the test cases: its document, its problems and the digest a write names. */
+  caseFile(key: string, file: string): Promise<unknown> {
+    return this.json<unknown>(`${this.route('cases/file')}?key=${encodeURIComponent(key)}&file=${encodeURIComponent(file)}`);
+  }
+
+  /** Write a document as a file of the test cases; `digest` is the one read (`null`: a new file). */
+  caseWrite(key: string, file: string, digest: string | null, doc: unknown): Promise<unknown> {
+    return this.postJson<unknown>(this.route('cases/file'), { key, file, digest, doc });
+  }
+
+  /** The problems a document would have as that file; nothing is written. */
+  caseCheck(key: string, file: string, doc: unknown): Promise<unknown> {
+    return this.postJson<unknown>(this.route('cases/check'), { key, file, doc });
+  }
+
+  /** The actions a case of `engine` takes, with their fields as that engine takes them. */
+  caseCatalog(engine: string): Promise<unknown> {
+    return this.json<unknown>(`${this.route('cases/catalog')}?engine=${encodeURIComponent(engine)}`);
+  }
+
+  /** A file of the test cases under a new id, with the files that name it. */
+  caseRename(key: string, file: string, digest: string, to: string): Promise<unknown> {
+    return this.postJson<unknown>(this.route('cases/rename'), { key, file, digest, to });
+  }
+
+  /** Take a file of the test cases away. */
+  caseDelete(key: string, file: string, digest: string): Promise<unknown> {
+    return this.postJson<unknown>(this.route('cases/delete'), { key, file, digest });
+  }
+
   /** The picture of a step of the run (`image`: the target after the step, `shot`: the file of a `shot` step). */
   async stepImage(size: string, n: number, kind: 'image' | 'shot', signal?: AbortSignal): Promise<Blob> {
     const path = `${this.route('sheet-step/image')}?size=${encodeURIComponent(size)}&n=${n}&kind=${kind}`;

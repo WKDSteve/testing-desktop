@@ -57,6 +57,8 @@ pub struct Catalog {
     /// The engines that run steps (`rpc`, `browser`, ...); `manual` runs none and is no engine of the catalog.
     pub engines: Vec<String>,
     pub steps: Vec<StepKind>,
+    /// What each type of a field takes, in words (`types[<type>].summary`), for a hint next to an input.
+    pub summaries: BTreeMap<String, String>,
 }
 
 /// The catalog of the engine of `engine.lock`.
@@ -109,9 +111,19 @@ impl Catalog {
         if steps.is_empty() {
             return Err("testing-sheet-steps: no steps".into());
         }
+        let summaries = doc
+            .get("types")
+            .and_then(Value::as_object)
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, t)| Some((k.clone(), t.get("summary")?.as_str()?.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(Catalog {
             engines: strings(doc.get("engines")),
             steps,
+            summaries,
         })
     }
 

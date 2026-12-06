@@ -1,0 +1,228 @@
+// The test cases of a repository for the editor (`testing-case/1`, `TESTS/cases`): the answers of the hub read into
+// what the page shows, and the tree of the left column. Nothing here checks a case: the core of the hub does
+// (`cases/check`, `cases/file`), the page only shows what it says. No DOM, no hub: the unit tests run it as it is.
+
+export type FileKind = 'case' | 'module' | 'list';
+
+export const KINDS: readonly FileKind[] = ['case', 'module', 'list'];
+
+/** One file of the folder, as the list of the hub names it. */
+export interface FileRow {
+  file: string;
+  kind: FileKind | null;
+  id: string | null;
+  title: string | null;
+  engine: string | null;
+  problems: number;
+  /** Why the file is no file of the schema (it cannot be opened in the editor); `null` for one that is. */
+  refused: string | null;
+}
+
+/** One problem of a file: the step (from 1) and the field, where testing.nvim names them, and what is wrong. */
+export interface Problem {
+  step: number | null;
+  field: string | null;
+  at: string;
+  message: string;
+}
+
+/** One file as read: its document (`null` when it is no file of the schema), its problems and its digest. */
+export interface Loaded {
+  file: string;
+  digest: string | null;
+  doc: Record<string, unknown> | null;
+  refused: Problem | null;
+  problems: Problem[];
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+/** Letters, digits, `_`, `-`, `.`, not starting with a mark: the id of a case, a module or a list. */
+export function isId(s: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(s);
+}
+
+/** The file of a kind and an id: `<id>.case.json`. */
+export function fileName(kind: FileKind, id: string): string {
+  return `${id}.${kind}.json`;
+}
+
+/** The kind and the id a file name says, or `null`. */
+export function kindOf(file: string): { kind: FileKind; id: string } | null {
+  for (const kind of KINDS) {
+    const suffix = `.${kind}.json`;
+    if (file.endsWith(suffix)) {
+      const id = file.slice(0, -suffix.length);
+      if (isId(id)) return { kind, id };
+    }
+  }
+  return null;
+}
+
+/** The rows of `GET cases`; what is not a row is left out. */
+export function rowsFrom(doc: unknown): FileRow[] {
+  const files = isObject(doc) && Array.isArray(doc['files']) ? doc['files'] : [];
+  const out: FileRow[] = [];
+  for (const f of files) {
+    if (!isObject(f)) continue;
+    const file = text(f['file']);
+    if (file === null || kindOf(file) === null) continue;
+    const kind = text(f['kind']);
+    out.push({
+      file,
+      kind: kind === 'case' || kind === 'module' || kind === 'list' ? kind : null,
+      id: text(f['id']),
+      title: text(f['title']),
+      engine: text(f['engine']),
+      problems: typeof f['problems'] === 'number' ? f['problems'] : 0,
+      refused: text(f['refused']),
+    });
+  }
+  return out;
+}
+
+export function problemFrom(v: unknown): Problem | null {
+  if (!isObject(v)) return null;
+  const message = text(v['message']);
+  if (message === null) return null;
+  return {
+    step: typeof v['step'] === 'number' ? v['step'] : null,
+    field: text(v['field']),
+    at: text(v['at']) ?? '',
+    message,
+  };
+}
+
+export function problemsFrom(v: unknown): Problem[] {
+  return Array.isArray(v) ? v.map(problemFrom).filter((p): p is Problem => p !== null) : [];
+}
+
+/** One file of `GET cases/file`. */
+export function loadedFrom(doc: unknown, file: string): Loaded {
+  const d = isObject(doc) ? doc : {};
+  return {
+    file,
+    digest: text(d['digest']),
+    doc: isObject(d['doc']) ? d['doc'] : null,
+    refused: problemFrom(d['refused']),
+    problems: problemsFrom(d['problems']),
+  };
+}
+
+/** The ids of the cases a list runs, in order. */
+export function casesOf(doc: Record<string, unknown> | null): string[] {
+  const cases = doc?.['cases'];
+  return Array.isArray(cases) ? cases.filter((c): c is string => typeof c === 'string') : [];
+}
+
+/** A new file: the head the schema asks for, and an empty body of its kind. */
+export function newDoc(kind: FileKind, id: string, title: string, engine: string): Record<string, unknown> {
+  const head: Record<string, unknown> = { schema: 'testing-case/1', kind, id, title };
+  if (kind === 'case') return { ...head, engine, steps: [] };
+  if (kind === 'module') return { ...head, engine, targets: {} };
+  return { ...head, cases: [] };
+}
+
+/** `items` with the one at `from` put at `to` (both clamped to the list). */
+export function moved<T>(items: readonly T[], from: number, to: number): T[] {
+  const out = [...items];
+  if (from < 0 || from >= out.length) return out;
+  const [item] = out.splice(from, 1) as [T];
+  out.splice(Math.max(0, Math.min(to, out.length)), 0, item);
+  return out;
+}
+
+/** A place in the tree: a group of a kind, a file, or a case as a member of a list (at `index` of its `cases`). */
+export interface TreeNode {
+  key: string;
+  kind: 'group' | FileKind | 'member';
+  label: string;
+  /** The kind a group holds. */
+  holds?: FileKind;
+  /** The file of the node: the file itself, or for a member the list it is in. */
+  file?: string;
+  /** A member: the id of the case and its place in the list. */
+  member?: { id: string; index: number };
+  row?: FileRow;
+  children: TreeNode[];
+}
+
+/**
+ * The tree of the left column: one group per kind (cases, modules, lists), the files of each by name, and under a list
+ * the cases it runs, in its order. `members` holds the cases of each list (by its file), as far as they were read.
+ */
+export function treeOf(rows: readonly FileRow[], members: Readonly<Record<string, readonly string[]>>): TreeNode[] {
+  return KINDS.map((kind) => {
+    const files = rows
+      .filter((r) => (r.kind ?? kindOf(r.file)?.kind) === kind)
+      .map((row): TreeNode => {
+        const children =
+          kind === 'list'
+            ? (members[row.file] ?? []).map((id, index): TreeNode => ({
+                key: `member:${row.file}:${index}`,
+                kind: 'member',
+                label: id,
+                file: row.file,
+                member: { id, index },
+                children: [],
+              }))
+            : [];
+        return { key: `file:${row.file}`, kind, label: row.id ?? kindOf(row.file)?.id ?? row.file, file: row.file, row, children };
+      });
+    return { key: `group:${kind}`, kind: 'group', label: kind, holds: kind, children: files };
+  });
+}
+
+/** A node as it stands in the shown tree: its level (from 1), its place among its siblings and its parent. */
+export interface Visible {
+  node: TreeNode;
+  level: number;
+  setsize: number;
+  posinset: number;
+  parent: string | null;
+}
+
+/** The nodes that are shown, top to bottom: a node's children only while it is expanded. */
+export function visibleNodes(tree: readonly TreeNode[], expanded: (key: string) => boolean): Visible[] {
+  const out: Visible[] = [];
+  const walk = (nodes: readonly TreeNode[], level: number, parent: string | null): void => {
+    nodes.forEach((node, i) => {
+      out.push({ node, level, setsize: nodes.length, posinset: i + 1, parent });
+      if (node.children.length > 0 && expanded(node.key)) walk(node.children, level + 1, node.key);
+    });
+  };
+  walk(tree, 1, null);
+  return out;
+}
+
+/** Where the keys of the tree lead from `at` (the key of the focused node); `null`: nowhere. */
+export function treeKey(
+  shown: readonly Visible[],
+  at: string,
+  key: string,
+  expanded: (key: string) => boolean,
+): { focus?: string; expand?: string; collapse?: string } | null {
+  const i = shown.findIndex((v) => v.node.key === at);
+  if (i < 0) return shown[0] ? { focus: shown[0].node.key } : null;
+  const here = shown[i] as Visible;
+  const parent = here.node.children.length > 0;
+  switch (key) {
+    case 'ArrowDown':
+      return shown[i + 1] ? { focus: shown[i + 1]!.node.key } : null;
+    case 'ArrowUp':
+      return i > 0 ? { focus: shown[i - 1]!.node.key } : null;
+    case 'Home':
+      return { focus: shown[0]!.node.key };
+    case 'End':
+      return { focus: shown[shown.length - 1]!.node.key };
+    case 'ArrowRight':
+      if (!parent) return null;
+      return expanded(here.node.key) ? { focus: here.node.children[0]!.key } : { expand: here.node.key };
+    case 'ArrowLeft':
+      if (parent && expanded(here.node.key)) return { collapse: here.node.key };
+      return here.parent ? { focus: here.parent } : null;
+    default:
+      return null;
+  }
+}

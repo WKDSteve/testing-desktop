@@ -1,0 +1,181 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from './fixture';
+import { expectAccessible, violations, watchViolations } from './a11y';
+import { STATE } from './global';
+import { origin } from './hub';
+import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
+
+// The editor of the test cases against the real hub (e2e/hub.ts): beta.nvim has the examples of the schema in its
+// TESTS/cases. The tree shows them, and every change made with the mouse, the keyboard or the context menu is a file
+// the hub wrote through its core. The page asks nothing of anywhere but the hub and writes no error to the console.
+
+test.use({ locale: 'en-US' });
+test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });
+
+const state = (): { token: string; root: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; root: string };
+const casesDir = (): string => join(state().root, 'repos', 'beta.nvim', 'TESTS', 'cases');
+const read = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(casesDir(), name), 'utf8')) as Record<string, unknown>;
+const names = (): string[] => readdirSync(casesDir()).sort();
+
+async function watch(page: Page): Promise<{ errors: string[]; foreign: string[] }> {
+  const errors: string[] = [];
+  const foreign: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => {
+    if (new URL(r.url()).origin !== origin()) foreign.push(r.url());
+  });
+  await watchViolations(page);
+  return { errors, foreign };
+}
+
+async function openEditor(page: Page): Promise<void> {
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  await page.getByRole('button', { name: 'Edit test cases' }).click(ENGINE);
+  await expect(page.getByRole('heading', { name: 'Test cases of beta.nvim' })).toBeVisible();
+  await expect(page.getByRole('tree')).toBeVisible(ENGINE);
+}
+
+/** The live region of the editor: what the last change did. */
+const said = (page: Page) => page.locator('section.editor > [role="status"]');
+const item = (page: Page, name: string | RegExp) => page.getByRole('treeitem', { name });
+
+test('the tree shows the test cases, modules and lists, and is walked with the keys of a tree', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  const tree = page.getByRole('tree', { name: 'Test cases, modules and run lists' });
+  await expect(item(page, /^Test cases/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(item(page, /^sign-in/)).toBeVisible();
+  await expect(item(page, /^login/)).toBeVisible();
+  await expect(item(page, /^smoke/)).toHaveAttribute('aria-expanded', 'false');
+
+  // the keys: into the tree, down to the first case, Enter opens it on the right
+  await tree.getByRole('treeitem').first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(item(page, /^float/)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: /float\.case\.json/ })).toBeVisible(ENGINE);
+  await expect(item(page, /^float/)).toHaveAttribute('aria-selected', 'true');
+  // Left to the group, Left closes it, Right opens it again
+  await page.keyboard.press('ArrowLeft');
+  await expect(item(page, /^Test cases/)).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(item(page, /^float/)).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(item(page, /^float/)).toBeVisible();
+  // the list opens with Right and shows the cases it runs, in order
+  await item(page, /^smoke/).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(item(page, /^smoke/)).toHaveAttribute('aria-expanded', 'true');
+  const members = page.locator('[role="treeitem"].member');
+  await expect(members).toHaveText([/sign-in/, /float/]);
+
+  await expectAccessible(page, 'the editor of the test cases');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'the editor of the test cases (dark)');
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a new case, a rename with F2, a move in a list and a delete are files the hub wrote', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+
+  // a new test case through the form
+  await page.getByRole('button', { name: 'New test case' }).click();
+  const id = page.getByRole('textbox', { name: /^Id/ });
+  await expect(id).toBeFocused();
+  await id.fill('bad id');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(id).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('The id takes letters')).toBeVisible();
+  await id.fill('checkout');
+  await page.getByRole('textbox', { name: 'Title' }).fill('Check out a cart');
+  await page.getByRole('combobox', { name: 'Engine' }).selectOption('browser');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('checkout.case.json created.', ENGINE);
+  await expect(item(page, /^checkout/)).toBeFocused();
+  expect(read('checkout.case.json')).toEqual({
+    schema: 'testing-case/1',
+    kind: 'case',
+    id: 'checkout',
+    title: 'Check out a cart',
+    engine: 'browser',
+    steps: [],
+  });
+
+  // the context menu adds it to the run list
+  await item(page, /^checkout/).press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Add to the run list smoke' }).click();
+  await expect(said(page)).toContainText('smoke.list.json changed.', ENGINE);
+  expect(read('smoke.list.json')['cases']).toEqual(['sign-in', 'float', 'checkout']);
+
+  // in the list, Alt+Up moves it one up
+  await item(page, /^smoke/).focus();
+  await page.keyboard.press('ArrowRight');
+  const last = page.locator('[role="treeitem"].member').nth(2);
+  await expect(last).toHaveText(/checkout/);
+  await last.focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(page.locator('[role="treeitem"].member').nth(1)).toBeFocused(ENGINE);
+  expect(read('smoke.list.json')['cases']).toEqual(['sign-in', 'checkout', 'float']);
+
+  // F2 renames the case, and the list that runs it follows
+  await item(page, /^checkout/).first().focus();
+  await page.keyboard.press('F2');
+  const to = page.getByRole('textbox', { name: /^Id/ });
+  await expect(to).toHaveValue('checkout');
+  await to.fill('buy');
+  await page.keyboard.press('Enter');
+  await expect(said(page)).toContainText('Renamed to buy.case.json.', ENGINE);
+  expect(names()).toContain('buy.case.json');
+  expect(names()).not.toContain('checkout.case.json');
+  expect(read('buy.case.json')['id']).toBe('buy');
+  expect(read('smoke.list.json')['cases']).toEqual(['sign-in', 'buy', 'float']);
+
+  // Delete asks first; Escape keeps the file, the button deletes it
+  await item(page, /^buy/).first().focus();
+  await page.keyboard.press('Delete');
+  await expect(page.getByText('Delete buy.case.json?')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(item(page, /^buy/).first()).toBeFocused();
+  expect(names()).toContain('buy.case.json');
+  await page.keyboard.press('Delete');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(said(page)).toContainText('buy.case.json deleted.', ENGINE);
+  expect(names()).not.toContain('buy.case.json');
+  // the list names a case that is gone now: the tree says so
+  await expect(page.locator('[role="treeitem"].member.missing')).toHaveText(/buy/);
+
+  // the list back as it was, for the tests after this one
+  await page.locator('[role="treeitem"].member.missing').focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => read('smoke.list.json')['cases'], ENGINE).toEqual(['sign-in', 'float']);
+
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a case dragged onto a run list joins it', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await item(page, /^smoke/).focus();
+  await page.keyboard.press('ArrowRight');
+  const before = read('smoke.list.json')['cases'] as string[];
+  await item(page, /^float/).first().dragTo(item(page, /^smoke/));
+  await expect(said(page)).toContainText('smoke.list.json changed.', ENGINE);
+  expect(read('smoke.list.json')['cases']).toEqual([...before, 'float']);
+  // and taken out again with its context menu
+  await page.locator('[role="treeitem"].member').nth(before.length).press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Take out of the list' }).click();
+  await expect.poll(() => read('smoke.list.json')['cases'], ENGINE).toEqual(before);
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+});

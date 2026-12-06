@@ -11,6 +11,14 @@
 //!   the person, by another page) is `409` with the digest it has now, and nothing is written. A document whose head
 //!   is wrong (schema, kind, id, a name that does not fit) is `422` and not written; one with problems in its steps
 //!   is written (the editor saves a case while it is made) and the answer names them.
+//! - `GET /api/testing/cases/catalog?engine=<engine>`: the actions a case of that engine takes, each with its fields
+//!   as that engine takes them (`testcase_core::edit::for_engine`): what the dropdowns of the editor offer.
+//! - `POST /api/testing/cases/check` `{ "key", "file", "doc" }`: the problems the document would have as that file,
+//!   written nowhere: the page marks what is wrong before anything is saved.
+//! - `POST /api/testing/cases/rename` `{ "key", "file", "digest", "to" }`: the file under the id `to`, and every file
+//!   that names it (a list that runs the case, a case whose steps use the module) changed along (`edit::rename`).
+//! - `POST /api/testing/cases/delete` `{ "key", "file", "digest" }`: take the file away. Both refuse a file that
+//!   changed since it was read (`409`), as a write does.
 //!
 //! A file is named by its plain name (`<id>.case.json`, `.module.json`, `.list.json`): no folder, no path, nothing
 //! escaped. No answer names a folder of the machine. The steps are checked against the catalog of the engine of
@@ -27,7 +35,7 @@ use axum::response::Response;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use testcase_core::check::{self, Kind, Problem, MAX_BYTES};
-use testcase_core::{canonical, Catalog};
+use testcase_core::{canonical, edit, Catalog};
 
 use crate::routes::Shared;
 use crate::stepping::root_of;
@@ -430,6 +438,327 @@ pub(crate) async fn write(State(st): State<Arc<Shared>>, body: Bytes) -> Respons
             "the file cannot be written",
         ),
     }
+}
+
+/// The fields of a body of these routes, checked: a JSON object with only the fields `allowed`, a key of the fleet and
+/// a plain file name of the schema.
+struct Body {
+    map: Map<String, Value>,
+    key: String,
+    file: String,
+}
+
+fn body_of(body: &[u8], allowed: &[&str]) -> Result<Body, Box<Response>> {
+    let bad = |why: &str| Box::new(error_body(StatusCode::BAD_REQUEST, "bad_body", why));
+    if body.len() > MAX_BODY {
+        return Err(Box::new(error_body(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "the body is larger than this route takes",
+        )));
+    }
+    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+        return Err(bad("the body must be a JSON object"));
+    };
+    if let Some(other) = map.keys().find(|k| !allowed.contains(&k.as_str())) {
+        return Err(bad(&format!("unknown field {other}")));
+    }
+    let Some(key) = map
+        .get("key")
+        .and_then(Value::as_str)
+        .filter(|k| crate::engine::is_repo_key(k))
+        .map(str::to_owned)
+    else {
+        return Err(bad("key is not a key of the fleet"));
+    };
+    let Some(file) = map
+        .get("file")
+        .and_then(Value::as_str)
+        .filter(|f| Kind::of_file(f).is_some())
+        .map(str::to_owned)
+    else {
+        return Err(bad(
+            "file is not <id>.case.json, <id>.module.json or <id>.list.json",
+        ));
+    };
+    Ok(Body { map, key, file })
+}
+
+/// The digest a body of a rename or a delete names: the one the page read.
+fn read_digest(map: &Map<String, Value>) -> Result<String, Box<Response>> {
+    match map.get("digest") {
+        Some(Value::String(d)) => Ok(d.clone()),
+        _ => Err(Box::new(error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_body",
+            "digest is the digest the page read",
+        ))),
+    }
+}
+
+fn unwritable(e: &std::io::Error) -> Response {
+    eprintln!("cases: a file of the cases cannot be written: {e}");
+    error_body(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "unwritable",
+        "the file cannot be written",
+    )
+}
+
+/// `GET /api/testing/cases/catalog?engine=<engine>`.
+pub(crate) async fn catalog(RawQuery(query): RawQuery) -> Response {
+    let engine = match query.as_deref().and_then(|q| q.strip_prefix("engine=")) {
+        Some(e) if !e.is_empty() && !e.contains(['&', '=']) => e.to_owned(),
+        _ => return bad_query("the query is engine=<engine>"),
+    };
+    match edit::for_engine(&Catalog::pinned(), &engine) {
+        Some(Value::Object(mut doc)) => {
+            doc.insert("schema".into(), json!(1));
+            doc.insert("kind".into(), json!("hub.case-catalog"));
+            json_response(StatusCode::OK, Value::Object(doc).to_string(), None)
+        }
+        _ => error_body(StatusCode::NOT_FOUND, "not_found", "no such engine"),
+    }
+}
+
+/// `POST /api/testing/cases/check` `{ "key", "file", "doc" }`: nothing is written.
+pub(crate) async fn check_route(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let b = match body_of(&body, &["key", "file", "doc"]) {
+        Ok(b) => b,
+        Err(r) => return *r,
+    };
+    let Some(Value::Object(doc)) = b.map.get("doc").cloned() else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_body",
+            "doc must be the document, an object",
+        );
+    };
+    let root = match root_of(&st, &b.key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    let name = b.file.clone();
+    let checked = tokio::task::spawn_blocking(move || {
+        let catalog = Catalog::pinned();
+        let text = canonical::encode(&doc, &catalog);
+        check::check_text(&text, &name, Some(&folder(&root)), &catalog)
+    })
+    .await;
+    let (refused, problems) = match checked {
+        Ok(Ok(loaded)) => (Value::Null, loaded.problems),
+        Ok(Err(p)) => (problem_json(&p), Vec::new()),
+        Err(_) => return unreadable(),
+    };
+    json_response(
+        StatusCode::OK,
+        json!({
+            "schema": 1, "kind": "hub.case-check", "key": b.key, "file": b.file, "refused": refused,
+            "problems": problems.iter().map(problem_json).collect::<Vec<_>>(),
+        })
+        .to_string(),
+        None,
+    )
+}
+
+/// What a delete or a rename did.
+enum Moved {
+    /// The new name and its digest (a delete: none), and the other files that were changed along.
+    Done(Option<(String, String)>, Vec<String>),
+    Missing,
+    Changed(Option<String>),
+    Refused(StatusCode, &'static str, &'static str),
+}
+
+/// Take `name` away from `dir` when it still has the digest `was`.
+fn delete_one(dir: &Path, name: &str, was: &str) -> std::io::Result<Moved> {
+    let _one = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let path = dir.join(name);
+    match place(&path)? {
+        Place::Missing | Place::Other => Ok(Moved::Missing),
+        Place::File(_, sum) if sum != was => Ok(Moved::Changed(Some(sum))),
+        Place::File(..) => {
+            std::fs::remove_file(&path)?;
+            Ok(Moved::Done(None, Vec::new()))
+        }
+    }
+}
+
+/// The files of the schema in `dir` that decode, by name. One that does not decode names nothing.
+fn decoded(dir: &Path) -> std::io::Result<Vec<(String, Map<String, Value>)>> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let Ok(entry) = entry else { continue };
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if Kind::of_file(&name).is_none() {
+            continue;
+        }
+        let path = dir.join(&name);
+        let Place::File(len, _) = place(&path)? else {
+            continue;
+        };
+        if len > MAX_BYTES as u64 {
+            continue;
+        }
+        let Ok(text) = String::from_utf8(std::fs::read(&path)?) else {
+            continue;
+        };
+        if let Ok((_, doc)) = check::decode(&text, &name) {
+            out.push((name, doc));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(out)
+}
+
+/// Rename `name` in `dir` to the id `to` when it still has the digest `was`, with the files that name it.
+fn rename_one(dir: &Path, name: &str, was: &str, to: &str) -> std::io::Result<Moved> {
+    let _one = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let path = dir.join(name);
+    match place(&path)? {
+        Place::Missing | Place::Other => return Ok(Moved::Missing),
+        Place::File(_, sum) if sum != was => return Ok(Moved::Changed(Some(sum))),
+        Place::File(..) => {}
+    }
+    let changes = match edit::rename(&decoded(dir)?, name, to) {
+        Ok(changes) => changes,
+        Err(edit::RenameError::BadId) => {
+            return Ok(Moved::Refused(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "bad_id",
+                "the new id takes letters, digits, '_', '-', '.'",
+            ));
+        }
+        Err(edit::RenameError::Taken) => {
+            return Ok(Moved::Refused(
+                StatusCode::CONFLICT,
+                "taken",
+                "a file of that name is there already",
+            ));
+        }
+        // the file is there but does not decode: the editor cannot rename what it cannot read
+        Err(edit::RenameError::NoSuchFile) => {
+            return Ok(Moved::Refused(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "refused",
+                "the file is no file of the schema",
+            ));
+        }
+    };
+    let Some((first, rest)) = changes.split_first() else {
+        return Ok(Moved::Done(
+            Some((name.to_owned(), was.to_owned())),
+            Vec::new(),
+        ));
+    };
+    let catalog = Catalog::pinned();
+    let new_path = dir.join(&first.name);
+    // A name that differs only in case: the old file is renamed first, so that no system ends with both.
+    let case_only = first.name.eq_ignore_ascii_case(name);
+    if case_only {
+        std::fs::rename(&path, &new_path)?;
+    }
+    let text = canonical::encode(first.doc.as_ref().unwrap_or(&Map::new()), &catalog);
+    replace(&new_path, text.as_bytes(), |tmp, bytes| {
+        std::fs::write(tmp, bytes)
+    })?;
+    let mut along = Vec::new();
+    for change in rest {
+        match &change.doc {
+            Some(doc) => {
+                let bytes = canonical::encode(doc, &catalog);
+                replace(&dir.join(&change.name), bytes.as_bytes(), |tmp, b| {
+                    std::fs::write(tmp, b)
+                })?;
+                along.push(change.name.clone());
+            }
+            None if case_only => {}
+            None => std::fs::remove_file(dir.join(&change.name))?,
+        }
+    }
+    Ok(Moved::Done(
+        Some((first.name.clone(), digest(text.as_bytes()))),
+        along,
+    ))
+}
+
+fn moved(
+    key: &str,
+    file: &str,
+    done: Result<std::io::Result<Moved>, tokio::task::JoinError>,
+) -> Response {
+    match done {
+        Ok(Ok(Moved::Done(renamed, along))) => {
+            let (to, sum) =
+                renamed.map_or((Value::Null, Value::Null), |(n, d)| (json!(n), json!(d)));
+            json_response(
+                StatusCode::OK,
+                json!({
+                    "schema": 1, "kind": "hub.case-moved", "key": key, "file": file, "to": to, "digest": sum,
+                    "along": along,
+                })
+                .to_string(),
+                None,
+            )
+        }
+        Ok(Ok(Moved::Missing)) => error_body(StatusCode::NOT_FOUND, "not_found", "no such file"),
+        Ok(Ok(Moved::Changed(now))) => json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": { "code": "changed", "message": "the file changed since it was read" },
+                "digest": now,
+            })
+            .to_string(),
+            None,
+        ),
+        Ok(Ok(Moved::Refused(status, code, why))) => error_body(status, code, why),
+        Ok(Err(e)) => unwritable(&e),
+        Err(_) => unwritable(&std::io::Error::other("the task ended")),
+    }
+}
+
+/// `POST /api/testing/cases/delete` `{ "key", "file", "digest" }`.
+pub(crate) async fn delete(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let (b, was) = match body_of(&body, &["key", "file", "digest"])
+        .and_then(|b| read_digest(&b.map).map(|d| (b, d)))
+    {
+        Ok(got) => got,
+        Err(r) => return *r,
+    };
+    let root = match root_of(&st, &b.key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    let name = b.file.clone();
+    let done = tokio::task::spawn_blocking(move || delete_one(&folder(&root), &name, &was)).await;
+    moved(&b.key, &b.file, done)
+}
+
+/// `POST /api/testing/cases/rename` `{ "key", "file", "digest", "to" }`.
+pub(crate) async fn rename(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let (b, was) = match body_of(&body, &["key", "file", "digest", "to"])
+        .and_then(|b| read_digest(&b.map).map(|d| (b, d)))
+    {
+        Ok(got) => got,
+        Err(r) => return *r,
+    };
+    let Some(to) = b.map.get("to").and_then(Value::as_str).map(str::to_owned) else {
+        return error_body(StatusCode::BAD_REQUEST, "bad_body", "to is the new id");
+    };
+    let root = match root_of(&st, &b.key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    let name = b.file.clone();
+    let done =
+        tokio::task::spawn_blocking(move || rename_one(&folder(&root), &name, &was, &to)).await;
+    moved(&b.key, &b.file, done)
 }
 
 #[cfg(test)]

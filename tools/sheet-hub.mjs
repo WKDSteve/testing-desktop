@@ -3,7 +3,7 @@
 // runs. Prints the pairing link on its stdout once the engine answers, and ends the hub when its stdin closes.
 //   node tools/sheet-hub.mjs <folder of the run> <port> [fixture]
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const [folder, port, mode] = process.argv.slice(2);
@@ -23,7 +23,7 @@ if (!engine) {
 
 // An empty machine: no repository, no run, no area. With `fixture` (the app "hub-fixture"): two repositories with a
 // real run each, as ui/e2e/hub.ts makes them, so the page has a history, a run with its files and a sheet to step
-// through (alpha.nvim: red, a sheet that asks; beta.nvim: green).
+// through (alpha.nvim: red, a sheet that asks; beta.nvim: green, with test cases for the editor).
 const config = join(folder, 'config');
 const state = join(folder, 'state');
 const repos = join(folder, 'repos');
@@ -60,6 +60,14 @@ if (mode === 'fixture') {
     join(sheets, 'ask.sheet.lua'),
     'return {\n  id = "alpha.ask",\n  title = "alpha ask",\n  engine = "rpc",\n  steps = {\n    { ask = "Does the value look right?", note = "look at it" },\n  },\n}\n',
   );
+}
+if (mode === 'fixture') {
+  // the test cases of beta.nvim for the editor: the examples of the schema, as ui/e2e/hub.ts puts them there
+  const cases = join(repos, 'beta.nvim', 'TESTS', 'cases');
+  mkdirSync(cases, { recursive: true });
+  for (const name of ['login.module.json', 'sign-in.case.json', 'float.case.json', 'smoke.list.json']) {
+    copyFileSync(resolve('crates', 'testcase-core', 'tests', 'fixtures', name), join(cases, name));
+  }
 }
 writeFileSync(join(folder, 'areas.json'), JSON.stringify({ schema: 1, areas }));
 writeFileSync(

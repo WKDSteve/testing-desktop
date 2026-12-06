@@ -211,6 +211,12 @@
       {/if}
     {/if}
 
+    {#if hub}
+      <h2>{t('editor.heading')}</h2>
+      <p class="muted">{t('editor.intro')}</p>
+      <button type="button" class="edit-cases" onclick={() => hub.showEditor()}>{t('editor.open')}</button>
+    {/if}
+
     {#if app.hasStep}
       <h2>{t('step.sheets')}</h2>
       {#if app.sheetsFailure}
@@ -393,7 +399,8 @@
     cursor: default;
   }
   .run button,
-  .sheets button {
+  .sheets button,
+  .edit-cases {
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--line);
@@ -402,6 +409,7 @@
     font: inherit;
     cursor: pointer;
   }
+  .edit-cases:hover,
   .sheets button:hover:not(:disabled) {
     border-color: var(--accent);
   }

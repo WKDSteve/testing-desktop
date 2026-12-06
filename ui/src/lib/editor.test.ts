@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from 'appkit-ui/client';
+import { fileName, isId, kindOf, loadedFrom, moved, newDoc, rowsFrom, treeKey, treeOf, visibleNodes } from './editor';
+import { Editor, type CasesSource } from './editor.svelte';
+
+const ROWS = {
+  files: [
+    { file: 'login.module.json', kind: 'module', id: 'login', title: 'The form', engine: 'browser', problems: 0 },
+    { file: 'sign-in.case.json', kind: 'case', id: 'sign-in', title: 'Sign in', engine: 'browser', problems: 2 },
+    { file: 'smoke.list.json', kind: 'list', id: 'smoke', title: 'Smoke', engine: null, problems: 0 },
+    { file: 'torn.case.json', refused: 'not JSON' },
+    { file: '../escape.case.json', kind: 'case' },
+    'nonsense',
+  ],
+};
+
+describe('the files of the test cases', () => {
+  it('reads the rows of the hub and leaves out what is no file of the schema', () => {
+    const rows = rowsFrom(ROWS);
+    expect(rows.map((r) => r.file)).toEqual(['login.module.json', 'sign-in.case.json', 'smoke.list.json', 'torn.case.json']);
+    expect(rows[3]).toMatchObject({ kind: null, refused: 'not JSON', problems: 0 });
+    expect(rowsFrom(null)).toEqual([]);
+  });
+
+  it('tells ids and file names apart as the core does', () => {
+    expect(isId('sign-in.v2')).toBe(true);
+    for (const bad of ['', '-x', '.x', 'a/b', 'a b', '..']) expect(isId(bad), bad).toBe(false);
+    expect(fileName('module', 'login')).toBe('login.module.json');
+    expect(kindOf('smoke.list.json')).toEqual({ kind: 'list', id: 'smoke' });
+    expect(kindOf('x.sheet.lua')).toBeNull();
+    expect(kindOf('.case.json')).toBeNull();
+  });
+
+  it('makes a new file with the head the schema asks for', () => {
+    expect(newDoc('case', 'a', 'A', 'browser')).toEqual({ schema: 'testing-case/1', kind: 'case', id: 'a', title: 'A', engine: 'browser', steps: [] });
+    expect(newDoc('module', 'm', 'M', 'desktop')).toMatchObject({ kind: 'module', engine: 'desktop', targets: {} });
+    expect(newDoc('list', 'l', 'L', '')).toEqual({ schema: 'testing-case/1', kind: 'list', id: 'l', title: 'L', cases: [] });
+  });
+
+  it('moves an item of a list and clamps the place', () => {
+    expect(moved(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a']);
+    expect(moved(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
+    expect(moved(['a', 'b'], 0, 9)).toEqual(['b', 'a']);
+    expect(moved(['a', 'b'], 5, 0)).toEqual(['a', 'b']);
+  });
+});
+
+describe('the tree of the editor', () => {
+  const rows = rowsFrom(ROWS);
+  const tree = treeOf(rows, { 'smoke.list.json': ['sign-in', 'gone'] });
+
+  it('has a group per kind, the files by name and the cases of a list under it', () => {
+    expect(tree.map((g) => g.key)).toEqual(['group:case', 'group:module', 'group:list']);
+    expect(tree[0]!.children.map((n) => n.file)).toEqual(['sign-in.case.json', 'torn.case.json']);
+    const list = tree[2]!.children[0]!;
+    expect(list.children.map((m) => [m.label, m.member?.index])).toEqual([
+      ['sign-in', 0],
+      ['gone', 1],
+    ]);
+  });
+
+  it('shows the children of an open node only, with their level and place', () => {
+    const open = new Set(['group:case', 'group:list']);
+    const shown = visibleNodes(tree, (k) => open.has(k));
+    expect(shown.map((v) => v.node.key)).toEqual([
+      'group:case',
+      'file:sign-in.case.json',
+      'file:torn.case.json',
+      'group:module',
+      'group:list',
+      'file:smoke.list.json',
+    ]);
+    expect(shown[1]).toMatchObject({ level: 2, setsize: 2, posinset: 1, parent: 'group:case' });
+  });
+
+  it('walks with the keys of a tree', () => {
+    const open = new Set(['group:case', 'group:list']);
+    const isOpen = (k: string): boolean => open.has(k);
+    const shown = visibleNodes(tree, isOpen);
+    expect(treeKey(shown, 'group:case', 'ArrowDown', isOpen)).toEqual({ focus: 'file:sign-in.case.json' });
+    expect(treeKey(shown, 'file:sign-in.case.json', 'ArrowLeft', isOpen)).toEqual({ focus: 'group:case' });
+    expect(treeKey(shown, 'group:case', 'ArrowLeft', isOpen)).toEqual({ collapse: 'group:case' });
+    expect(treeKey(shown, 'group:module', 'ArrowRight', isOpen)).toEqual({ expand: 'group:module' });
+    expect(treeKey(shown, 'group:case', 'ArrowRight', isOpen)).toEqual({ focus: 'file:sign-in.case.json' });
+    expect(treeKey(shown, 'file:smoke.list.json', 'ArrowRight', isOpen)).toEqual({ expand: 'file:smoke.list.json' });
+    expect(treeKey(shown, 'file:torn.case.json', 'End', isOpen)).toEqual({ focus: 'file:smoke.list.json' });
+    expect(treeKey(shown, 'file:smoke.list.json', 'ArrowDown', isOpen)).toBeNull();
+    expect(treeKey(shown, 'file:torn.case.json', 'x', isOpen)).toBeNull();
+  });
+});
+
+/** A folder of files held in memory, answered as the hub answers. */
+class FakeCases implements CasesSource {
+  docs = new Map<string, { doc: Record<string, unknown>; digest: string }>();
+  calls: string[] = [];
+  private n = 0;
+
+  put(file: string, doc: Record<string, unknown>): void {
+    this.docs.set(file, { doc, digest: `d${++this.n}` });
+  }
+
+  cases(): Promise<unknown> {
+    const files = [...this.docs.entries()].sort().map(([file, { doc }]) => ({ file, kind: doc['kind'], id: doc['id'], title: doc['title'], problems: 0 }));
+    return Promise.resolve({ files });
+  }
+  caseFile(_key: string, file: string): Promise<unknown> {
+    const held = this.docs.get(file);
+    if (!held) return Promise.reject(new ApiError(404, 'not_found', 'no such file'));
+    return Promise.resolve({ file, digest: held.digest, doc: held.doc, refused: null, problems: [] });
+  }
+  caseWrite(_key: string, file: string, digest: string | null, doc: unknown): Promise<unknown> {
+    this.calls.push(`write ${file}`);
+    if ((this.docs.get(file)?.digest ?? null) !== digest) return Promise.reject(new ApiError(409, 'changed', 'the file changed since it was read'));
+    this.put(file, doc as Record<string, unknown>);
+    return Promise.resolve({ file, digest: this.docs.get(file)?.digest, problems: [] });
+  }
+  caseCheck(): Promise<unknown> {
+    return Promise.resolve({ refused: null, problems: [] });
+  }
+  caseCatalog(): Promise<unknown> {
+    return Promise.resolve({ steps: [] });
+  }
+  caseRename(_key: string, file: string, digest: string, to: string): Promise<unknown> {
+    this.calls.push(`rename ${file} ${to}`);
+    const held = this.docs.get(file);
+    if (held?.digest !== digest) return Promise.reject(new ApiError(409, 'changed', 'changed'));
+    const kind = kindOf(file)?.kind ?? 'case';
+    this.docs.delete(file);
+    this.put(fileName(kind, to), { ...held.doc, id: to });
+    return Promise.resolve({ to: fileName(kind, to) });
+  }
+  caseDelete(_key: string, file: string, digest: string): Promise<unknown> {
+    this.calls.push(`delete ${file}`);
+    if (this.docs.get(file)?.digest !== digest) return Promise.reject(new ApiError(409, 'changed', 'changed'));
+    this.docs.delete(file);
+    return Promise.resolve({});
+  }
+}
+
+function folder(): FakeCases {
+  const f = new FakeCases();
+  f.put('a.case.json', newDoc('case', 'a', 'A', 'browser'));
+  f.put('b.case.json', newDoc('case', 'b', 'B', 'browser'));
+  f.put('smoke.list.json', { ...newDoc('list', 'smoke', 'Smoke', ''), cases: ['a', 'b'] });
+  return f;
+}
+
+describe('the editor of the test cases', () => {
+  it('reads the folder with the cases of every list', async () => {
+    const editor = new Editor(folder(), 'k');
+    await editor.load();
+    expect(editor.rows?.map((r) => r.file)).toEqual(['a.case.json', 'b.case.json', 'smoke.list.json']);
+    expect(editor.members).toEqual({ 'smoke.list.json': ['a', 'b'] });
+  });
+
+  it('creates a file as a new one and opens it', async () => {
+    const source = folder();
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    expect(await editor.create('module', 'login', 'Login', 'browser')).toBe(true);
+    expect(source.docs.get('login.module.json')?.doc).toMatchObject({ kind: 'module', engine: 'browser', targets: {} });
+    expect(editor.open?.file).toBe('login.module.json');
+    expect(editor.done).toEqual({ what: 'created', file: 'login.module.json' });
+    // a second one of the name is refused by the hub, and says so
+    expect(await editor.create('module', 'login', 'Login', 'browser')).toBe(false);
+    expect(editor.error?.code).toBe('changed');
+  });
+
+  it('moves, adds and takes out the cases of a list on the digest it read', async () => {
+    const source = folder();
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    expect(await editor.moveMember('smoke.list.json', 0, 1)).toBe(true);
+    expect(editor.members['smoke.list.json']).toEqual(['b', 'a']);
+    expect(await editor.addToList('smoke.list.json', 'a.case.json', 0)).toBe(true);
+    expect(editor.members['smoke.list.json']).toEqual(['a', 'b', 'a']);
+    expect(await editor.removeFromList('smoke.list.json', 2)).toBe(true);
+    expect(editor.members['smoke.list.json']).toEqual(['a', 'b']);
+    // nothing to do: no write
+    source.calls = [];
+    expect(await editor.moveMember('smoke.list.json', 0, 5)).toBe(false);
+    expect(await editor.addToList('smoke.list.json', 'smoke.list.json')).toBe(false);
+    expect(source.calls).toEqual([]);
+    // the list changed by another hand: refused, and the page reads what it is now
+    source.put('smoke.list.json', { ...newDoc('list', 'smoke', 'Smoke', ''), cases: ['b'] });
+    expect(await editor.moveMember('smoke.list.json', 0, 1)).toBe(false);
+    expect(editor.error?.code).toBe('changed');
+    expect(editor.members['smoke.list.json']).toEqual(['b']);
+  });
+
+  it('renames the open file and keeps it open under its new name, and deletes', async () => {
+    const source = folder();
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    await editor.openFile('a.case.json');
+    expect(await editor.rename('a.case.json', 'alpha')).toBe(true);
+    expect(editor.open?.file).toBe('alpha.case.json');
+    expect(editor.done).toEqual({ what: 'renamed', file: 'alpha.case.json' });
+    expect(await editor.remove('alpha.case.json')).toBe(true);
+    expect(editor.open).toBeNull();
+    expect(editor.rows?.map((r) => r.file)).toEqual(['b.case.json', 'smoke.list.json']);
+  });
+
+  it('says why the folder could not be read', async () => {
+    const source = folder();
+    source.cases = () => Promise.reject(new ApiError(502, 'engine_protocol', 'no folder'));
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    expect(editor.failure).toBe('engine_protocol: no folder');
+    expect(editor.rows).toBeNull();
+  });
+});
+
+describe('a file as read', () => {
+  it('takes the document, the digest and the problems', () => {
+    const l = loadedFrom(
+      { digest: 'sha256:1', doc: { kind: 'case' }, refused: null, problems: [{ step: 2, field: 'click', at: 'steps[2].click', message: 'x' }, { nope: 1 }] },
+      'a.case.json',
+    );
+    expect(l).toEqual({ file: 'a.case.json', digest: 'sha256:1', doc: { kind: 'case' }, refused: null, problems: [{ step: 2, field: 'click', at: 'steps[2].click', message: 'x' }] });
+    expect(loadedFrom({ doc: null, refused: { message: 'not JSON', at: '' } }, 'b.case.json').refused?.message).toBe('not JSON');
+  });
+});

@@ -223,6 +223,20 @@ ends it.
 
 ### Test cases of the editor
 
+**Edit test cases** on the page of a repository opens the editor of its test cases. On the left a tree: the test
+cases, the modules and the run lists of `TESTS/cases`, each group by name, and under a run list the cases it runs, in
+its order. A file whose problems the core found shows their number; a case a list names that is not there is struck
+through.
+
+- **New test case**, **New module**, **New run list** ask for the id (the name of the file), a title and the engine.
+- In the tree: Up and Down walk, Right and Left open and close, Home and End, Enter opens the file on the right,
+  F2 renames, Delete deletes (after asking), Alt+Up and Alt+Down move a case within its run list. The context menu
+  (right click, the context key, Shift+F10) offers the same, and adds a case to a run list.
+- Drag a case onto a run list to add it at the end, or onto a case of the list to put it before that one.
+- A rename takes the files that name the file along: the run lists that run a case, the cases whose steps use a module.
+
+Every change is a file the hub writes through its core; committing it stays with Git, as for any other file.
+
 The test cases of a repository (`testing-case/1` of testing.nvim, the files `TESTS/cases/<id>.case.json`, the modules
 `<id>.module.json` and the lists `<id>.list.json`) are read and written by the hub through its core (`testcase-core`):
 each problem of a file comes with its step (counted from 1, as testing.nvim names it) and its field, the steps are
@@ -236,6 +250,10 @@ line. The PC only.
 | `GET /api/testing/cases` | `?key=<key of the fleet>` | `{ "schema": 1, "kind": "hub.cases", "key", "files": [{ "file", "kind", "id", "title", "engine", "problems": <count>, "canonical" } \| { "file", "refused": "<why it is no file of the schema>" }] }`; no folder `TESTS/cases` is no file |
 | `GET /api/testing/cases/file` | `?key=<key of the fleet>&file=<id>.case.json` (or `.module.json`, `.list.json`) | `{ "schema": 1, "kind": "hub.case-file", "key", "file", "digest": "sha256:...", "doc", "refused", "problems": [{ "file", "step", "field", "at": "steps[2].keys", "message" }], "canonical" }`; `404` no such file |
 | `POST /api/testing/cases/file` | `{ "key", "file", "digest": "<digest read>" \| null, "doc": { ... } }` | `{ "schema": 1, "kind": "hub.case-written", "key", "file", "digest", "problems": [...] }`: written in the canonical form; problems in the steps are named, not refused (a case is saved while it is made). `409 changed` with the `digest` the file has now (it changed since it was read, or a new file is there already): nothing written. `422 refused`: the head does not fit (schema, kind, id and name), nothing written |
+| `GET /api/testing/cases/catalog` | `?engine=<rpc\|browser\|webview\|desktop\|manual>` | `{ "schema": 1, "kind": "hub.case-catalog", "engine", "engines", "steps": [{ "action", "fields": [{ "name", "type", "summary", "required", "min", "max", "values" }] }] }`: the actions a case of that engine takes, each field with its type in that engine; `404` an unknown engine |
+| `POST /api/testing/cases/check` | `{ "key", "file", "doc": { ... } }` | `{ "schema": 1, "kind": "hub.case-check", "key", "file", "refused", "problems": [...] }`: what a write of the document would say, nothing written |
+| `POST /api/testing/cases/rename` | `{ "key", "file", "digest", "to": "<new id>" }` | `{ "schema": 1, "kind": "hub.case-moved", "key", "file", "to": "<new file>", "digest", "along": ["<files changed along>"] }`: the file under the new id, the run lists that run the case and the cases that use the module changed along. `409 changed` (the file changed since it was read) or `409 taken` (a file of the new name is there), `422 bad_id`, `404` no such file: nothing written |
+| `POST /api/testing/cases/delete` | `{ "key", "file", "digest" }` | `{ "schema": 1, "kind": "hub.case-moved", ..., "to": null }`: the file is gone. `409 changed`, `404` no such file |
 
 ### Releasing a commit for the runner
 

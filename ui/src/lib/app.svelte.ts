@@ -9,6 +9,7 @@ import { messageOf, Reader } from './reader.svelte';
 import { ApiError, type HubSource, type StepCommand } from './source';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
 import { fileTextProblem, runFrom, type RunView } from './run';
+import { Editor } from './editor.svelte';
 import { emptyStep, explainOf, fromDocument, fromStream, isStale, noteProblem, STREAM_EVENT, type ExplainKind, type ExplainRequest, type StepState } from './step';
 
 export type { Phase } from './reader.svelte';
@@ -89,6 +90,9 @@ export class App extends Reader {
   release = $state<Wizard>(emptyWizard());
   // The step asked last: an answer to an earlier one (the person went on or back meanwhile) is dropped.
   private releaseAsked = 0;
+
+  /** The editor of the test cases of the open repository (`lib/editor.svelte.ts`); `null` while it is not shown. */
+  editor = $state<Editor | null>(null);
 
   /** The event stream of the hub (the kit's `StreamSession`). */
   readonly stream = new StreamSession();
@@ -331,8 +335,30 @@ export class App extends Reader {
     }
   }
 
+  /** Show the editor of the test cases of the open repository; it reads the folder `TESTS/cases` at once. */
+  showEditor(): void {
+    const key = this.openKey;
+    if (key === null) return;
+    this.stepView = false;
+    this.releaseView = false;
+    this.paletteOpen = false;
+    if (this.editor?.key !== key) this.editor = new Editor(this.env.hub, key);
+    void this.editor.load();
+  }
+
+  /** Leave the editor for the repository. */
+  hideEditor(): void {
+    this.editor = null;
+  }
+
+  override close(): void {
+    super.close();
+    this.editor = null;
+  }
+
   /** Open a repository; the page also learns of a run through the engine under way, and follows it. */
   override async open(key: string): Promise<void> {
+    if (this.editor?.key !== key) this.editor = null;
     // Quietly: a hub without the route, or one that does not answer it now, leaves the page as it is.
     const read = (this.hasStep ? this.readRun(true) : Promise.resolve()).then(() => {
       if (this.run?.running) void this.followRun();

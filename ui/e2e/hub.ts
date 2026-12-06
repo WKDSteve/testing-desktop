@@ -4,7 +4,7 @@
 // the hub is given that root, that state folder and a data classes file of the tests.
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -65,6 +65,9 @@ export const ASK_SHEET = [
   '  },',
   '}',
 ].join('\n');
+
+/** The files of `TESTS/cases` of beta.nvim (from `crates/testcase-core/tests/fixtures`), for the editor. */
+export const CASE_FIXTURES = ['login.module.json', 'sign-in.case.json', 'float.case.json', 'smoke.list.json'] as const;
 
 /** The spec of beta.nvim, green as the tests start with it. */
 export const BETA_SPEC = ['describe("beta", function()', '  it("holds", function()', '    assert.is_true(true)', '  end)', 'end)'].join('\n');
@@ -162,6 +165,10 @@ function fill(root: string): { root: string; config: string } {
   writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'minimal_init.lua'), '-- the child editor of the sheets of alpha.nvim\n');
   writeFileSync(join(sheets, 'smoke.sheet.lua'), `${SMOKE_SHEET}\n`);
   writeFileSync(join(sheets, 'ask.sheet.lua'), `${ASK_SHEET}\n`);
+  // The test cases of beta.nvim for the editor: the examples of the schema, as testing-desktop's core reads them.
+  const cases = join(repos, 'beta.nvim', 'TESTS', 'cases');
+  mkdirSync(cases, { recursive: true });
+  for (const name of CASE_FIXTURES) copyFileSync(join(here, '..', '..', 'crates', 'testcase-core', 'tests', 'fixtures', name), join(cases, name));
   const areas: Record<string, { class: string; repo: string }> = {};
   for (const r of REPOS) areas[r.name] = { class: r.class, repo: r.name };
   writeFileSync(join(root, 'areas.json'), JSON.stringify({ schema: 1, areas }));

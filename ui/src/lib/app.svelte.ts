@@ -354,18 +354,42 @@ export class App extends Reader {
     await this.editor?.load();
   }
 
+  /**
+   * Go somewhere the editor is not: with changes in its draft the editor asks first (save, drop or stay) and goes on
+   * only on save or drop. Returns whether it went now.
+   */
+  private leaveEditor(go: () => void): boolean {
+    const editor = this.editor;
+    if (editor?.dirty) {
+      editor.exit = go;
+      // the question is the editor's: it comes to the front
+      this.stepView = false;
+      this.releaseView = false;
+      return false;
+    }
+    go();
+    return true;
+  }
+
   /** Leave the editor for the repository. */
   hideEditor(): void {
-    this.editor = null;
+    this.leaveEditor(() => (this.editor = null));
   }
 
   override close(): void {
-    super.close();
-    this.editor = null;
+    this.leaveEditor(() => {
+      super.close();
+      this.editor = null;
+    });
   }
 
   /** Open a repository; the page also learns of a run through the engine under way, and follows it. */
   override async open(key: string): Promise<void> {
+    // another repository: a draft with changes asks first, and the repository opens on save or drop
+    if (this.editor?.key !== key && this.editor?.dirty) {
+      this.leaveEditor(() => void this.open(key));
+      return;
+    }
     if (this.editor?.key !== key) this.editor = null;
     // Quietly: a hub without the route, or one that does not answer it now, leaves the page as it is.
     const read = (this.hasStep ? this.readRun(true) : Promise.resolve()).then(() => {
@@ -716,6 +740,8 @@ export class App extends Reader {
     this.runFailure = null;
     this.release = emptyWizard();
     this.releaseAsked += 1;
+    // the session is gone: the editor cannot save, so nothing is asked
+    this.editor = null;
     this.close();
   }
 }

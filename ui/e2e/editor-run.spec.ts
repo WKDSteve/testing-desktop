@@ -47,6 +47,11 @@ test('a test case runs from the editor: a breakpoint stops it, each step shows w
   await page.getByRole('textbox', { name: 'Note of step 1' }).fill('changed');
   await expect(run).toBeDisabled();
   await expect(runLine(page)).toHaveText('Save the changes first: the run reads the file.');
+  // leaving the editor with them asks first; Stay keeps the draft
+  await page.getByRole('button', { name: /Back to the repository/ }).click();
+  await expect(page.getByText('count.case.json has changes that are not saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Stay', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Note of step 1' })).toHaveValue('changed');
   await page.getByRole('button', { name: 'Discard changes' }).click();
   await expect(run).toBeEnabled(ENGINE);
 

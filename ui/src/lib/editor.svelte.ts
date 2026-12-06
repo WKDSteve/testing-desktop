@@ -67,6 +67,9 @@ export class Editor {
   modules = $state<Record<string, Loaded>>({});
   /** A file the person asked to open while the draft had changes: the page asks what to do with them. */
   leaving = $state<string | null>(null);
+  /** Where the person asked to go from the editor (back, the overview, another repository) while the draft had
+   * changes: the page asks what to do with them, as for `leaving`. */
+  exit = $state<(() => void) | null>(null);
   /** A key per step of the draft, so that a row keeps its inputs when the steps move. */
   stepKeys = $state<number[]>([]);
   /** The steps with a breakpoint, by their key: a breakpoint stays on its step when the steps move. */
@@ -356,13 +359,19 @@ export class Editor {
     return file ? this.openFile(file, true) : Promise.resolve();
   }
 
-  /** The answer to `leaving`: save or drop the changes and open the other file, or stay. */
+  /** The answer to `leaving` or `exit`: save or drop the changes and go on (to the other file, out of the editor), or
+   * stay. */
   async leave(choice: 'save' | 'drop' | 'stay'): Promise<void> {
     const to = this.leaving;
+    const away = this.exit;
     this.leaving = null;
-    if (!to || choice === 'stay') return;
+    this.exit = null;
+    if ((!to && !away) || choice === 'stay') return;
     if (choice === 'save' && !(await this.save())) return;
-    await this.openFile(to, true);
+    // dropped: what goes on does not ask again
+    this.dirty = false;
+    if (to) await this.openFile(to, true);
+    away?.();
   }
 
   private async change(what: NonNullable<Editor['done']>['what'], file: string, act: () => Promise<string | null>): Promise<boolean> {

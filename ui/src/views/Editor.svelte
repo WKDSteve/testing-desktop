@@ -354,7 +354,7 @@
     </form>
   {/if}
 
-  {#if editor.leaving}
+  {#if editor.leaving || editor.exit}
     <div class="ask" role="group" aria-labelledby="editor-leave">
       <p id="editor-leave">{t('editor.leave.ask', { file: editor.open?.file ?? '' })}</p>
       <div class="row">

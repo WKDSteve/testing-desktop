@@ -161,6 +161,15 @@ export function writeRun(root: string, name: string, spec: string): void {
   }
 }
 
+/**
+ * git in a repository of the tests, with nothing of the person's settings that could stop it: a name of its own, no
+ * signing, no hooks.
+ */
+export function git(dir: string, ...args: string[]): void {
+  const own = ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', '-c', 'commit.gpgsign=false', '-c', `core.hooksPath=${join(dir, '.no-hooks')}`];
+  execFileSync('git', [...own, ...args], { cwd: dir, stdio: 'ignore' });
+}
+
 export interface Running {
   child: ChildProcess;
   config: string;
@@ -200,6 +209,13 @@ function fill(root: string): { root: string; config: string } {
   writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'cases', 'count.case.json'), `${JSON.stringify(COUNT_CASE, null, 2)}\n`);
   writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'cases', 'green.case.json'), `${JSON.stringify(GREEN_CASE, null, 2)}\n`);
   writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'cases', 'all.list.json'), `${JSON.stringify(ALL_LIST, null, 2)}\n`);
+  // alpha.nvim is a repository of git with its test cases committed (and nothing else of it seen by git): the editor
+  // marks a file it writes as not committed, as the engine says (`testing call cases`).
+  const alpha = join(repos, 'alpha.nvim');
+  writeFileSync(join(alpha, '.gitignore'), '/*\n!/TESTS/\n/TESTS/*\n!/TESTS/cases/\n');
+  git(alpha, 'init', '--quiet');
+  git(alpha, 'add', 'TESTS/cases');
+  git(alpha, 'commit', '--quiet', '-m', 'the test cases');
   // The test cases of beta.nvim for the editor: the examples of the schema, as testing-desktop's core reads them.
   const cases = join(repos, 'beta.nvim', 'TESTS', 'cases');
   mkdirSync(cases, { recursive: true });

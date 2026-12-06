@@ -68,6 +68,16 @@ if (mode === 'fixture') {
   for (const name of ['login.module.json', 'sign-in.case.json', 'float.case.json', 'smoke.list.json']) {
     copyFileSync(resolve('crates', 'testcase-core', 'tests', 'fixtures', name), join(cases, name));
   }
+  // beta.nvim is a repository of git without a commit in which git sees float.case.json alone: the engine
+  // (`testing call cases`) names it as new, and the tree marks it as not committed. Every other file is ignored, as
+  // a committed one reads.
+  const beta = join(repos, 'beta.nvim');
+  writeFileSync(join(beta, '.gitignore'), '/*\n!/TESTS/\n/TESTS/*\n!/TESTS/cases/\n/TESTS/cases/*\n!/TESTS/cases/float.case.json\n');
+  const init = spawnSync('git', ['init', '--quiet'], { cwd: beta, stdio: 'ignore' });
+  if (init.status !== 0) {
+    console.error(`git init of beta.nvim failed (${init.status ?? init.error})`);
+    process.exit(1);
+  }
 }
 writeFileSync(join(folder, 'areas.json'), JSON.stringify({ schema: 1, areas }));
 writeFileSync(

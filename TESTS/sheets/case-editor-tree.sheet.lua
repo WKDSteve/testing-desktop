@@ -16,8 +16,17 @@ return {
   steps = {
     { scheme = "light" },
     { open = "${link}", note = "the pairing link the hub printed" },
-    { wait = "[...document.querySelectorAll('button.link')].find((b) => b.textContent.trim() === 'beta.nvim') !== undefined", timeout = 30000, note = "the fleet with its two repositories" },
-    { expect = "([...document.querySelectorAll('button.link')].find((b) => b.textContent.trim() === 'beta.nvim').click(), true)", note = "open beta.nvim" },
+    {
+      wait = "[...document.querySelectorAll('button.link')]"
+        .. ".find((b) => b.textContent.trim() === 'beta.nvim') !== undefined",
+      timeout = 30000,
+      note = "the fleet with its two repositories",
+    },
+    {
+      expect = "([...document.querySelectorAll('button.link')]"
+        .. ".find((b) => b.textContent.trim() === 'beta.nvim').click(), true)",
+      note = "open beta.nvim",
+    },
     { wait = "document.querySelector('button.edit-cases') !== null", timeout = 30000 },
     { click = "button.edit-cases", note = "the editor of the test cases" },
     { wait = "document.querySelectorAll('[role=tree] [role=treeitem]').length >= 7", timeout = 30000 },
@@ -25,9 +34,18 @@ return {
       expect = "[...document.querySelectorAll('[role=treeitem][aria-level=\"1\"]')].length === 3",
       note = "three groups: test cases, modules, run lists",
     },
-    { click = "[data-key=\"file:sign-in.case.json\"]", note = "the case opens on the right" },
-    { wait = "document.querySelector('#case-file-heading')?.textContent.includes('sign-in.case.json') === true", timeout = 15000 },
-    { focus = "[data-key=\"file:smoke.list.json\"]" },
+    {
+      wait = "document.querySelector('[data-key=\"file:float.case.json\"] .mark.changed') !== null",
+      timeout = 15000,
+      note = "float is not committed (the only file git sees in beta.nvim, tools/sheet-hub.mjs), as the engine says",
+    },
+    { expect = "document.querySelector('[data-key=\"file:sign-in.case.json\"] .mark.changed') === null" },
+    { click = '[data-key="file:sign-in.case.json"]', note = "the case opens on the right" },
+    {
+      wait = "document.querySelector('#case-file-heading')?.textContent.includes('sign-in.case.json') === true",
+      timeout = 15000,
+    },
+    { focus = '[data-key="file:smoke.list.json"]' },
     { press = "ArrowRight", note = "the run list opens with the key" },
     { wait = "document.querySelectorAll('[role=treeitem].member').length === 2", timeout = 15000 },
     { shot = "tree-light" },
@@ -39,5 +57,6 @@ return {
     "The tree reads as three groups (test cases, modules, run lists) with the files below them, light and dark",
     "The open case (sign-in) is marked in the tree and the focused list has a visible focus ring",
     "The cases of the run list smoke stand indented below it, in their order",
+    'float carries the mark "not committed", readable and distinct from the open case, light and dark',
   },
 }

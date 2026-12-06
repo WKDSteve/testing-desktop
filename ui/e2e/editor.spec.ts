@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { origin } from './hub';
+import { git, origin } from './hub';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
 // The editor of the test cases against the real hub (e2e/hub.ts): beta.nvim has the examples of the schema in its
@@ -347,8 +347,8 @@ test('a module dragged into a case is a module step; its targets are rows with a
 
 test('a file the hub names as not committed is marked in the tree (the answer of the engine, stood in for)', async ({ page }) => {
   const seen = await watch(page);
-  // The repositories of the run are no repositories of git, so the engine (`testing call cases`) says no file differs
-  // (crates/testing-hub/tests/engine.rs checks it with git): the answer of the real hub gets `changed` for sign-in.
+  // beta.nvim is no repository of git, so the engine (`testing call cases`) says no file differs (the test after this
+  // one checks it with git, on alpha.nvim): the answer of the real hub gets `changed` for sign-in, light and dark.
   await page.route('**/api/testing/cases?*', async (route) => {
     const response = await route.fetch();
     const doc = (await response.json()) as { files: { file: string; changed?: boolean }[] };
@@ -361,6 +361,37 @@ test('a file the hub names as not committed is marked in the tree (the answer of
   await expectAccessible(page, 'a file not committed in the tree');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page, 'a file not committed in the tree (dark)');
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+});
+
+test('a file the editor writes is marked as not committed, and no longer once it is committed (git, through the engine)', async ({ page }) => {
+  const seen = await watch(page);
+  // alpha.nvim is a repository of git with its test cases committed (e2e/hub.ts); the engine asks git
+  const alpha = join(state().root, 'repos', 'alpha.nvim');
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
+  await page.goto('/');
+  // the editor of alpha.nvim, from the page of the repository
+  const open = async (): Promise<void> => {
+    await page.getByRole('button', { name: 'Edit test cases' }).click(ENGINE);
+    await expect(page.getByRole('heading', { name: 'Test cases of alpha.nvim' })).toBeVisible();
+    await expect(item(page, /^green/).first()).toBeVisible(ENGINE);
+  };
+  await page.getByRole('button', { name: 'alpha.nvim' }).click();
+  await open();
+  await expect(item(page, /^green/).first()).not.toContainText('not committed');
+
+  await item(page, /^green/).first().click();
+  await page.getByRole('textbox', { name: 'Note of step 1' }).fill('holds, written by the editor');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('green.case.json saved.', ENGINE);
+  await expect(item(page, /^green/).first()).toContainText('not committed', ENGINE);
+  await expect(item(page, /^count/).first()).not.toContainText('not committed');
+
+  git(alpha, 'commit', '--quiet', '-a', '-m', 'the note of green');
+  await page.getByRole('button', { name: /Back to the repository/ }).click();
+  await open();
+  await expect(item(page, /^green/).first()).not.toContainText('not committed');
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });

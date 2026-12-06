@@ -391,6 +391,22 @@ describe('a draft with changes is never dropped unasked', () => {
   });
 });
 
+describe('a case with a step that is no object', () => {
+  it('names the first such step, so the page shows the problems instead of the table', async () => {
+    const source = folder();
+    source.put('a.case.json', { ...newDoc('case', 'a', 'A', 'browser'), steps: [{ open: 'x' }, 'open y', null] });
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    await editor.openFile('a.case.json');
+    expect(editor.unreadableStep).toBe(2);
+    await editor.openFile('b.case.json');
+    expect(editor.unreadableStep).toBeNull();
+    source.put('b.case.json', { ...newDoc('case', 'b', 'B', 'browser'), steps: [[]] });
+    await editor.openFile('b.case.json', true);
+    expect(editor.unreadableStep).toBe(1);
+  });
+});
+
 describe('breakpoints of the open case', () => {
   it('stay on their steps when the steps move and when the file is saved, and go with another file', async () => {
     const source = folder();

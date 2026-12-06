@@ -72,3 +72,13 @@ describe('a module in a test case', () => {
     expect(moduleOf({ fill: '#user', value: 'x' }, BROWSER)).toBeNull();
   });
 });
+
+describe('a step that is no object', () => {
+  it('has no action and no module, so the rows of the table do not break on it', () => {
+    const odd = ['open x', null, [1], { open: 'http://x' }] as unknown as Record<string, unknown>[];
+    for (const catalog of [BROWSER, null]) {
+      expect(tableRows(odd, catalog, {}).map((r) => r.kind)).toEqual(['step', 'step', 'step', 'step']);
+      expect(moduleOf(odd[1]!, catalog)).toBeNull();
+    }
+  });
+});

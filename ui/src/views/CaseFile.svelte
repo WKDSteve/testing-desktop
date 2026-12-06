@@ -55,7 +55,11 @@
         <span class={problems.length > 0 || refused ? 'bad' : 'muted'} role="status">{checkText}</span>
       </div>
     {/if}
-    {#if kind === 'case' && loaded}
+    {#if kind === 'case' && loaded && editor.unreadableStep !== null}
+      <!-- a step that is no object: the table cannot show the steps, the core says what is wrong -->
+      <p class="bad" role="alert">{t('editor.steps.unreadable', { n: editor.unreadableStep })}</p>
+      {@render problemList()}
+    {:else if kind === 'case' && loaded}
       <CaseRun {app} {editor} file={loaded.file} {t} />
       <StepTable {editor} run={runOf} onbreak={onBreak} {t} />
     {:else if kind === 'module'}
@@ -72,16 +76,20 @@
           {/each}
         </ol>
       {/if}
-      {#if problems.length > 0}
-        <ul class="problems">
-          {#each problems as p, i (i)}
-            <li><code translate="no">{p.at || loaded?.file}</code> {shown(p.message)}</li>
-          {/each}
-        </ul>
-      {/if}
+      {@render problemList()}
     {/if}
   {/if}
 </article>
+
+{#snippet problemList()}
+  {#if problems.length > 0}
+    <ul class="problems">
+      {#each problems as p, i (i)}
+        <li><code translate="no">{p.at || loaded?.file}</code> {shown(p.message)}</li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
 
 <style>
   h2 {

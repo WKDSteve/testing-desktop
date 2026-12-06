@@ -91,6 +91,15 @@ export class Editor {
     return Array.isArray(steps) ? (steps as Record<string, unknown>[]) : [];
   }
 
+  /**
+   * The number (from 1) of the first step that is no object (`"open x"`, `null`, a list), or `null` when every step is
+   * one. The core reads such a file with a problem; the table cannot show it, so the page shows the problems instead.
+   */
+  get unreadableStep(): number | null {
+    const i = this.steps.findIndex((s) => typeof s !== 'object' || s === null || Array.isArray(s));
+    return i < 0 ? null : i + 1;
+  }
+
   /** The cases of each list, as far as the lists were read. */
   get members(): Record<string, string[]> {
     const out: Record<string, string[]> = {};

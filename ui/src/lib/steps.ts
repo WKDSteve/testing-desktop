@@ -147,6 +147,8 @@ export function parseText(field: FieldSpec, text: string): Parsed {
 
 /** The action of a step: its first field that is an action of the catalog (as the core reads it). */
 export function actionOf(step: Record<string, unknown>, catalog: Catalog | null): string | null {
+  // a step of a file the core reads with a problem ("a step is an object") has no action
+  if (typeof step !== 'object' || step === null || Array.isArray(step)) return null;
   if (!catalog) return Object.keys(step)[0] ?? null;
   for (const a of catalog.steps) if (a.action in step) return a.action;
   return Object.keys(step).find((k) => k !== 'note') ?? null;

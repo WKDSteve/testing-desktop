@@ -357,3 +357,30 @@ test('a file the hub names as not committed is marked in the tree (the field of 
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
+
+test('a case with a step that is no object shows what the core says, and the page stays whole', async ({ page }) => {
+  const seen = await watch(page);
+  // The core reads such a file with the problem "a step is an object"; the answer of the real hub is stood in for, so
+  // the folder of the other tests stays as it is.
+  await page.route('**/api/testing/cases/file?*', async (route) => {
+    if (route.request().method() !== 'GET' || !route.request().url().includes('float.case.json')) return route.fallback();
+    const response = await route.fetch();
+    const doc = (await response.json()) as { doc: Record<string, unknown>; problems: unknown[] };
+    doc.doc['steps'] = ['open x', null];
+    doc.problems = [{ at: 'steps[1]', message: 'a step is an object' }];
+    await route.fulfill({ response, json: doc });
+  });
+  await openEditor(page);
+  await item(page, /^float/).click();
+  await expect(page.getByRole('heading', { name: /float\.case\.json/ })).toBeVisible(ENGINE);
+  await expect(page.getByRole('alert')).toHaveText('Step 1 is no object: the table cannot show the steps. Mend the file as the core says.');
+  await expect(page.getByText('a step is an object')).toBeVisible();
+  await expect(page.locator('table.steps')).toHaveCount(0);
+  // the editor still works: another file opens
+  await item(page, /^sign-in/).click();
+  await expect(page.locator('table.steps')).toBeVisible(ENGINE);
+  await expectAccessible(page, 'a case with a step that is no object');
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});

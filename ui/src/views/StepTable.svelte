@@ -254,7 +254,7 @@
               >
               <button type="button" aria-label={t('editor.row.up', { n })} disabled={i === 0} onclick={() => editor.moveStep(i, i - 1)}>↑</button>
               <button type="button" aria-label={t('editor.row.down', { n })} disabled={i === steps.length - 1} onclick={() => editor.moveStep(i, i + 1)}>↓</button>
-              <button type="button" aria-label={t('editor.row.remove', { n })} onclick={() => editor.removeStep(i)}>✕</button>
+              <button type="button" class="remove" aria-label={t('editor.row.remove', { n })} onclick={() => editor.removeStep(i)}>✕</button>
             </td>
           </tr>
         {/if}

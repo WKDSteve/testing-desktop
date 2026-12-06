@@ -25,7 +25,7 @@ return {
     { wait = "document.querySelectorAll('table.steps tr.group').length === 1", timeout = 15000, note = "one module step: login" },
     { expect = "document.querySelectorAll('table.steps tr.slot').length === 0", note = "every target of login has a step" },
     {
-      click = "table.steps tr[data-at=\"3\"]:not(.slot) .row-tools button:nth-child(3)",
+      click = "table.steps tr[data-at=\"3\"]:not(.slot) .row-tools button.remove",
       note = "the click on submit taken out (step 4)",
     },
     { wait = "document.querySelectorAll('table.steps tr.slot').length === 1", timeout = 10000, note = "submit is a row without a step now" },

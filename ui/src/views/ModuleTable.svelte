@@ -73,7 +73,8 @@
     </tr>
   </thead>
   <tbody>
-    {#each targets as [name, value] (name)}
+    <!-- keyed by the read as well: a text typed into a field that was no target yet goes with Discard and another file -->
+    {#each targets as [name, value] (`${editor.reads}:${name}`)}
       <tr>
         <th scope="row" translate="no">{name}</th>
         <td>

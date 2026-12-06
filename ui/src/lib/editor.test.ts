@@ -407,6 +407,20 @@ describe('a case with a step that is no object', () => {
   });
 });
 
+describe('a file read into the draft', () => {
+  it('counts the reads: opened, another file, changes dropped', async () => {
+    const editor = new Editor(folder(), 'k');
+    await editor.load();
+    await editor.openFile('a.case.json');
+    const first = editor.reads;
+    await editor.openFile('b.case.json');
+    expect(editor.reads).toBe(first + 1);
+    editor.setStep(0, { open: 'x' });
+    await editor.discard();
+    expect(editor.reads).toBe(first + 2);
+  });
+});
+
 describe('breakpoints of the open case', () => {
   it('stay on their steps when the steps move and when the file is saved, and go with another file', async () => {
     const source = folder();

@@ -317,6 +317,13 @@ test('a module dragged into a case is a module step; its targets are rows with a
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(said(page)).toContainText('login.module.json saved.', ENGINE);
   expect((read('login.module.json')['targets'] as Record<string, unknown>)['remember']).toBe('#remember');
+  // a text that is no target yet stays in its field only until the draft is read again (Discard)
+  await page.getByRole('textbox', { name: 'Target remember' }).fill('{x');
+  await page.getByRole('textbox', { name: 'Name of a new target' }).fill('later');
+  await page.getByRole('button', { name: 'Add target' }).click();
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('textbox', { name: 'Target later' })).toHaveCount(0, ENGINE);
+  await expect(page.getByRole('textbox', { name: 'Target remember' })).toHaveValue('#remember');
   await item(page, /^with-module/).click();
   await expect(slot('remember')).toBeVisible(ENGINE);
 

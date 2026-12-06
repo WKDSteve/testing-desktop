@@ -75,6 +75,10 @@ export class Editor {
   /** The steps with a breakpoint, by their key: a breakpoint stays on its step when the steps move. */
   breakKeys = $state<number[]>([]);
 
+  /** How often a file was read into the draft (opened, its changes dropped): what a field holds of its own (a text
+   * that is no value yet) goes with each read. */
+  reads = $state(0);
+
   private nextKey = 0;
   private breakFile: string | null = null;
   private catalogs: Record<string, Catalog> = {};
@@ -165,6 +169,7 @@ export class Editor {
     clearTimeout(this.checkTimer);
     this.draft = loaded.doc ? (structuredClone($state.snapshot(loaded.doc)) as Record<string, unknown>) : null;
     this.dirty = false;
+    this.reads += 1;
     this.checked = { problems: loaded.problems, refused: loaded.refused };
     // the breakpoints of the file stay on their steps when it is read again (saved, changes dropped); another file has
     // none

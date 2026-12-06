@@ -16,8 +16,8 @@ return {
   steps = {
     { scheme = "light" },
     { open = "${link}", note = "the pairing link the hub printed" },
-    { wait = { role = "button", name = "beta.nvim" }, timeout = 30000 },
-    { click = { role = "button", name = "beta.nvim" } },
+    { wait = "[...document.querySelectorAll('button.link')].find((b) => b.textContent.trim() === 'beta.nvim') !== undefined", timeout = 30000 },
+    { expect = "([...document.querySelectorAll('button.link')].find((b) => b.textContent.trim() === 'beta.nvim').click(), true)", note = "open beta.nvim" },
     { wait = "document.querySelector('button.edit-cases') !== null", timeout = 30000 },
     { click = "button.edit-cases" },
     { wait = "document.querySelector('[data-key=\"file:sign-in.case.json\"]') !== null", timeout = 30000 },

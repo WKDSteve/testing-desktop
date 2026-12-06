@@ -214,7 +214,7 @@
     {#if hub}
       <h2>{t('editor.heading')}</h2>
       <p class="muted">{t('editor.intro')}</p>
-      <button type="button" class="edit-cases" onclick={() => hub.showEditor()}>{t('editor.open')}</button>
+      <button type="button" class="edit-cases" onclick={() => void hub.showEditor()}>{t('editor.open')}</button>
     {/if}
 
     {#if app.hasStep}

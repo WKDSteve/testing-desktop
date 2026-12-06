@@ -214,8 +214,11 @@ jobs:
         run: pnpm build
       # What the build ships has a number (measured 252 kB on 2026-11-21, about a tenth of room): a page that only grows
       # is parsed at every start. Over it: find what grew before raising it.
+      # 2026-12-06, 266 -> 349 kB: the editor of the test cases. Its view and its state are chunks of their own (59 kB,
+      # loaded when the editor opens, not parsed at the start); the start grew by 19 kB, nearly all of it the editor's
+      # words in English and German, which live in the one dictionary of the page (i18n.ts).
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 280
+        run: python3 ../tools/check-dist-size.py dist --budget 385
       - id: mobile_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm mobile:build

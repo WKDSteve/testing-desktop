@@ -9,7 +9,7 @@ import { messageOf, Reader } from './reader.svelte';
 import { ApiError, type HubSource, type StepCommand } from './source';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
 import { fileTextProblem, runFrom, type RunView } from './run';
-import { Editor } from './editor.svelte';
+import type { Editor } from './editor.svelte';
 import { emptyStep, explainOf, fromDocument, fromStream, isStale, noteProblem, STREAM_EVENT, type ExplainKind, type ExplainRequest, type StepState } from './step';
 
 export type { Phase } from './reader.svelte';
@@ -335,15 +335,23 @@ export class App extends Reader {
     }
   }
 
-  /** Show the editor of the test cases of the open repository; it reads the folder `TESTS/cases` at once. */
-  showEditor(): void {
+  /**
+   * Show the editor of the test cases of the open repository; it reads the folder `TESTS/cases` at once. Its state and
+   * its view are a chunk of their own, loaded when the editor opens: the page does not parse them at every start.
+   */
+  async showEditor(): Promise<void> {
     const key = this.openKey;
     if (key === null) return;
     this.stepView = false;
     this.releaseView = false;
     this.paletteOpen = false;
-    if (this.editor?.key !== key) this.editor = new Editor(this.env.hub, key);
-    void this.editor.load();
+    if (this.editor?.key !== key) {
+      const { Editor } = await import('./editor.svelte');
+      // the person may have gone elsewhere while the chunk loaded
+      if (this.openKey !== key) return;
+      this.editor = new Editor(this.env.hub, key);
+    }
+    await this.editor?.load();
   }
 
   /** Leave the editor for the repository. */

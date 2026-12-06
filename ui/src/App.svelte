@@ -9,7 +9,6 @@
   import { DICTIONARIES, langOf, textsOf, type Key } from './lib/i18n';
   import { shown } from './lib/model';
   import Detail from './views/Detail.svelte';
-  import EditorView from './views/Editor.svelte';
   import Frame from './views/Frame.svelte';
   import Overview from './views/Overview.svelte';
   import Release from './views/Release.svelte';
@@ -96,7 +95,14 @@
     {:else if app.stepView}
       <Step {app} {t} />
     {:else if app.editor}
-      <EditorView {app} editor={app.editor} {t} />
+      <!-- the editor of the test cases is a chunk of its own: loaded when it opens, not parsed at every start -->
+      {#await import('./views/Editor.svelte')}
+        <p class="state" role="status">{t('editor.loading')}</p>
+      {:then view}
+        <view.default {app} editor={app.editor} {t} />
+      {:catch error}
+        <p class="state" role="status">{t('editor.failed', { message: String(error) })}</p>
+      {/await}
     {:else if app.openKey}
       <Detail {app} {t} />
     {:else}

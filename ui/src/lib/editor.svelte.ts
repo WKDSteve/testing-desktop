@@ -3,7 +3,8 @@
 // through its core. The page never writes a file itself and never checks one: the hub's answers say what is wrong.
 
 import { ApiError } from 'appkit-ui/client';
-import { casesOf, fileName, kindOf, loadedFrom, moved, newDoc, rowsFrom, type FileKind, type FileRow, type Loaded } from './editor';
+import { casesOf, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, rowsFrom, type FileKind, type FileRow, type Loaded, type Problem } from './editor';
+import { catalogFrom, type Catalog } from './steps';
 import { messageOf } from './reader.svelte';
 
 /** The routes of the hub the editor uses (`HubSource` has them). */
@@ -19,7 +20,7 @@ export interface CasesSource {
 
 /** What went wrong with the last change, in words of the page (`i18n` keys `editor.error.*`) and the hub's message. */
 export interface EditorError {
-  code: 'changed' | 'taken' | 'bad_id' | 'refused' | 'other';
+  code: 'changed' | 'taken' | 'bad_id' | 'refused' | 'unsaved' | 'other';
   message: string;
 }
 
@@ -30,6 +31,9 @@ export function errorOf(error: unknown): EditorError {
   }
   return { code: 'other', message: messageOf(error) };
 }
+
+/** How long the page waits after a change before it asks the core what is wrong with the draft. */
+export const CHECK_MS = 250;
 
 const text = (v: unknown, key: string): string | null => {
   const x = typeof v === 'object' && v !== null ? (v as Record<string, unknown>)[key] : null;
@@ -50,10 +54,35 @@ export class Editor {
   /** What the last change did, for the live region of the page. */
   done = $state<{ what: 'created' | 'renamed' | 'deleted' | 'moved' | 'saved'; file: string } | null>(null);
 
+  /** The open file as it is being edited; `null` while none is open (or it is no file of the schema). */
+  draft = $state<Record<string, unknown> | null>(null);
+  /** The draft differs from the file. */
+  dirty = $state(false);
+  /** What the core says of the draft (or of the file as read): its problems, and why it would not be written. */
+  checked = $state<{ problems: Problem[]; refused: Problem | null }>({ problems: [], refused: null });
+  /** The catalog of the engine of the open case; `null` until read, and for a file that is no case. */
+  catalog = $state<Catalog | null>(null);
+  /** The modules of the folder as read, by id (their targets are what a step can take). */
+  modules = $state<Record<string, Loaded>>({});
+  /** A file the person asked to open while the draft had changes: the page asks what to do with them. */
+  leaving = $state<string | null>(null);
+  /** A key per step of the draft, so that a row keeps its inputs when the steps move. */
+  stepKeys = $state<number[]>([]);
+
+  private nextKey = 0;
+  private catalogs: Record<string, Catalog> = {};
+  private checkTimer: ReturnType<typeof setTimeout> | undefined;
+
   constructor(
     readonly source: CasesSource,
     readonly key: string,
   ) {}
+
+  /** The steps of the draft (a case), or none. */
+  get steps(): Record<string, unknown>[] {
+    const steps = this.draft?.['steps'];
+    return Array.isArray(steps) ? (steps as Record<string, unknown>[]) : [];
+  }
 
   /** The cases of each list, as far as the lists were read. */
   get members(): Record<string, string[]> {
@@ -82,20 +111,196 @@ export class Editor {
       this.lists = lists;
       this.failure = null;
       // the open file may have changed by another hand or been renamed: read it again, or let it go
-      if (this.open && !rows.some((r) => r.file === this.open?.file)) this.open = null;
+      if (this.open && !rows.some((r) => r.file === this.open?.file)) {
+        this.open = null;
+        this.draft = null;
+        this.dirty = false;
+      }
     } catch (error) {
       this.failure = messageOf(error);
     }
   }
 
-  /** Open a file on the right. */
-  async openFile(file: string): Promise<void> {
+  /**
+   * Open a file on the right. With changes in the draft of another file the page asks first (`leaving`); `force` drops
+   * them.
+   */
+  async openFile(file: string, force = false): Promise<void> {
+    if (this.dirty && !force && this.open?.file !== file) {
+      this.leaving = file;
+      return;
+    }
     try {
-      this.open = loadedFrom(await this.source.caseFile(this.key, file), file);
+      const loaded = loadedFrom(await this.source.caseFile(this.key, file), file);
+      this.open = loaded;
+      this.leaving = null;
       this.error = null;
+      this.take(loaded);
+      await this.prepare();
     } catch (error) {
       this.error = errorOf(error);
     }
+  }
+
+  /** The draft of a file as read. */
+  private take(loaded: Loaded): void {
+    clearTimeout(this.checkTimer);
+    this.draft = loaded.doc ? (structuredClone($state.snapshot(loaded.doc)) as Record<string, unknown>) : null;
+    this.dirty = false;
+    this.checked = { problems: loaded.problems, refused: loaded.refused };
+    this.stepKeys = this.steps.map(() => this.nextKey++);
+  }
+
+  /** The catalog of the engine of the open case, and the modules of the folder. */
+  private async prepare(): Promise<void> {
+    const engine = this.draft?.['kind'] === 'case' && typeof this.draft['engine'] === 'string' ? this.draft['engine'] : null;
+    this.catalog = engine ? await this.catalogFor(engine) : null;
+    await this.readModules();
+  }
+
+  /** The catalog of an engine, read once. */
+  async catalogFor(engine: string): Promise<Catalog | null> {
+    const held = this.catalogs[engine];
+    if (held) return held;
+    try {
+      const catalog = catalogFrom(await this.source.caseCatalog(engine));
+      if (catalog) this.catalogs[engine] = catalog;
+      return catalog;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Read every module of the folder again (a module that cannot be read now is left out). */
+  async readModules(): Promise<void> {
+    const modules: Record<string, Loaded> = {};
+    await Promise.all(
+      (this.rows ?? [])
+        .filter((r) => r.kind === 'module' && r.id)
+        .map(async (r) => {
+          try {
+            modules[r.id as string] = loadedFrom(await this.source.caseFile(this.key, r.file), r.file);
+          } catch {
+            // left out
+          }
+        }),
+    );
+    this.modules = modules;
+  }
+
+  /** The draft changed: it is dirty now, and the core is asked about it a moment later. */
+  edit(doc: Record<string, unknown>): void {
+    this.draft = doc;
+    this.dirty = true;
+    clearTimeout(this.checkTimer);
+    this.checkTimer = setTimeout(() => void this.checkNow(), CHECK_MS);
+  }
+
+  /** A field of the head changed (`undefined` takes it out); a new engine brings its catalog. */
+  setHead(field: string, value: unknown): void {
+    if (!this.draft) return;
+    const next = { ...this.draft };
+    if (value === undefined) delete next[field];
+    else next[field] = value;
+    this.edit(next);
+    if (field === 'engine' && typeof value === 'string' && next['kind'] === 'case') {
+      void this.catalogFor(value).then((c) => {
+        if (this.draft?.['engine'] === value) this.catalog = c;
+      });
+    }
+  }
+
+  private withSteps(steps: Record<string, unknown>[], keys: number[]): void {
+    if (!this.draft) return;
+    this.stepKeys = keys;
+    this.edit({ ...this.draft, steps });
+  }
+
+  setStep(i: number, step: Record<string, unknown>): void {
+    const steps = [...this.steps];
+    if (i < 0 || i >= steps.length) return;
+    steps[i] = step;
+    this.withSteps(steps, this.stepKeys);
+  }
+
+  /** Put steps in at `at` (the end when it is past it). */
+  insertSteps(at: number, added: Record<string, unknown>[]): void {
+    const steps = [...this.steps];
+    const keys = [...this.stepKeys];
+    const place = Math.max(0, Math.min(at, steps.length));
+    steps.splice(place, 0, ...added);
+    keys.splice(place, 0, ...added.map(() => this.nextKey++));
+    this.withSteps(steps, keys);
+  }
+
+  removeStep(i: number): void {
+    if (i < 0 || i >= this.steps.length) return;
+    this.withSteps(
+      this.steps.filter((_, n) => n !== i),
+      this.stepKeys.filter((_, n) => n !== i),
+    );
+  }
+
+  moveStep(from: number, to: number): void {
+    const size = this.steps.length;
+    if (from < 0 || from >= size || to < 0 || to >= size || from === to) return;
+    this.withSteps(moved(this.steps, from, to), moved(this.stepKeys, from, to));
+  }
+
+  /** Ask the core what is wrong with the draft; an answer for a draft that changed since is dropped. */
+  async checkNow(): Promise<void> {
+    clearTimeout(this.checkTimer);
+    const doc = this.draft;
+    const file = this.open?.file;
+    if (!doc || !file) return;
+    try {
+      const answer = await this.source.caseCheck(this.key, file, doc);
+      if (this.draft !== doc) return;
+      const a = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : {};
+      this.checked = { problems: problemsFrom(a['problems']), refused: problemFrom(a['refused']) };
+    } catch {
+      // the marks stay as they were; the save says what the core thinks
+    }
+  }
+
+  /** Write the draft as the open file, on the digest it was read with. */
+  async save(): Promise<boolean> {
+    const open = this.open;
+    const doc = this.draft;
+    if (!open || !doc) return false;
+    clearTimeout(this.checkTimer);
+    try {
+      const answer = await this.source.caseWrite(this.key, open.file, open.digest, doc);
+      const problems = problemsFrom(typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['problems'] : null);
+      this.open = { ...open, digest: text(answer, 'digest'), doc, problems, refused: null };
+      if (this.draft === doc) {
+        this.dirty = false;
+        this.checked = { problems, refused: null };
+      }
+      this.error = null;
+      this.done = { what: 'saved', file: open.file };
+      await this.load();
+      return true;
+    } catch (error) {
+      this.error = errorOf(error);
+      return false;
+    }
+  }
+
+  /** Drop the changes of the draft: the file as it is now. */
+  discard(): Promise<void> {
+    const file = this.open?.file;
+    this.dirty = false;
+    return file ? this.openFile(file, true) : Promise.resolve();
+  }
+
+  /** The answer to `leaving`: save or drop the changes and open the other file, or stay. */
+  async leave(choice: 'save' | 'drop' | 'stay'): Promise<void> {
+    const to = this.leaving;
+    this.leaving = null;
+    if (!to || choice === 'stay') return;
+    if (choice === 'save' && !(await this.save())) return;
+    await this.openFile(to, true);
   }
 
   private async change(what: NonNullable<Editor['done']>['what'], file: string, act: () => Promise<string | null>): Promise<boolean> {
@@ -103,7 +308,7 @@ export class Editor {
       const opened = await act();
       this.error = null;
       await this.load();
-      if (opened) await this.openFile(opened);
+      if (opened) await this.openFile(opened, true);
       // said once the page shows the new state, not before
       this.done = { what, file: opened ?? file };
       return true;
@@ -124,8 +329,16 @@ export class Editor {
     });
   }
 
+  /** The open file has changes that a rename or a delete would lose. */
+  private unsaved(file: string): boolean {
+    if (!this.dirty || this.open?.file !== file) return false;
+    this.error = { code: 'unsaved', message: file };
+    return true;
+  }
+
   /** A file under a new id, with the lists and cases that name it. */
   rename(file: string, to: string): Promise<boolean> {
+    if (this.unsaved(file)) return Promise.resolve(false);
     return this.change('renamed', file, async () => {
       const digest = await this.digestOf(file);
       const answer = await this.source.caseRename(this.key, file, digest, to);
@@ -136,10 +349,14 @@ export class Editor {
 
   /** Take a file away. */
   remove(file: string): Promise<boolean> {
+    if (this.unsaved(file)) return Promise.resolve(false);
     return this.change('deleted', file, async () => {
       const digest = await this.digestOf(file);
       await this.source.caseDelete(this.key, file, digest);
-      if (this.open?.file === file) this.open = null;
+      if (this.open?.file === file) {
+        this.open = null;
+        this.draft = null;
+      }
       return null;
     });
   }

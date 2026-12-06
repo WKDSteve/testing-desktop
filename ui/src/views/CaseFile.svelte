@@ -1,31 +1,51 @@
 <script lang="ts">
-  // The file that is open in the editor: its head (what it is, its title, its engine) and its problems as the core of
-  // the hub names them; for a run list the cases it runs, in order.
+  // The file that is open in the editor: a test case as the table of its steps, a run list as the cases it runs. What
+  // the core says is wrong with the draft is marked before it is saved; Save writes it through the core.
   import { casesOf, kindOf, type Loaded } from '../lib/editor';
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
+  import StepTable from './StepTable.svelte';
 
   let { editor, loaded, t }: { editor: Editor; loaded: Loaded; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
 
   // `loaded?.`: while the file goes (deleted, renamed) the props are read once more before this view goes away
   const kind = $derived(kindOf(loaded?.file ?? '')?.kind ?? 'case');
-  const doc = $derived(loaded?.doc ?? null);
+  const doc = $derived(editor.draft);
   const title = $derived(typeof doc?.['title'] === 'string' ? doc['title'] : '');
   const engine = $derived(typeof doc?.['engine'] === 'string' ? doc['engine'] : null);
+  const problems = $derived(editor.checked.problems);
+  const refused = $derived(editor.checked.refused);
+
+  const checkText = $derived.by((): string => {
+    if (refused) return t('editor.check.refused', { message: shown(refused.message) ?? '' });
+    return problems.length > 0 ? t('editor.check.problems', { n: problems.length }) : t('editor.check.clean');
+  });
 </script>
 
 <article class="file" aria-labelledby="case-file-heading">
   <h2 id="case-file-heading">
     <span class="kind">{t(`editor.kind.${kind}` as Key)}</span>
-    <span translate="no">{loaded.file}</span>
+    <span translate="no">{loaded?.file}</span>
   </h2>
-  {#if loaded.refused}
+  {#if loaded?.refused && !doc}
     <p class="bad" role="alert">{t('editor.refused', { message: shown(loaded.refused.message) ?? '' })}</p>
   {:else if doc}
-    {#if title}<p class="title">{title}</p>{/if}
-    {#if engine}<p class="muted">{t('editor.engine', { engine })}</p>{/if}
-    {#if kind === 'list'}
+    {#if kind !== 'list'}
+      <div class="bar">
+        <button type="button" class="primary" disabled={!editor.dirty} onclick={() => void editor.save()}>{t('editor.save')}</button>
+        <button type="button" disabled={!editor.dirty} onclick={() => void editor.discard()}>{t('editor.discard')}</button>
+        <span class={editor.dirty ? 'warn' : 'muted'}>{editor.dirty ? t('editor.state.unsaved') : t('editor.state.saved')}</span>
+        <span class={problems.length > 0 || refused ? 'bad' : 'muted'} role="status">{checkText}</span>
+      </div>
+    {/if}
+    {#if kind === 'case'}
+      <StepTable {editor} {t} />
+    {:else if kind === 'module'}
+      {#if title}<p class="title">{title}</p>{/if}
+      {#if engine}<p class="muted">{t('editor.engine', { engine })}</p>{/if}
+    {:else}
+      {#if title}<p class="title">{title}</p>{/if}
       <h3>{t('editor.list.cases')}</h3>
       {#if casesOf(doc).length === 0}
         <p class="muted">{t('editor.list.empty')}</p>
@@ -36,18 +56,14 @@
           {/each}
         </ol>
       {/if}
+      {#if problems.length > 0}
+        <ul class="problems">
+          {#each problems as p, i (i)}
+            <li><code translate="no">{p.at || loaded?.file}</code> {shown(p.message)}</li>
+          {/each}
+        </ul>
+      {/if}
     {/if}
-    {#if loaded.problems.length > 0}
-      <h3>{t('editor.problems', { n: loaded.problems.length })}</h3>
-      <ul class="problems">
-        {#each loaded.problems as p, i (i)}
-          <li><code translate="no">{p.at || loaded.file}</code> {shown(p.message)}</li>
-        {/each}
-      </ul>
-    {/if}
-  {/if}
-  {#if editor.error?.code === 'changed'}
-    <p class="bad">{t('editor.error.changed', { message: '' })}</p>
   {/if}
 </article>
 
@@ -72,12 +88,41 @@
     margin: 0.25rem 0;
     font-weight: 600;
   }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0.25rem 0 0.5rem;
+  }
+  button {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0.2rem 0.6rem;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  button.primary {
+    background: var(--accent);
+    color: var(--accent-text);
+    border-color: var(--accent);
+  }
   .muted {
     color: var(--muted);
   }
-  .bad {
-    color: var(--bad);
+  .warn {
+    color: var(--warn);
   }
+  .bad,
   .problems li {
     color: var(--bad);
   }

@@ -255,6 +255,11 @@
     return node.kind === 'member' && !editor.rows?.some((r) => r.file === fileName('case', node.member?.id ?? ''));
   }
 
+  /** The question about unsaved changes takes the focus when it shows. */
+  function focusFirst(node: HTMLElement): void {
+    node.focus();
+  }
+
   const status = $derived.by((): string => {
     if (editor.error) {
       const code = editor.error.code;
@@ -336,6 +341,17 @@
         </div>
       {/if}
     </form>
+  {/if}
+
+  {#if editor.leaving}
+    <div class="ask" role="group" aria-labelledby="editor-leave">
+      <p id="editor-leave">{t('editor.leave.ask', { file: editor.open?.file ?? '' })}</p>
+      <div class="row">
+        <button type="button" class="primary" use:focusFirst onclick={() => void editor.leave('save')}>{t('editor.leave.save')}</button>
+        <button type="button" onclick={() => void editor.leave('drop')}>{t('editor.leave.drop')}</button>
+        <button type="button" onclick={() => void editor.leave('stay')}>{t('editor.leave.stay')}</button>
+      </div>
+    </div>
   {/if}
 
   {#if editor.failure}

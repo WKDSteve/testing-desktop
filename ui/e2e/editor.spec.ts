@@ -179,3 +179,91 @@ test('a case dragged onto a run list joins it', async ({ page }) => {
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
+
+test('a browser case is built in the table: actions and targets from dropdowns, problems marked before it is saved', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New test case' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('search');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('search.case.json created.', ENGINE);
+  await expect(page.getByText('No step yet')).toBeVisible(ENGINE);
+  const action = page.getByRole('combobox', { name: 'Action of a new step' });
+  const add = page.getByRole('button', { name: 'Add step' });
+
+  // open a page: the action from the dropdown, the address typed in
+  await action.selectOption('open');
+  await add.click();
+  await page.getByRole('textbox', { name: 'Target of step 1' }).fill('http://127.0.0.1:9/');
+
+  // a click without a target: the core marks the cell before anything is saved
+  await action.selectOption('click');
+  await add.click();
+  const target2 = page.getByRole('textbox', { name: 'Target of step 2' });
+  await expect(target2).toHaveAttribute('aria-invalid', 'true', ENGINE);
+  await expect(page.getByText('must be a text or an object')).toBeVisible();
+  await expect(page.getByText('Changed, not saved yet.')).toBeVisible();
+  await expect(page.getByText('The core finds problems: 1.')).toBeVisible();
+  // the target from the module of the case's engine
+  await page.getByRole('combobox', { name: 'Target of step 2: a target of a module' }).selectOption({ label: 'login › submit' });
+  await expect(page.getByText('The core finds no problem.')).toBeVisible(ENGINE);
+  await expect(target2).toHaveCount(0);
+
+  // a wait with a timeout among the further fields: a word is no number and is not taken
+  await action.selectOption('wait');
+  await add.click();
+  await page.getByRole('textbox', { name: 'Target of step 3' }).fill('document.title !== ""');
+  const more = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '3' }) }).locator('summary');
+  await more.click();
+  const timeout = page.getByRole('textbox', { name: 'timeout of step 3' });
+  await timeout.fill('soon');
+  await expect(timeout).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Not a number.')).toBeVisible();
+  await timeout.fill('5000');
+  await expect(timeout).toHaveAttribute('aria-invalid', 'false');
+
+  // the action of a row changes in its dropdown, and the row moves up with its button
+  await page.getByRole('combobox', { name: 'Action of step 3' }).selectOption('expect');
+  await page.getByRole('textbox', { name: 'Target of step 3' }).fill('document.title !== ""');
+  await page.getByRole('button', { name: 'Move step 3 up' }).click();
+  await page.getByRole('textbox', { name: 'Note of step 3' }).fill('send it');
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('search.case.json saved.', ENGINE);
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  expect(read('search.case.json')['steps']).toEqual([
+    { open: 'http://127.0.0.1:9/' },
+    { expect: 'document.title !== ""' },
+    { click: { module: 'login', target: 'submit' }, note: 'send it' },
+  ]);
+  // written in the canonical form: one step per line
+  expect(readFileSync(join(casesDir(), 'search.case.json'), 'utf8')).toContain('    {"click":{"module":"login","target":"submit"},"note":"send it"}\n');
+
+  // a change dropped with Discard; another file asked for while the draft has changes asks first
+  await page.getByRole('button', { name: 'Remove step 1' }).click();
+  await expect(page.getByRole('textbox', { name: 'Target of step 3' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('textbox', { name: 'Target of step 1' })).toHaveValue('http://127.0.0.1:9/', ENGINE);
+  await page.getByRole('textbox', { name: 'Title' }).fill('Search for a word');
+  await item(page, /^float/).click();
+  await expect(page.getByText('search.case.json has changes that are not saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Stay' }).click();
+  await expect(page.getByRole('heading', { name: /search\.case\.json/ })).toBeVisible();
+  await item(page, /^float/).click();
+  await page.getByRole('button', { name: 'Save and go on' }).click();
+  await expect(page.getByRole('heading', { name: /float\.case\.json/ })).toBeVisible(ENGINE);
+  expect(read('search.case.json')['title']).toBe('Search for a word');
+
+  await expectAccessible(page, 'the table of the steps');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'the table of the steps (dark)');
+
+  // gone again, for the tests after this one
+  await item(page, /^search/).focus();
+  await page.keyboard.press('Delete');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(said(page)).toContainText('search.case.json deleted.', ENGINE);
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});

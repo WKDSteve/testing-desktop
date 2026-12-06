@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from 'appkit-ui/client';
 import { fileName, isId, kindOf, loadedFrom, moved, newDoc, rowsFrom, treeKey, treeOf, visibleNodes } from './editor';
 import { Editor, type CasesSource } from './editor.svelte';
@@ -117,7 +117,7 @@ class FakeCases implements CasesSource {
   caseCheck(): Promise<unknown> {
     return Promise.resolve({ refused: null, problems: [] });
   }
-  caseCatalog(): Promise<unknown> {
+  caseCatalog(_engine: string): Promise<unknown> {
     return Promise.resolve({ steps: [] });
   }
   caseRename(_key: string, file: string, digest: string, to: string): Promise<unknown> {
@@ -219,5 +219,96 @@ describe('a file as read', () => {
     );
     expect(l).toEqual({ file: 'a.case.json', digest: 'sha256:1', doc: { kind: 'case' }, refused: null, problems: [{ step: 2, field: 'click', at: 'steps[2].click', message: 'x' }] });
     expect(loadedFrom({ doc: null, refused: { message: 'not JSON', at: '' } }, 'b.case.json').refused?.message).toBe('not JSON');
+  });
+});
+
+describe('the draft of an open case', () => {
+  async function opened(): Promise<{ source: FakeCases; editor: Editor }> {
+    const source = folder();
+    source.put('a.case.json', { ...newDoc('case', 'a', 'A', 'browser'), steps: [{ open: 'x' }, { click: '#b' }] });
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    await editor.openFile('a.case.json');
+    return { source, editor };
+  }
+
+  it('edits steps with keys that follow them, and asks the core about the draft', async () => {
+    const { source, editor } = await opened();
+    const keys = [...editor.stepKeys];
+    expect(editor.dirty).toBe(false);
+    editor.moveStep(0, 1);
+    expect(editor.steps).toEqual([{ click: '#b' }, { open: 'x' }]);
+    expect(editor.stepKeys).toEqual([keys[1], keys[0]]);
+    editor.insertSteps(1, [{ wait: 'y' }]);
+    editor.removeStep(0);
+    expect(editor.steps).toEqual([{ wait: 'y' }, { open: 'x' }]);
+    expect(editor.dirty).toBe(true);
+    // what the core says of the draft; an answer for an older draft is dropped
+    let answer: (v: unknown) => void = () => {};
+    source.caseCheck = () => new Promise((resolve) => (answer = resolve));
+    const asked = editor.checkNow();
+    editor.setStep(0, { wait: 'z' });
+    answer({ problems: [{ step: 1, field: 'wait', at: 'steps[1].wait', message: 'old' }], refused: null });
+    await asked;
+    expect(editor.checked.problems).toEqual([]);
+    source.caseCheck = () => Promise.resolve({ problems: [{ step: 1, field: 'wait', at: 'steps[1].wait', message: 'now' }], refused: null });
+    await editor.checkNow();
+    expect(editor.checked.problems.map((p) => p.message)).toEqual(['now']);
+  });
+
+  it('saves on the digest it read, and says so when the file changed since', async () => {
+    const { source, editor } = await opened();
+    editor.setHead('title', 'Alpha');
+    expect(await editor.save()).toBe(true);
+    expect(source.docs.get('a.case.json')?.doc['title']).toBe('Alpha');
+    expect(editor.dirty).toBe(false);
+    expect(editor.done).toEqual({ what: 'saved', file: 'a.case.json' });
+    // another hand wrote the file: the save is refused and the draft stays
+    source.put('a.case.json', newDoc('case', 'a', 'Other', 'browser'));
+    editor.setHead('title', 'Mine');
+    expect(await editor.save()).toBe(false);
+    expect(editor.error?.code).toBe('changed');
+    expect(editor.draft?.['title']).toBe('Mine');
+    expect(editor.dirty).toBe(true);
+    // a rename or a delete of the file would lose the draft: refused
+    expect(await editor.rename('a.case.json', 'b2')).toBe(false);
+    expect(editor.error?.code).toBe('unsaved');
+    await editor.discard();
+    expect(editor.draft?.['title']).toBe('Other');
+    expect(editor.dirty).toBe(false);
+  });
+
+  it('asks before another file opens over changes, and does what the person chose', async () => {
+    const { source, editor } = await opened();
+    editor.setHead('title', 'Changed');
+    await editor.openFile('b.case.json');
+    expect(editor.leaving).toBe('b.case.json');
+    expect(editor.open?.file).toBe('a.case.json');
+    await editor.leave('stay');
+    expect(editor.open?.file).toBe('a.case.json');
+    expect(editor.dirty).toBe(true);
+    await editor.openFile('b.case.json');
+    await editor.leave('save');
+    expect(source.docs.get('a.case.json')?.doc['title']).toBe('Changed');
+    expect(editor.open?.file).toBe('b.case.json');
+    editor.setHead('title', 'Dropped');
+    await editor.openFile('a.case.json');
+    await editor.leave('drop');
+    expect(editor.open?.file).toBe('a.case.json');
+    expect(source.docs.get('b.case.json')?.doc['title']).toBe('B');
+  });
+
+  it('reads the catalog of the engine of the case once, and again for a new engine', async () => {
+    const { source, editor } = await opened();
+    const asked: string[] = [];
+    source.caseCatalog = (engine: string) => {
+      asked.push(engine);
+      return Promise.resolve({ engine, engines: [engine], steps: [{ action: 'ask', fields: [] }] });
+    };
+    editor.setHead('engine', 'manual');
+    await vi.waitFor(() => expect(editor.catalog?.engine).toBe('manual'));
+    editor.setHead('engine', 'manual');
+    await editor.catalogFor('manual');
+    expect(asked).toEqual(['manual']);
   });
 });

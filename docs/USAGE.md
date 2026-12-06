@@ -235,6 +235,18 @@ through.
 - Drag a case onto a run list to add it at the end, or onto a case of the list to put it before that one.
 - A rename takes the files that name the file along: the run lists that run a case, the cases whose steps use a module.
 
+A test case opens as the table of its steps: per row the **action** (a dropdown of the actions the case's engine can
+run, from the catalog of testing.nvim), its **target** or expression, the **value** (`fill`, `set`), the **further
+fields** of the action (`timeout`, the limits of `measure`, ...) and a **note**. Where a field takes a target, a
+dropdown offers the targets of the modules of the case's engine (`login › user`); *own* lets you type a selector,
+`{"role":"button","name":"OK"}` or a name. **Add step** puts a step of the chosen action at the end, the buttons of a
+row move it or take it out, and the head of the case has its title and engine.
+
+What the core finds wrong is marked at its cell while you edit, before anything is saved (a field the action needs, a
+value of the wrong type, a target of a module that is not there); a word in a number field is not taken at all.
+**Save** writes the case (a case with problems is saved too, and says how many it has), **Discard changes** reads it
+again. Opening another file while a case has unsaved changes asks whether to save them, drop them or stay.
+
 Every change is a file the hub writes through its core; committing it stays with Git, as for any other file.
 
 The test cases of a repository (`testing-case/1` of testing.nvim, the files `TESTS/cases/<id>.case.json`, the modules

@@ -430,6 +430,26 @@ export class App extends Reader {
   }
 
   /**
+   * Run the cases of an execution list of the open repository, in the order of the list, through the engine; the page
+   * follows the run until it ends (the editor shows how each case ended). False when the hub refused the start.
+   */
+  async runList(list: string): Promise<boolean> {
+    const key = this.openKey;
+    if (key === null) return false;
+    this.runFailure = null;
+    try {
+      const doc = await this.env.hub.runList(key, list);
+      if (!this.live) return false;
+      this.run = runFrom(doc).run;
+      void this.followRun();
+      return true;
+    } catch (error) {
+      if (this.live) this.runFailure = messageOf(error);
+      return false;
+    }
+  }
+
+  /**
    * Abort the run under way (the hub ends the engine and everything it started); the page follows it to its end.
    * A run that ended in between is not a failure of the page: it reads where the run stands.
    */

@@ -146,6 +146,9 @@ pub enum What {
     File(String),
     /// The test sheets that name this task.
     Task(String),
+    /// The test cases of an execution list of `TESTS/cases` (its file name, checked by [`is_list_file`]), in the
+    /// order of the list.
+    List(String),
 }
 
 impl What {
@@ -156,6 +159,7 @@ impl What {
             Self::Suite => "suite",
             Self::File(_) => "file",
             Self::Task(_) => "task",
+            Self::List(_) => "list",
         }
     }
 
@@ -189,6 +193,15 @@ impl What {
                 "--root".into(),
                 root.into(),
                 // The last line of the engine's stdout is then its own document of the run ([`sheet_result`]).
+                "--result".into(),
+            ]),
+            Self::List(file) => args.extend([
+                "sheets".into(),
+                "run".into(),
+                "--list".into(),
+                root.join("TESTS").join("cases").join(file).into(),
+                "--root".into(),
+                root.into(),
                 "--result".into(),
             ]),
         }
@@ -330,6 +343,47 @@ pub fn sheet_result(output: &str) -> Option<Value> {
     })
 }
 
+/// Is this the file name of an execution list of `TESTS/cases`: `<id>.list.json`, a plain name in the folder itself.
+#[must_use]
+pub fn is_list_file(name: &str) -> bool {
+    name.len() <= 200
+        && !name.starts_with(['-', '.'])
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        && matches!(
+            testcase_core::check::Kind::of_file(name),
+            Some((testcase_core::check::Kind::List, _))
+        )
+}
+
+/// The cases of a run of a list from the engine's document: `id` and `status` of each sheet, in the order they ran.
+/// An id that is no plain id or a status that is no word of the contract is left out. `null` without a document.
+#[must_use]
+pub fn cases_of(result: Option<&Value>) -> Value {
+    let Some(sheets) = result.and_then(|doc| doc["sheets"].as_array()) else {
+        return Value::Null;
+    };
+    let plain = |id: &str| {
+        (1..=200).contains(&id.len())
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    };
+    Value::Array(
+        sheets
+            .iter()
+            .filter_map(|s| {
+                let id = s["id"].as_str().filter(|id| plain(id))?;
+                let status = s["status"]
+                    .as_str()
+                    .filter(|w| matches!(*w, "pass" | "fail" | "skip"))?;
+                Some(json!({ "id": id, "status": status }))
+            })
+            .collect(),
+    )
+}
+
 /// The verdict of a run: that of its exit code, read with the engine's document where there is one. The engine ends
 /// with exit 1 for a red sheet and for a task it could not write alike; when it says no sheet is red and the task was
 /// not written, the verdict is `not_written`, not `red`.
@@ -448,7 +502,7 @@ impl Launch {
         let run = guard.as_ref().map(|r| {
             // What the engine said of a task's sheets, once they ended.
             let result = match &r.what {
-                What::Task(_) if !r.running => r.document.doc.clone(),
+                What::Task(_) | What::List(_) if !r.running => r.document.doc.clone(),
                 _ => None,
             };
             let mut v = json!({
@@ -469,6 +523,14 @@ impl Launch {
                     // What became of the task's block and whether a sheet is red, as the engine said it. A
                     // device hears both: words of the engine, no text and no path.
                     v["block"] = block_of(result.as_ref(), task).unwrap_or(Value::Null);
+                    v["sheets_red"] = result
+                        .as_ref()
+                        .map_or(Value::Null, |doc| doc["red"].clone());
+                }
+                What::List(file) => {
+                    v["list"] = json!(file);
+                    // Each case of the list with its result, in the order they ran: the words of the engine only.
+                    v["cases"] = cases_of(result.as_ref());
                     v["sheets_red"] = result
                         .as_ref()
                         .map_or(Value::Null, |doc| doc["red"].clone());
@@ -611,7 +673,7 @@ impl Launch {
             let Some(r) = guard.as_mut().filter(|r| r.id == id) else {
                 return;
             };
-            let sheets = stdout && matches!(r.what, What::Task(_));
+            let sheets = stdout && matches!(r.what, What::Task(_) | What::List(_));
             let n = match read {
                 Ok(0) | Err(_) => {
                     if sheets {

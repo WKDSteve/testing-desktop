@@ -58,6 +58,7 @@
   function runWhat(run: RunView): string {
     if (run.what === 'file') return t('run.what.file', { file: shown(run.file) ?? '' });
     if (run.what === 'task') return t('run.what.task', { task: shown(run.task) ?? '' });
+    if (run.what === 'list') return t('run.what.list', { list: shown(run.list) ?? '' });
     return t(`run.what.${run.what}` as Key);
   }
 </script>

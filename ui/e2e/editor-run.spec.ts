@@ -84,3 +84,34 @@ test('a test case runs from the editor: a breakpoint stops it, each step shows w
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
+
+// all.list.json of alpha.nvim runs green.case.json, then count.case.json, through `testing sheets run --list`.
+test('an execution list runs its cases in its order: the list and each case say how they ended', async ({ page }) => {
+  const seen = await watch(page);
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'alpha.nvim' }).click();
+  await page.getByRole('button', { name: 'Edit test cases' }).click(ENGINE);
+  await page.getByRole('treeitem', { name: /^all/ }).first().click(ENGINE);
+  await expect(page.getByRole('heading', { name: /all\.list\.json/ })).toBeVisible(ENGINE);
+
+  const group = page.getByRole('group', { name: 'Run the list' });
+  const start = group.getByRole('button', { name: 'Run the list' });
+  await expect(start).toBeEnabled(ENGINE);
+  await start.click();
+  await expect(group.getByRole('status')).toHaveText('Last run of the list: red.', ENGINE);
+  await expect(page.locator('ol.cases > li')).toHaveText([/^\s*green\s+passed\s*$/, /^\s*count\s+failed\s*$/]);
+  await expect(start).toBeEnabled();
+  await expectAccessible(page, 'the last run of an execution list');
+
+  // the case says how it ended in the run of the list
+  await page.getByRole('treeitem', { name: /^count/ }).first().click();
+  await expect(page.getByRole('heading', { name: /count\.case\.json/ })).toBeVisible(ENGINE);
+  await expect(page.getByText('In the last run of the list all.list.json: failed.')).toBeVisible();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a case in the last run of a list (dark)');
+
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});

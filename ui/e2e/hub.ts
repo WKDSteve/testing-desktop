@@ -83,6 +83,19 @@ export const COUNT_CASE = {
   ],
 };
 
+/** A green test case of alpha.nvim, for the run of an execution list: one step that holds. */
+export const GREEN_CASE = {
+  schema: 'testing-case/1',
+  kind: 'case',
+  id: 'green',
+  title: 'green',
+  engine: 'rpc',
+  steps: [{ expect: 'true', note: 'holds' }],
+};
+
+/** An execution list of alpha.nvim: the green case, then the one that fails. */
+export const ALL_LIST = { schema: 'testing-case/1', kind: 'list', id: 'all', title: 'all', cases: ['green', 'count'] };
+
 /** The files of `TESTS/cases` of beta.nvim (from `crates/testcase-core/tests/fixtures`), for the editor. */
 export const CASE_FIXTURES = ['login.module.json', 'sign-in.case.json', 'float.case.json', 'smoke.list.json'] as const;
 
@@ -185,6 +198,8 @@ function fill(root: string): { root: string; config: string } {
   // A test case of alpha.nvim, for a run from the editor.
   mkdirSync(join(repos, 'alpha.nvim', 'TESTS', 'cases'), { recursive: true });
   writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'cases', 'count.case.json'), `${JSON.stringify(COUNT_CASE, null, 2)}\n`);
+  writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'cases', 'green.case.json'), `${JSON.stringify(GREEN_CASE, null, 2)}\n`);
+  writeFileSync(join(repos, 'alpha.nvim', 'TESTS', 'cases', 'all.list.json'), `${JSON.stringify(ALL_LIST, null, 2)}\n`);
   // The test cases of beta.nvim for the editor: the examples of the schema, as testing-desktop's core reads them.
   const cases = join(repos, 'beta.nvim', 'TESTS', 'cases');
   mkdirSync(cases, { recursive: true });

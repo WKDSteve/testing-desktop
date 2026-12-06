@@ -133,6 +133,11 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.postJson<unknown>(this.route('run/start'), file === undefined ? { key } : { key, file });
   }
 
+  /** Run the test cases of an execution list of `TESTS/cases` (`<id>.list.json`), in its order, through the engine. */
+  runList(key: string, list: string): Promise<unknown> {
+    return this.postJson<unknown>(this.route('run/list'), { key, list });
+  }
+
   /** Abort the run under way: it ends as stopped, with every process it started. */
   runAbort(): Promise<unknown> {
     return this.postJson<unknown>(this.route('run/abort'), {});

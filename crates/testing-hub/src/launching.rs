@@ -5,7 +5,9 @@
 //!   repository, or its spec files of one name; the PC only;
 //! * `GET run/task-sheets?task=<area/slug>[&key=<key>]`: the sheets of the repository of a task that name the task;
 //! * `POST run/task` `{ "task": "<area/slug>", "key"?: "<key of the fleet>" }`: run those sheets; for a paired device
-//!   at the level `trigger`, confirmed on the device (`phone::DEVICE_ROUTES`).
+//!   at the level `trigger`, confirmed on the device (`phone::DEVICE_ROUTES`);
+//! * `POST run/list` `{ "key": "<key of the fleet>", "list": "<id>.list.json" }`: the test cases of an execution list
+//!   of `TESTS/cases`, in its order (`testing sheets run --list`); the PC only.
 //!
 //! The repository of a task is a row of the fleet the hub holds: the one named by `key`, else the one whose name is
 //! the area of the task (where the engine looks for the sheets of a task too, `$REPOS_DIR/<area>`). The hub holds the
@@ -24,7 +26,9 @@ use axum::Extension;
 use serde_json::{json, Value};
 
 use crate::engine::is_repo_key;
-use crate::launch::{is_file_text, is_task_id, task_area, task_sheets, StartError, What};
+use crate::launch::{
+    is_file_text, is_list_file, is_task_id, task_area, task_sheets, StartError, What,
+};
 use crate::routes::Shared;
 use crate::stepping::{object_of, root_of};
 
@@ -278,4 +282,42 @@ pub(crate) async fn task(State(st): State<Arc<Shared>>, body: Bytes) -> Response
         );
     }
     launch(&st, &key, What::Task(task.to_owned()), root).await
+}
+
+/// `POST /api/testing/run/list`.
+pub(crate) async fn list(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let map = match object_of(&body) {
+        Ok(map) => map,
+        Err(r) => return *r,
+    };
+    if let Err(r) = fields(&map, &["key", "list"]) {
+        return *r;
+    }
+    let Ok(Some(key)) = optional(&map, "key", is_repo_key) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_key",
+            "key must be a key of the fleet",
+        );
+    };
+    let Ok(Some(list)) = optional(&map, "list", is_list_file) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_list",
+            "list must be the name of an execution list of TESTS/cases, <id>.list.json",
+        );
+    };
+    if !st.rt().launch.available() {
+        return unavailable();
+    }
+    let root = match root_of(&st, key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    // the list must be there: the engine would say so too, but only after it started
+    let path = root.join("TESTS").join("cases").join(list);
+    if !tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
+        return error_body(StatusCode::NOT_FOUND, "no_list", "no such execution list");
+    }
+    launch(&st, key, What::List(list.to_owned()), root).await
 }

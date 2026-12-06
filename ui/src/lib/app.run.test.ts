@@ -54,6 +54,14 @@ function hub() {
       polls = 0;
       return json({ schema: 1, kind: 'hub.run', available: true, run }, 202);
     }
+    if (path === '/api/testing/run/list' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { key: string; list: string };
+      posts.push({ path, body });
+      if (body.list === 'gone.list.json') return json({ error: { code: 'no_list', message: 'no such execution list' } }, 404);
+      run = { id: 3, key: body.key, what: 'list', list: body.list, running: true, exit: null, verdict: null, output: '' };
+      polls = 0;
+      return json({ schema: 1, kind: 'hub.run', available: true, run }, 202);
+    }
     if (path === '/api/testing/run/abort' && init?.method === 'POST') {
       posts.push({ path, body: JSON.parse(String(init.body)) as unknown });
       if (!run?.['running']) return json({ error: { code: 'not_running', message: 'no run is under way' } }, 409);
@@ -118,6 +126,18 @@ describe('a run through the engine on the page', () => {
     setRun({ id: 9, key: 'other-0123456789ab', what: 'suite', running: true });
     await app.runStart();
     expect(app.runFailure).toContain('under way');
+  });
+
+  it('runs an execution list with its key and name, follows it, and says why a start was refused', async () => {
+    const { app, posts } = await opened();
+    expect(await app.runList('smoke.list.json')).toBe(true);
+    expect(posts).toEqual([{ path: '/api/testing/run/list', body: { key: KEY, list: 'smoke.list.json' } }]);
+    expect(app.run?.what).toBe('list');
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(app.run?.running).toBe(false);
+    expect(await app.runList('gone.list.json')).toBe(false);
+    expect(app.runFailure).toBe('no_list: no such execution list');
   });
 
   it('aborts the run under way with a body that names nothing, and follows it to stopped', async () => {
@@ -214,7 +234,7 @@ describe('the state of a run', () => {
     expect(runFrom(null)).toEqual({ available: false, run: null });
     expect(runFrom({ available: true, run: null })).toEqual({ available: true, run: null });
     const s = runFrom({ available: true, run: { id: 2, key: 'k', what: 'weird', running: false, exit: 0, verdict: 'green', output: 7 } });
-    expect(s.run).toEqual({ id: 2, key: 'k', what: 'other', file: null, task: null, running: false, verdict: 'green', exit: 0, output: '', block: null });
+    expect(s.run).toEqual({ id: 2, key: 'k', what: 'other', file: null, task: null, list: null, cases: null, running: false, verdict: 'green', exit: 0, output: '', block: null });
     // What became of the task's block: the engine's word and whether it stands; nothing that is not a plain word.
     const block = (b: unknown, running = false) => runFrom({ run: { what: 'task', running, block: b } }).run?.block;
     expect(block({ outcome: 'failed', written: false })).toEqual({ outcome: 'failed', written: false });
@@ -227,6 +247,20 @@ describe('the state of a run', () => {
     // A verdict of a run that still runs is none.
     expect(runFrom({ run: { running: true, verdict: 'green' } }).run?.verdict).toBeNull();
     expect(runFrom({ run: { running: false, verdict: 'purple' } }).run?.verdict).toBeNull();
+  });
+
+  it('takes the cases of a run of a list that ended, each with a word of the contract', () => {
+    const cases = [{ id: 'a', status: 'pass' }, { id: 'b', status: 'fail' }, { id: 'c', status: 'maybe' }, { status: 'pass' }, 'x', { id: 'd', status: 'skip' }];
+    const ended = runFrom({ run: { what: 'list', list: 'smoke.list.json', running: false, verdict: 'red', cases } }).run;
+    expect(ended?.what).toBe('list');
+    expect(ended?.list).toBe('smoke.list.json');
+    expect(ended?.cases).toEqual([
+      { id: 'a', status: 'pass' },
+      { id: 'b', status: 'fail' },
+      { id: 'd', status: 'skip' },
+    ]);
+    expect(runFrom({ run: { what: 'list', running: true, cases } }).run?.cases).toBeNull();
+    expect(runFrom({ run: { what: 'list', running: false, cases: 'x' } }).run?.cases).toBeNull();
   });
 
   it('checks a file text as the hub does', () => {

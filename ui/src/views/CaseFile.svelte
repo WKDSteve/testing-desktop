@@ -7,6 +7,7 @@
   import { shown } from '../lib/model';
   import type { App } from '../lib/app.svelte';
   import { statusOf, marksOf, type StepStatus } from '../lib/step';
+  import type { CaseResult } from '../lib/run';
   import CaseRun from './CaseRun.svelte';
   import ModuleTable from './ModuleTable.svelte';
   import StepTable from './StepTable.svelte';
@@ -31,6 +32,43 @@
   // A breakpoint set or taken away while the run of this file is under way goes to it as well.
   function onBreak(n: number, on: boolean): void {
     if (ours && app.step.running) void app.stepCommand({ command: on ? 'break' : 'clear', n });
+  }
+
+  // The last run of an execution list of this repository, when the hub holds one: how each case of it ended.
+  const listRun = $derived(app.run?.what === 'list' && app.run.key === editor.key ? app.run : null);
+  // this list's run, for the view of a list
+  const ownRun = $derived(listRun?.list === loaded?.file ? listRun : null);
+  let listStarting = $state(false);
+  // why the last start of this view was refused, until the next start
+  let refusedStart = $state<{ file: string; message: string } | null>(null);
+  const listRefused = $derived(refusedStart?.file === loaded?.file ? refusedStart.message : null);
+  const resultOf = (id: string): CaseResult | null => ownRun?.cases?.find((c) => c.id === id)?.status ?? null;
+  // a case of the open file in the last run of a list: how it ended there
+  const caseInList = $derived.by((): { list: string; status: CaseResult } | null => {
+    const id = typeof doc?.['id'] === 'string' ? doc['id'] : null;
+    const found = id !== null ? listRun?.cases?.find((c) => c.id === id) : undefined;
+    return found && listRun?.list ? { list: listRun.list, status: found.status } : null;
+  });
+  const listLine = $derived.by((): { text: string; tone: string } | null => {
+    if (listStarting) return { text: t('editor.list.run.running'), tone: 'muted' };
+    if (app.run?.running && !ownRun) return { text: t('editor.list.run.busy'), tone: 'muted' };
+    if (ownRun?.running) return { text: t('editor.list.run.running'), tone: 'muted' };
+    if (listRefused !== null) return { text: t('editor.list.run.refused', { message: shown(listRefused) ?? '' }), tone: 'bad' };
+    if (ownRun?.verdict) {
+      return { text: t('editor.list.run.ended', { verdict: t(`run.verdict.${ownRun.verdict}` as Key) }), tone: ownRun.verdict === 'green' ? 'ok' : 'bad' };
+    }
+    return null;
+  });
+  async function runList(): Promise<void> {
+    if (!loaded) return;
+    listStarting = true;
+    const file = loaded.file;
+    refusedStart = null;
+    try {
+      if (!(await app.runList(file))) refusedStart = { file, message: app.runFailure ?? '' };
+    } finally {
+      listStarting = false;
+    }
   }
 
   const checkText = $derived.by((): string => {
@@ -61,6 +99,11 @@
       {@render problemList()}
     {:else if kind === 'case' && loaded}
       <CaseRun {app} {editor} file={loaded.file} {t} />
+      {#if caseInList}
+        <p class="muted">
+          {t('editor.case.last_in_list', { list: caseInList.list, result: t(`editor.list.result.${caseInList.status}` as Key) })}
+        </p>
+      {/if}
       <StepTable {editor} run={runOf} onbreak={onBreak} {t} />
     {:else if kind === 'module'}
       <ModuleTable {editor} {t} />
@@ -70,9 +113,25 @@
       {#if casesOf(doc).length === 0}
         <p class="muted">{t('editor.list.empty')}</p>
       {:else}
+        <div class="bar" role="group" aria-label={t('editor.list.run.group')}>
+          <button
+            type="button"
+            class="primary"
+            disabled={listStarting || app.run?.running === true || !app.hasStep}
+            data-hint={t('hint.form.editor.list.run')}
+            onclick={() => void runList()}>{t('editor.list.run')}</button
+          >
+          <span class={listLine?.tone ?? 'muted'} role="status">{listLine?.text ?? ''}</span>
+        </div>
         <ol class="cases">
           {#each casesOf(doc) as id, i (`${i}:${id}`)}
-            <li translate="no">{id}</li>
+            {@const result = resultOf(id)}
+            <li>
+              <span translate="no">{id}</span>
+              {#if ownRun?.cases}
+                <span class={['result', result ?? 'none']}>{t(`editor.list.result.${result ?? 'none'}` as Key)}</span>
+              {/if}
+            </li>
           {/each}
         </ol>
       {/if}
@@ -141,6 +200,23 @@
     border-color: var(--accent);
   }
   .muted {
+    color: var(--muted);
+  }
+  .ok {
+    color: var(--ok);
+  }
+  .result {
+    margin-inline-start: 0.5rem;
+    font-size: 0.9em;
+  }
+  .result.pass {
+    color: var(--ok);
+  }
+  .result.fail {
+    color: var(--bad);
+  }
+  .result.skip,
+  .result.none {
     color: var(--muted);
   }
   .warn {

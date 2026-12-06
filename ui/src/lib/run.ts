@@ -3,7 +3,10 @@
 // its result is where every run of the engine leaves it, and the page reads it with the repository again.
 
 /** The kind of a run; `other` is what a paired device is told of a run it may not see. */
-export type RunWhat = 'suite' | 'file' | 'task' | 'other';
+export type RunWhat = 'suite' | 'file' | 'task' | 'list' | 'other';
+
+/** How a case of an execution list ended in its run (the words of `testing-sheet-run/1`). */
+export type CaseResult = 'pass' | 'fail' | 'skip';
 
 /**
  * The verdict of an ended run, from the engine's exit code; `not_written` from its document of a task's sheets too:
@@ -17,6 +20,10 @@ export interface RunView {
   what: RunWhat;
   file: string | null;
   task: string | null;
+  /** The execution list of a run of one (`<id>.list.json`). */
+  list: string | null;
+  /** Each case of a run of a list that ended, in the order they ran; `null` before the end and for other runs. */
+  cases: { id: string; status: CaseResult }[] | null;
   running: boolean;
   verdict: RunVerdict | null;
   exit: number | null;
@@ -36,7 +43,8 @@ export interface RunState {
   run: RunView | null;
 }
 
-const WHATS: readonly RunWhat[] = ['suite', 'file', 'task', 'other'];
+const WHATS: readonly RunWhat[] = ['suite', 'file', 'task', 'list', 'other'];
+const RESULTS: readonly CaseResult[] = ['pass', 'fail', 'skip'];
 const VERDICTS: readonly RunVerdict[] = ['green', 'red', 'not_written', 'refused', 'failed', 'stopped'];
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -49,6 +57,17 @@ function blockFrom(v: unknown): RunView['block'] {
   // The hub sends a plain word; anything else is not shown as one.
   if (outcome === null || !/^[a-z_]{1,32}$/.test(outcome)) return null;
   return { outcome, written: b['written'] === true };
+}
+
+function casesFrom(v: unknown): RunView['cases'] {
+  if (!Array.isArray(v)) return null;
+  return v.flatMap((c: unknown) => {
+    if (typeof c !== 'object' || c === null) return [];
+    const o = c as Record<string, unknown>;
+    const id = text(o['id']);
+    const status = RESULTS.find((r) => r === o['status']);
+    return id !== null && status !== undefined ? [{ id, status }] : [];
+  });
 }
 
 /** The state document of the hub as the page shows it; what is not of its form is left out. */
@@ -67,6 +86,8 @@ export function runFrom(doc: unknown): RunState {
       what,
       file: text(run['file']),
       task: text(run['task']),
+      list: text(run['list']),
+      cases: run['running'] === true ? null : casesFrom(run['cases']),
       running: run['running'] === true,
       verdict: run['running'] === true ? null : verdict,
       exit: int(run['exit']),

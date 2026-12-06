@@ -49,6 +49,33 @@ if argv[1] == "sheets" then
   assert(argv[2] == "run", "fake-run: sheets run")
   local vault, task = value("--tasks"), value("--task")
   local wants_result = vim.list_contains(argv, "--result")
+  local list = value("--list")
+  if list then
+    -- `sheets run --list <file>`: the cases of the list in its order; a case whose id starts with `red` fails, and
+    -- the document carries one id that is no plain id and one status that is no word of the contract
+    local doc = vim.json.decode(table.concat(vim.fn.readfile(list), "\n"))
+    local sheets, red = {}, false
+    for _, id in ipairs(doc.cases) do
+      local status = id:match("^red") and "fail" or "pass"
+      red = red or status == "fail"
+      io.stdout:write(("sheet %s: %s\n"):format(id, status))
+      sheets[#sheets + 1] = { id = id, status = status }
+    end
+    sheets[#sheets + 1] = { id = "../escape", status = "pass" }
+    sheets[#sheets + 1] = { id = "odd", status = "maybe" }
+    if wants_result then
+      io.stdout:write(vim.json.encode({
+        schema = "testing-sheet-run/1",
+        exit = red and 1 or 0,
+        task = vim.NIL,
+        sheets = sheets,
+        red = red,
+        tasks = {},
+        written = vim.NIL,
+      }) .. "\n")
+    end
+    os.exit(red and 1 or 0)
+  end
   ---The lines of the real command, then (with `--result`) its document, then the exit code.
   local function done(exit, sheet, status, outcome, message)
     io.stdout:write(("sheet %s: %s\n"):format(sheet, status))

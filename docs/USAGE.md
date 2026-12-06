@@ -142,9 +142,10 @@ names. The routes, for a program that starts a run (the central hub, tasks mobil
 
 | Route | Body or query | Answer |
 | --- | --- | --- |
-| `GET /api/testing/run` | none | `{ "schema": 1, "kind": "hub.run", "available": bool, "run": null \| { "id", "key", "what": "suite" \| "file" \| "task", "file"?, "task"?, "running", "exit", "verdict", "started", "ended", "output", "block"?, "sheets_red"? } }` (of a task's run that ended: `block` is `null` or `{ "written": bool, "outcome": "<word of testing.nvim>" }`, `sheets_red` is `null` or whether a sheet is red; `verdict` is `green`, `red`, `not_written`, `refused`, `failed` or `stopped`); a phone sees a task's run without `output`, any other only as `{ "what": "other", "running" }` |
+| `GET /api/testing/run` | none | `{ "schema": 1, "kind": "hub.run", "available": bool, "run": null \| { "id", "key", "what": "suite" \| "file" \| "task" \| "list", "file"?, "task"?, "list"?, "running", "exit", "verdict", "started", "ended", "output", "block"?, "sheets_red"? } }` (of a task's run that ended: `block` is `null` or `{ "written": bool, "outcome": "<word of testing.nvim>" }`, `sheets_red` is `null` or whether a sheet is red; of a list's run that ended: `cases` is `[{ "id", "status": "pass" \| "fail" \| "skip" }]` in the order of the list, `null` while it runs; `verdict` is `green`, `red`, `not_written`, `refused`, `failed` or `stopped`); a phone sees a task's run without `output`, any other only as `{ "what": "other", "running" }` |
 | `POST /api/testing/run/start` | `{ "key": "<key of the fleet>", "file"?: "<part of a spec file name>" }` | `202` and the state; `409 busy` while a run is under way. The PC only |
 | `POST /api/testing/run/abort` | `{}` | `202` and the state (the run may still be on its way down; `run` says when it ended, with the verdict `stopped`); `409 not_running`. The PC only |
+| `POST /api/testing/run/list` | `{ "key": "<key of the fleet>", "list": "<id>.list.json" }` | `202` and the state; `400 bad_key`, `400 bad_list` (no plain file name of a run list), `404 no_list`, `409 busy`. The PC only |
 | `GET /api/testing/run/task-sheets` | `?task=<area>/<slug>[&key=<key of the fleet>]` | `{ "schema": 1, "kind": "hub.task-sheets", "task", "key", "sheets": [<name>...] }` |
 | `POST /api/testing/run/task` | `{ "task": "<area>/<slug>", "key"?: "<key of the fleet>" }` | `202` and the state (with a [vault of the tasks](#the-result-of-a-tasks-sheets-in-the-task) the run also writes into the task); `404 no_sheet` (no sheet names the task), `404 no_repo`, `409 ambiguous` (name the repository with `key`), `409 busy`. A phone at the level `trigger`, with `x-device-confirm` |
 
@@ -257,6 +258,12 @@ stands (pass, fail, next, not run), and a red step says why under its action. Th
 breakpoint: the run stops before that step (**Continue** runs on). Breakpoints belong to the page, not to the file. A
 case with unsaved changes does not run, since the run reads the file; one run at a time per hub, so the buttons wait
 while another runs. A step that asks a question is answered in the panel of the run (**Answer in the run panel**).
+
+**Running a run list.** **Run the list** on an open run list runs every case it names, one after the other in its
+order, through testing.nvim (`testing sheets run --list <file> --result`), as a run of the hub like a suite (one run
+at a time, **Abort the run** ends it). When it has ended, the list says how the run went and each case of it how it
+ended (passed, failed, skipped, not run), as testing.nvim's document of the run says; a case opened from the tree
+says how it ended in the last run of a list. A list runs the files as they are saved.
 
 What the core finds wrong is marked at its cell while you edit, before anything is saved (a field the action needs, a
 value of the wrong type, a target of a module that is not there); a word in a number field is not taken at all.

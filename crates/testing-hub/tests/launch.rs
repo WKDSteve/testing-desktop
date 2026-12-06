@@ -438,6 +438,83 @@ async fn the_hub_knows_the_sheets_of_a_task_and_runs_only_those() {
 }
 
 #[tokio::test]
+async fn an_execution_list_runs_its_cases_in_its_order_and_says_how_each_ended() {
+    let Some(program) = program_or_skip() else {
+        return;
+    };
+    let fx = Fixture::new();
+    let cases = fx.root().join("TESTS").join("cases");
+    std::fs::create_dir_all(&cases).unwrap();
+    std::fs::write(
+        cases.join("smoke.list.json"),
+        r#"{ "schema": "testing-case/1", "kind": "list", "id": "smoke", "title": "Smoke", "cases": ["b", "red-a", "c"] }"#,
+    )
+    .unwrap();
+    let hub = start_hub(&fx, Some(program)).await;
+    // What is no name of a list in the folder never reaches the engine.
+    for body in [
+        json!({ "key": KEY }),
+        json!({ "key": KEY, "list": "smoke" }),
+        json!({ "key": KEY, "list": "smoke.case.json" }),
+        json!({ "key": KEY, "list": "../smoke.list.json" }),
+        json!({ "key": KEY, "list": "sub/smoke.list.json" }),
+        json!({ "key": KEY, "list": "-x.list.json" }),
+        json!({ "key": KEY, "list": "smoke.list.json", "root": "/elsewhere" }),
+        json!({ "key": "zeta", "list": "smoke.list.json" }),
+    ] {
+        let r = hub.post("run/list", &body).await;
+        assert_eq!(r.status, 400, "{body}: {r:?}");
+    }
+    let r = hub
+        .post("run/list", &json!({ "key": KEY, "list": "gone.list.json" }))
+        .await;
+    assert_eq!(r.status, 404, "{r:?}");
+    assert_eq!(r.json()["error"]["code"], "no_list");
+    assert!(fx.argv().is_empty(), "{:?}", fx.argv());
+    // The list runs through `testing sheets run --list` with the path of its file.
+    let r = hub
+        .post(
+            "run/list",
+            &json!({ "key": KEY, "list": "smoke.list.json" }),
+        )
+        .await;
+    assert_eq!(r.status, 202, "{r:?}");
+    let state = hub.ended().await;
+    assert_eq!(state["run"]["what"], "list");
+    assert_eq!(state["run"]["list"], "smoke.list.json");
+    assert_eq!(state["run"]["verdict"], "red", "{state}");
+    assert_eq!(state["run"]["sheets_red"], true, "{state}");
+    let root = fx.root().display().to_string();
+    let list = cases.join("smoke.list.json").display().to_string();
+    assert_eq!(
+        fx.argv()[..7],
+        [
+            "sheets",
+            "run",
+            "--list",
+            list.as_str(),
+            "--root",
+            root.as_str(),
+            "--result"
+        ]
+    );
+    // each case with its result, in the order of the list; what is no plain id or no word of the contract is left out
+    assert_eq!(
+        state["run"]["cases"],
+        json!([
+            { "id": "b", "status": "pass" },
+            { "id": "red-a", "status": "fail" },
+            { "id": "c", "status": "pass" },
+        ]),
+        "{state}"
+    );
+    assert!(
+        !state["run"]["output"].as_str().unwrap().contains(&root),
+        "{state}"
+    );
+}
+
+#[tokio::test]
 async fn with_a_vault_the_sheets_of_a_task_write_into_it_and_no_other_run_does() {
     let Some(program) = program_or_skip() else {
         return;

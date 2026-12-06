@@ -117,7 +117,8 @@ export class Editor {
       this.rows = rows;
       this.lists = lists;
       this.failure = null;
-      // the open file may have changed by another hand or been renamed: read it again, or let it go
+      // the open file may have been renamed or deleted by another hand: let it go (a file the editor's own rename
+      // changed along is read again by the rename)
       if (this.open && !rows.some((r) => r.file === this.open?.file)) {
         this.open = null;
         this.draft = null;
@@ -382,6 +383,8 @@ export class Editor {
       // a draft with changes (of another file: a rename or a delete of its own file is refused) is not dropped: the
       // page asks first, as for any other file
       if (opened) await this.openFile(opened, !this.dirty);
+      // the modules may have changed with it (a module renamed, the module steps of a case along)
+      else if (this.open) await this.readModules();
       // said once the page shows the new state, not before
       this.done = { what, file: opened ?? file };
       return true;
@@ -409,14 +412,22 @@ export class Editor {
     return true;
   }
 
-  /** A file under a new id, with the lists and cases that name it. */
+  /**
+   * A file under a new id, with the lists and cases that name it. The hub may change the open file along (`along`):
+   * with changes in the draft the rename is refused (they would be written over an old digest), without them the
+   * open file is read again.
+   */
   rename(file: string, to: string): Promise<boolean> {
-    if (this.unsaved(file)) return Promise.resolve(false);
+    if (this.unsaved(this.open?.file ?? file)) return Promise.resolve(false);
     return this.change('renamed', file, async () => {
       const digest = await this.digestOf(file);
       const answer = await this.source.caseRename(this.key, file, digest, to);
       const renamed = text(answer, 'to') ?? file;
-      return this.open?.file === file ? renamed : null;
+      const listed = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['along'] : null;
+      const along: unknown[] = Array.isArray(listed) ? listed : [];
+      const open = this.open?.file;
+      if (open === file) return renamed;
+      return open !== undefined && along.includes(open) ? open : null;
     });
   }
 

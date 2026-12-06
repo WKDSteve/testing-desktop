@@ -337,6 +337,38 @@ describe('a module used in the open case', () => {
     expect(editor.error).toEqual({ code: 'module_empty', message: 'none' });
     expect(editor.steps).toHaveLength(2);
   });
+
+  it('follows a rename of the module: the open case changed along is read again, and saves on its new digest', async () => {
+    const source = folder();
+    source.put('a.case.json', { ...newDoc('case', 'a', 'A', 'browser'), steps: [{ click: { module: 'login', target: 'user' } }] });
+    source.put('login.module.json', { ...newDoc('module', 'login', 'Login', 'browser'), targets: { user: '#u' } });
+    // the hub's rename: the module under its new id, and the case that uses it rewritten (`along`)
+    source.caseRename = (_key: string, file: string, digest: string, to: string) => {
+      const held = source.docs.get(file);
+      if (held?.digest !== digest) return Promise.reject(new ApiError(409, 'changed', 'changed'));
+      source.docs.delete(file);
+      source.put(fileName('module', to), { ...held.doc, id: to });
+      source.put('a.case.json', { ...source.docs.get('a.case.json')!.doc, steps: [{ click: { module: to, target: 'user' } }] });
+      return Promise.resolve({ to: fileName('module', to), along: ['a.case.json'] });
+    };
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    await editor.openFile('a.case.json');
+
+    // with changes in the draft the rename is refused: they would be written over the old file
+    editor.setStep(0, { click: { module: 'login', target: 'user' }, note: 'x' });
+    expect(await editor.rename('login.module.json', 'form')).toBe(false);
+    expect(editor.error).toEqual({ code: 'unsaved', message: 'a.case.json' });
+    expect(source.docs.has('login.module.json')).toBe(true);
+    await editor.discard();
+
+    expect(await editor.rename('login.module.json', 'form')).toBe(true);
+    expect(editor.steps).toEqual([{ click: { module: 'form', target: 'user' } }]);
+    expect(Object.keys(editor.modules)).toEqual(['form']);
+    expect(editor.open?.digest).toBe(source.docs.get('a.case.json')!.digest);
+    editor.setStep(0, { click: { module: 'form', target: 'user' }, note: 'y' });
+    expect(await editor.save()).toBe(true);
+  });
 });
 
 describe('a draft with changes is never dropped unasked', () => {

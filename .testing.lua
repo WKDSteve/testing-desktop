@@ -1,8 +1,120 @@
 -- .testing.lua -- what the test sheets of this repository run against (testing.nvim, docs/SHEETS.md there). The sheets
 -- in TESTS/sheets only name an app; how it starts is here, under testing.nvim's trust gate. testing-desktop has no Lua
 -- spec.
+--
+-- `ci`: the pipeline of `testing ci` / `testing ci commit` (testing.nvim docs/CI.md, "Native apps") as process steps,
+-- so a commit is checked in a worktree of its own and never in the checkout other sessions work in; the steps are those
+-- of .github/workflows/ci.yml (and CLAUDE.md), in its order. `quick` is the cheap part that reaches every diff
+-- (format of both Cargo projects, the repository's own checks, svelte-check and vitest), `full` adds the builds of the
+-- page (the hub embeds ui/dist, testing mobil ui/dist-mobile) with their budgets, clippy and the Rust tests of both
+-- projects against the pinned engine, as the jobs hygiene, ui, rust and mobile. `browser` is the e2e tests of the hub
+-- and of the web page (Playwright, the Chrome of the machine): not in `full`; run it by name (`--profile=browser`).
+-- Left to the hosted CI: cargo audit / deny and the age of the locks (they ask the network), shellcheck, the release
+-- build as a window program, and the test sheets (`testing sheets run` inside `testing ci` would wait on the queue it
+-- holds).
+-- The engine: `engine` puts the checkouts of engine.lock under engine/ of the tree (tools/fetch-engine.py, the local
+-- checkouts under $REPOS_DIR as a reference), and the steps that start it get its folders and
+-- TESTING_HUB_REQUIRE_ENGINE=1: without the engine they would skip in silence. A worktree has no `target/` and no
+-- `node_modules`: start the run with CARGO_TARGET_DIR set to the target of the main checkout (cargo locks it), pnpm
+-- links from its store; ui/e2e/exe.ts finds the binary where cargo put it (no stage step). cargo and node live on
+-- Windows, not in WSL2: start a quick run with `--no-wsl`.
+
+-- On Windows pnpm is a shell script libuv cannot spawn, so the step starts the pnpm.cmd shim; elsewhere it is `pnpm`.
+local windows = package.config:sub(1, 1) == "\\"
+local pnpm = windows and "pnpm.cmd" or "pnpm"
+
+-- the pinned engine of the tree, for the steps that start it
+local engine = {
+  TESTING_ENGINE_DIR = "${root}/engine/testing.nvim",
+  LIB_NVIM_DIR = "${root}/engine/lib.nvim",
+  TASKS_NVIM_DIR = "${root}/engine/tasks.nvim",
+  TESTING_HUB_REQUIRE_ENGINE = "1",
+}
+local mobile = { "--manifest-path", "mobile/Cargo.toml" }
 
 return {
+  ci = {
+    default = "full",
+    profiles = {
+      quick = {
+        "fmt",
+        "mobile-fmt",
+        "tools-test",
+        "control-chars",
+        "rolling-workflow",
+        "color-literals",
+        "process-starts",
+        "appkit-pin",
+        "mobile-appkit-pin",
+        "ui-install",
+        "ui-check",
+        "ui-test",
+      },
+      full = {
+        "quick",
+        "ui-build",
+        "dist-size",
+        "mobile-build",
+        "mobile-dist-size",
+        "clippy",
+        "engine",
+        "rust-test",
+        "mobile-clippy",
+        "mobile-test",
+      },
+      -- web-e2e also checks the page of the phone (e2e-web/mobile.spec.ts), so it needs ui/dist-mobile
+      browser = { "ui-install", "ui-build", "engine", "build", "e2e", "mobile-build", "web-build", "web-e2e" },
+    },
+    steps = {
+      fmt = { run = { "cargo", "fmt", "--all", "--check" } },
+      ["mobile-fmt"] = { run = { "cargo", "fmt", mobile[1], mobile[2], "--check" } },
+      ["tools-test"] = {
+        run = { "python", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py" },
+        timeout = "5m",
+      },
+      ["control-chars"] = { run = { "python", "tools/check-control-chars.py" }, timeout = "2m" },
+      ["rolling-workflow"] = { run = { "python", "tools/check-rolling-workflow.py" }, timeout = "2m" },
+      ["color-literals"] = {
+        run = { "python", "tools/check-color-literals.py", "--tokens", "ui/src/palette.css" },
+        timeout = "2m",
+      },
+      ["process-starts"] = { run = { "python", "tools/check-process-starts.py" }, timeout = "2m" },
+      ["appkit-pin"] = { run = { "python", "tools/check-appkit-pin.py" }, timeout = "2m" },
+      ["mobile-appkit-pin"] = {
+        run = { "python", "tools/check-appkit-pin.py", "--lock", "mobile/Cargo.lock" },
+        timeout = "2m",
+      },
+      ["ui-install"] = {
+        run = { pnpm, "--dir", "ui", "install", "--frozen-lockfile", "--prefer-offline" },
+        timeout = "10m",
+      },
+      ["ui-check"] = { run = { pnpm, "--dir", "ui", "check" }, timeout = "10m" },
+      ["ui-test"] = { run = { pnpm, "--dir", "ui", "test" }, timeout = "15m" },
+      ["ui-build"] = { run = { pnpm, "--dir", "ui", "build" }, timeout = "10m" },
+      -- the budgets of .github/workflows/ci.yml (job ui), with their reasons there
+      ["dist-size"] = { run = { "python", "tools/check-dist-size.py", "ui/dist", "--budget", "385" }, timeout = "2m" },
+      ["mobile-build"] = { run = { pnpm, "--dir", "ui", "mobile:build" }, timeout = "10m" },
+      ["mobile-dist-size"] = {
+        run = { "python", "tools/check-dist-size.py", "ui/dist-mobile", "--budget", "455" },
+        timeout = "2m",
+      },
+      clippy = {
+        run = { "cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings" },
+        timeout = "40m",
+      },
+      engine = { run = { "python", "tools/fetch-engine.py" }, timeout = "10m" },
+      ["rust-test"] = { run = { "cargo", "test", "--workspace", "--locked" }, env = engine, timeout = "40m" },
+      ["mobile-clippy"] = {
+        run = { "cargo", "clippy", mobile[1], mobile[2], "--all-targets", "--locked", "--", "-D", "warnings" },
+        timeout = "40m",
+      },
+      ["mobile-test"] = { run = { "cargo", "test", mobile[1], mobile[2], "--locked" }, timeout = "40m" },
+      build = { run = { "cargo", "build", "--locked" }, timeout = "30m" },
+      e2e = { run = { pnpm, "--dir", "ui", "e2e" }, env = engine, timeout = "30m" },
+      ["web-build"] = { run = { pnpm, "--dir", "ui", "web:build" }, timeout = "10m" },
+      ["web-e2e"] = { run = { pnpm, "--dir", "ui", "web:e2e" }, timeout = "30m" },
+    },
+  },
   sheets = {
     -- the Chrome of the machine, as the e2e tests; playwright-core comes at the version of ui/pnpm-lock.yaml
     browser = { playwright_dir = "ui", channel = "chrome" },

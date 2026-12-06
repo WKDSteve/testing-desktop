@@ -99,12 +99,15 @@ pub fn cli_config(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of `testing-export/1` this hub makes. The seam reads the flags of each entry; it knows
 /// no call by name. The kinds have no prefix: testing.nvim's documents are `fleet`, `repo`, `hello`
-/// and, for `finding`, `findings` (all findings of a repository in one document).
-static SPECS: [MethodSpec; 4] = [
+/// and, for `finding`, `findings` (all findings of a repository in one document), and `cases` (the files of
+/// `TESTS/cases` that differ from the last commit). `cases` is not a capability the hub needs: an engine without it
+/// leaves the editor without the mark of a file not committed.
+static SPECS: [MethodSpec; 5] = [
     MethodSpec::bare("hello", "hello"),
     MethodSpec::read("fleet", "fleet"),
     MethodSpec::read("repo", "repo"),
     MethodSpec::read("finding", "findings"),
+    MethodSpec::read("cases", "cases"),
 ];
 
 /// The calls of the testing engine, by name.
@@ -116,9 +119,16 @@ impl Calls {
     pub const Fleet: Method = Method::new(&SPECS[1]);
     pub const Repo: Method = Method::new(&SPECS[2]);
     pub const Finding: Method = Method::new(&SPECS[3]);
+    pub const Cases: Method = Method::new(&SPECS[4]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 4] = [Self::Hello, Self::Fleet, Self::Repo, Self::Finding];
+    pub const ALL: [Method; 5] = [
+        Self::Hello,
+        Self::Fleet,
+        Self::Repo,
+        Self::Finding,
+        Self::Cases,
+    ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
     #[must_use]
@@ -183,6 +193,13 @@ impl Ask {
         map.remove("export");
         map.insert("repo".to_owned(), json!(key));
         Value::Object(map)
+    }
+
+    /// The request of `cases` for the repository with this key of `fleet`: the key alone (the engine takes nothing
+    /// else for it; the answer has file names below `TESTS/cases` only).
+    #[must_use]
+    pub fn cases(key: &str) -> Value {
+        json!({ "repo": key })
     }
 
     fn ask_metrics(&self, map: &mut Map<String, Value>) {
@@ -261,6 +278,7 @@ mod tests {
         assert_eq!(Calls::Fleet.reply_kind(), "fleet");
         assert_eq!(Calls::Repo.reply_kind(), "repo");
         assert_eq!(Calls::Finding.reply_kind(), "findings");
+        assert_eq!(Calls::Cases.reply_kind(), "cases");
         for bad in ["", "Fleet", "testing.fleet", "findings", "export", "ops"] {
             assert_eq!(Calls::parse(bad), None, "{bad:?}");
         }

@@ -345,10 +345,10 @@ test('a module dragged into a case is a module step; its targets are rows with a
   expect(await violations(page)).toEqual([]);
 });
 
-test('a file the hub names as not committed is marked in the tree (the field of the engine, stood in for)', async ({ page }) => {
+test('a file the hub names as not committed is marked in the tree (the answer of the engine, stood in for)', async ({ page }) => {
   const seen = await watch(page);
-  // The engine does not say it yet (testing.nvim/testing-call-geaenderte-nicht-committete-dateien-von): the answer of
-  // the real hub gets the field `changed` the page reads, for sign-in only.
+  // The repositories of the run are no repositories of git, so the engine (`testing call cases`) says no file differs
+  // (crates/testing-hub/tests/engine.rs checks it with git): the answer of the real hub gets `changed` for sign-in.
   await page.route('**/api/testing/cases?*', async (route) => {
     const response = await route.fetch();
     const doc = (await response.json()) as { files: { file: string; changed?: boolean }[] };

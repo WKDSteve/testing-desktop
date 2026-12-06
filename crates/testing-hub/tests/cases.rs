@@ -66,9 +66,11 @@ impl Fixture {
     }
 }
 
-/// `hello` and `fleet` as the golden documents, `repo` in the local form with the root of the fixture for `KEY`.
+/// `hello` and `fleet` as the golden documents, `repo` in the local form with the root of the fixture for `KEY`, and
+/// `cases` as given (`None`: an engine without the call, which refuses it).
 struct RootEngine {
     root: PathBuf,
+    cases: Option<Value>,
 }
 
 impl Engine for RootEngine {
@@ -93,6 +95,19 @@ impl Engine for RootEngine {
                     })
                     .to_string()
                 }
+                "cases" => {
+                    let params = params.cloned().unwrap_or(Value::Null);
+                    assert_eq!(params, json!({ "repo": KEY }), "the request of cases");
+                    match &self.cases {
+                        Some(doc) => doc.to_string(),
+                        None => {
+                            return Err(EngineError::Failed {
+                                code: Some(2),
+                                detail: "testing call: unknown method cases".to_owned(),
+                            })
+                        }
+                    }
+                }
                 other => panic!("the engine was asked {other}"),
             };
             Ok(Reply {
@@ -109,6 +124,10 @@ struct Hub {
 }
 
 async fn start_hub(fx: &Fixture) -> Hub {
+    start_hub_with(fx, None).await
+}
+
+async fn start_hub_with(fx: &Fixture, cases: Option<Value>) -> Hub {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let server = testing_hub::start(testing_hub::Start {
         addr: "127.0.0.1:0".parse().unwrap(),
@@ -122,7 +141,10 @@ async fn start_hub(fx: &Fixture) -> Hub {
             problem: None,
             capabilities: vec!["hello".into(), "fleet".into(), "repo".into()],
         },
-        engine: Some(Arc::new(RootEngine { root: fx.root() }) as Arc<dyn Engine>),
+        engine: Some(Arc::new(RootEngine {
+            root: fx.root(),
+            cases,
+        }) as Arc<dyn Engine>),
         ask: Ask::default(),
         origins: Origins::default(),
         watch: None,
@@ -214,6 +236,15 @@ async fn the_list_names_each_file_of_the_schema_with_its_problems_and_no_path() 
     assert_eq!(files[2]["engine"], "browser");
     assert_eq!(files[2]["problems"], 0);
     assert_eq!(files[2]["canonical"], true);
+    // an engine that cannot say what differs from the last commit: no row says it
+    assert!(
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f.get("changed").is_none()),
+        "{files}"
+    );
     assert!(
         files[3]["refused"]
             .as_str()
@@ -238,6 +269,49 @@ async fn the_list_names_each_file_of_the_schema_with_its_problems_and_no_path() 
             .await;
         assert_eq!(r.status, 400, "{bad}: {r:?}");
     }
+}
+
+#[tokio::test]
+async fn a_row_says_whether_the_file_differs_from_the_last_commit_as_the_engine_says() {
+    let fx = Fixture::new();
+    let doc = json!({
+        "schema": "testing-export/1", "kind": "cases", "form": "export", "repo": KEY,
+        "files": [
+            { "file": "broken.case.json", "state": "modified" },
+            { "file": "gone.case.json", "state": "deleted" },
+            { "file": "sign-in.case.json", "state": "new" },
+        ],
+    });
+    let hub = start_hub_with(&fx, Some(doc)).await;
+    let r = hub.get(&format!("{}?key={KEY}", route("cases"))).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let changed: Vec<(String, Value)> = r.json()["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["file"].as_str().unwrap().to_owned(), f["changed"].clone()))
+        .collect();
+    assert_eq!(
+        changed,
+        [
+            ("broken.case.json".to_owned(), json!(true)),
+            ("login.module.json".to_owned(), json!(false)),
+            ("sign-in.case.json".to_owned(), json!(true)),
+            ("torn.case.json".to_owned(), json!(false)),
+        ]
+    );
+    // a document of another kind is no word on the files
+    let fx = Fixture::new();
+    let hub = start_hub_with(&fx, Some(json!({ "kind": "repo", "files": [] }))).await;
+    let r = hub.get(&format!("{}?key={KEY}", route("cases"))).await;
+    assert!(
+        r.json()["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f.get("changed").is_none()),
+        "{r:?}"
+    );
 }
 
 #[tokio::test]

@@ -226,7 +226,8 @@ ends it.
 **Edit test cases** on the page of a repository opens the editor of its test cases. On the left a tree: the test
 cases, the modules and the run lists of `TESTS/cases`, each group by name, and under a run list the cases it runs, in
 its order. A file whose problems the core found shows their number; a case a list names that is not there is struck
-through.
+through. A file that differs from the last commit of the repository (changed or new) is marked *not committed*: the
+hub asks testing.nvim (`testing call cases`), which asks git; an engine without that call leaves the mark out.
 
 - **New test case**, **New module**, **New run list** ask for the id (the name of the file), a title and the engine.
 - In the tree: Up and Down walk, Right and Left open and close, Home and End, Enter opens the file on the right,

@@ -600,15 +600,85 @@ async fn hub_with_children(
 
 /// The key of alpha.nvim in the fleet of the real engine.
 async fn alpha_key(server: &appkit_hub::RunningServer, token: &str) -> String {
+    key_of(server, token, "alpha.nvim").await
+}
+
+/// The key of a repository of the fleet the hub serves, by its name.
+async fn key_of(server: &appkit_hub::RunningServer, token: &str, name: &str) -> String {
     let fleet = get(server, &route_of("fleet"), Some(token)).await.json();
     fleet["repos"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|r| r["name"] == "alpha.nvim")
+        .find(|r| r["name"] == name)
         .and_then(|r| r["key"].as_str())
         .unwrap()
         .to_owned()
+}
+
+/// The `changed` of each row of `GET cases` for the repository with this key, by file.
+async fn changed_rows(
+    server: &appkit_hub::RunningServer,
+    token: &str,
+    key: &str,
+) -> Vec<(String, Value)> {
+    let r = get(
+        server,
+        &format!("{}?key={key}", route_of("cases")),
+        Some(token),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    r.json()["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["file"].as_str().unwrap().to_owned(), f["changed"].clone()))
+        .collect()
+}
+
+/// The editor marks a file of `TESTS/cases` that differs from the last commit: the hub asks the real engine
+/// (`testing call cases`), which asks git; the hub itself starts no git. alpha.nvim is a repository of git without a
+/// commit: a file not ignored is new, an ignored one is as committed. beta.nvim is no repository of git: nothing
+/// differs.
+#[tokio::test]
+async fn the_real_engine_says_which_files_of_the_cases_are_not_committed() {
+    let _one_at_a_time = STEPPING.lock().await;
+    let fx = Fixture::new();
+    for name in ["alpha.nvim", "beta.nvim"] {
+        let cases = fx.root().join(name).join("TESTS").join("cases");
+        std::fs::create_dir_all(&cases).unwrap();
+        for file in ["a.case.json", "b.case.json"] {
+            std::fs::write(cases.join(file), "{}\n").unwrap();
+        }
+    }
+    let alpha = fx.root().join("alpha.nvim");
+    std::fs::write(alpha.join(".gitignore"), "TESTS/cases/b.case.json\n").unwrap();
+    let init = Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(&alpha)
+        .output()
+        .expect("git");
+    assert!(init.status.success(), "{init:?}");
+    let Some((server, token)) = hub_stepping(&fx, false).await else {
+        return;
+    };
+    let alpha_key = key_of(&server, &token, "alpha.nvim").await;
+    assert_eq!(
+        changed_rows(&server, &token, &alpha_key).await,
+        [
+            ("a.case.json".to_owned(), Value::Bool(true)),
+            ("b.case.json".to_owned(), Value::Bool(false)),
+        ]
+    );
+    let beta_key = key_of(&server, &token, "beta.nvim").await;
+    assert_eq!(
+        changed_rows(&server, &token, &beta_key).await,
+        [
+            ("a.case.json".to_owned(), Value::Bool(false)),
+            ("b.case.json".to_owned(), Value::Bool(false)),
+        ]
+    );
 }
 
 /// The state of the run once `running` is false, within a patience.

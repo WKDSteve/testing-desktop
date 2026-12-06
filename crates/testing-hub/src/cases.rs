@@ -24,6 +24,7 @@
 //! escaped. No answer names a folder of the machine. The steps are checked against the catalog of the engine of
 //! `engine.lock` (`Catalog::pinned`). PC only: no phone reaches these routes (`phone::DEVICE_ROUTES`).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -37,6 +38,7 @@ use sha2::{Digest, Sha256};
 use testcase_core::check::{self, Kind, Problem, MAX_BYTES};
 use testcase_core::{canonical, edit, Catalog};
 
+use crate::engine::{Ask, Calls};
 use crate::routes::Shared;
 use crate::stepping::root_of;
 
@@ -166,6 +168,17 @@ fn row(dir: &Path, name: &str, catalog: &Catalog) -> Value {
     }
 }
 
+/// The rows with `changed` from what the engine said; without its word they stay as they are.
+fn with_changed(mut files: Vec<Value>, changed: Option<&HashSet<String>>) -> Vec<Value> {
+    if let Some(changed) = changed {
+        for row in &mut files {
+            let name = row["file"].as_str().unwrap_or_default();
+            row["changed"] = json!(changed.contains(name));
+        }
+    }
+    files
+}
+
 /// The rows of the folder, by name; no folder is no file.
 fn list(dir: &Path) -> std::io::Result<Vec<Value>> {
     let catalog = Catalog::pinned();
@@ -184,7 +197,35 @@ fn list(dir: &Path) -> std::io::Result<Vec<Value>> {
     Ok(names.iter().map(|n| row(dir, n, &catalog)).collect())
 }
 
-/// `GET /api/testing/cases?key=<key>`.
+/// What the engine says of the files of `TESTS/cases` against the last commit (`testing call cases`): the names
+/// that differ and are there (`modified`, `new`). `None` when it cannot say (an engine without the call, git that
+/// ran out of time): then no row says anything, rather than every row "committed".
+async fn changed_of(st: &Shared, key: &str) -> Option<HashSet<String>> {
+    let rt = st.rt();
+    let engine = rt.engine.as_ref()?;
+    let reply = engine
+        .call(Calls::Cases, Some(&Ask::cases(key)))
+        .await
+        .ok()?;
+    changed_in(&serde_json::from_str(&reply.text).ok()?)
+}
+
+/// The names of a `cases` document of the engine that differ and are there.
+fn changed_in(doc: &Value) -> Option<HashSet<String>> {
+    if doc["kind"] != "cases" {
+        return None;
+    }
+    Some(
+        doc["files"]
+            .as_array()?
+            .iter()
+            .filter(|f| matches!(f["state"].as_str(), Some("modified" | "new")))
+            .filter_map(|f| f["file"].as_str().map(str::to_owned))
+            .collect(),
+    )
+}
+
+/// `GET /api/testing/cases?key=<key>`. A row says `changed` (not as committed) when the engine could tell.
 pub(crate) async fn cases(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
     let (key, _) = match query_of(query.as_deref(), false) {
         Ok(q) => q,
@@ -194,7 +235,11 @@ pub(crate) async fn cases(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
         Ok(root) => root,
         Err(r) => return *r,
     };
-    match tokio::task::spawn_blocking(move || list(&folder(&root))).await {
+    let (listed, changed) = tokio::join!(
+        tokio::task::spawn_blocking(move || list(&folder(&root))),
+        changed_of(&st, &key)
+    );
+    match listed.map(|r| r.map(|files| with_changed(files, changed.as_ref()))) {
         Ok(Ok(files)) => json_response(
             StatusCode::OK,
             json!({ "schema": 1, "kind": "hub.cases", "key": key, "files": files }).to_string(),

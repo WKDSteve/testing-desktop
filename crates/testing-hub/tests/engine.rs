@@ -616,25 +616,16 @@ async fn key_of(server: &appkit_hub::RunningServer, token: &str, name: &str) -> 
         .to_owned()
 }
 
-/// The `changed` of each row of `GET cases` for the repository with this key, by file.
-async fn changed_rows(
-    server: &appkit_hub::RunningServer,
-    token: &str,
-    key: &str,
-) -> Vec<(String, Value)> {
+/// The files that differ from the last commit for the repository with this key (`GET cases/changed`).
+async fn changed_files(server: &appkit_hub::RunningServer, token: &str, key: &str) -> Value {
     let r = get(
         server,
-        &format!("{}?key={key}", route_of("cases")),
+        &format!("{}?key={key}", route_of("cases/changed")),
         Some(token),
     )
     .await;
     assert_eq!(r.status, 200, "{r:?}");
-    r.json()["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|f| (f["file"].as_str().unwrap().to_owned(), f["changed"].clone()))
-        .collect()
+    r.json()["files"].clone()
 }
 
 /// The editor marks a file of `TESTS/cases` that differs from the last commit: the hub asks the real engine
@@ -665,19 +656,13 @@ async fn the_real_engine_says_which_files_of_the_cases_are_not_committed() {
     };
     let alpha_key = key_of(&server, &token, "alpha.nvim").await;
     assert_eq!(
-        changed_rows(&server, &token, &alpha_key).await,
-        [
-            ("a.case.json".to_owned(), Value::Bool(true)),
-            ("b.case.json".to_owned(), Value::Bool(false)),
-        ]
+        changed_files(&server, &token, &alpha_key).await,
+        serde_json::json!(["a.case.json"])
     );
     let beta_key = key_of(&server, &token, "beta.nvim").await;
     assert_eq!(
-        changed_rows(&server, &token, &beta_key).await,
-        [
-            ("a.case.json".to_owned(), Value::Bool(false)),
-            ("b.case.json".to_owned(), Value::Bool(false)),
-        ]
+        changed_files(&server, &token, &beta_key).await,
+        serde_json::json!([])
     );
 }
 

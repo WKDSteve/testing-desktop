@@ -67,10 +67,12 @@ impl Fixture {
 }
 
 /// `hello` and `fleet` as the golden documents, `repo` in the local form with the root of the fixture for `KEY`, and
-/// `cases` as given (`None`: an engine without the call, which refuses it).
+/// `cases` as given (`None`: an engine without the call, which refuses it), after five seconds when `slow` (as the
+/// engine answers behind a scan of the fleet: one question at a time).
 struct RootEngine {
     root: PathBuf,
     cases: Option<Value>,
+    slow: bool,
 }
 
 impl Engine for RootEngine {
@@ -98,6 +100,9 @@ impl Engine for RootEngine {
                 "cases" => {
                     let params = params.cloned().unwrap_or(Value::Null);
                     assert_eq!(params, json!({ "repo": KEY }), "the request of cases");
+                    if self.slow {
+                        tokio::time::sleep(Duration::from_secs(5)).await;
+                    }
                     match &self.cases {
                         Some(doc) => doc.to_string(),
                         None => {
@@ -124,10 +129,10 @@ struct Hub {
 }
 
 async fn start_hub(fx: &Fixture) -> Hub {
-    start_hub_with(fx, None).await
+    start_hub_with(fx, None, false).await
 }
 
-async fn start_hub_with(fx: &Fixture, cases: Option<Value>) -> Hub {
+async fn start_hub_with(fx: &Fixture, cases: Option<Value>, slow: bool) -> Hub {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let server = testing_hub::start(testing_hub::Start {
         addr: "127.0.0.1:0".parse().unwrap(),
@@ -144,6 +149,7 @@ async fn start_hub_with(fx: &Fixture, cases: Option<Value>) -> Hub {
         engine: Some(Arc::new(RootEngine {
             root: fx.root(),
             cases,
+            slow,
         }) as Arc<dyn Engine>),
         ask: Ask::default(),
         origins: Origins::default(),
@@ -236,7 +242,7 @@ async fn the_list_names_each_file_of_the_schema_with_its_problems_and_no_path() 
     assert_eq!(files[2]["engine"], "browser");
     assert_eq!(files[2]["problems"], 0);
     assert_eq!(files[2]["canonical"], true);
-    // an engine that cannot say what differs from the last commit: no row says it
+    // what differs from the last commit is not the listing's to say (cases/changed)
     assert!(
         files
             .as_array()
@@ -271,8 +277,18 @@ async fn the_list_names_each_file_of_the_schema_with_its_problems_and_no_path() 
     }
 }
 
+/// The files that differ from the last commit, as the engine says, by name.
+async fn changed_files(hub: &Hub) -> Value {
+    let r = hub
+        .get(&format!("{}?key={KEY}", route("cases/changed")))
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    assert_eq!(r.json()["kind"], "hub.cases-changed", "{r:?}");
+    r.json()["files"].clone()
+}
+
 #[tokio::test]
-async fn a_row_says_whether_the_file_differs_from_the_last_commit_as_the_engine_says() {
+async fn the_engine_says_which_files_differ_from_the_last_commit() {
     let fx = Fixture::new();
     let doc = json!({
         "schema": "testing-export/1", "kind": "cases", "form": "export", "repo": KEY,
@@ -282,36 +298,47 @@ async fn a_row_says_whether_the_file_differs_from_the_last_commit_as_the_engine_
             { "file": "sign-in.case.json", "state": "new" },
         ],
     });
-    let hub = start_hub_with(&fx, Some(doc)).await;
+    let hub = start_hub_with(&fx, Some(doc), false).await;
+    assert_eq!(
+        changed_files(&hub).await,
+        json!(["broken.case.json", "sign-in.case.json"])
+    );
+    // Another key: the engine knows none; a query that is no key never reaches it.
+    let gone = hub
+        .get(&format!(
+            "{}?key=gone.nvim-0123456789ab",
+            route("cases/changed")
+        ))
+        .await;
+    assert_eq!(gone.status, 404, "{gone:?}");
+    for bad in ["", "?key=..", "?root=x"] {
+        let r = hub.get(&format!("{}{}", route("cases/changed"), bad)).await;
+        assert_eq!(r.status, 400, "{bad}: {r:?}");
+    }
+    // a document of another kind is no word on the files, nor is an engine without the call
+    let fx = Fixture::new();
+    let hub = start_hub_with(&fx, Some(json!({ "kind": "repo", "files": [] })), false).await;
+    assert_eq!(changed_files(&hub).await, Value::Null);
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    assert_eq!(changed_files(&hub).await, Value::Null);
+}
+
+/// The engine answers one question at a time: the files of the tree do not wait for its word on git.
+#[tokio::test]
+async fn the_files_of_the_tree_do_not_wait_for_the_engine() {
+    let fx = Fixture::new();
+    let doc = json!({ "kind": "cases", "files": [{ "file": "broken.case.json", "state": "new" }] });
+    let hub = start_hub_with(&fx, Some(doc), true).await;
+    let started = std::time::Instant::now();
     let r = hub.get(&format!("{}?key={KEY}", route("cases"))).await;
     assert_eq!(r.status, 200, "{r:?}");
-    let changed: Vec<(String, Value)> = r.json()["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|f| (f["file"].as_str().unwrap().to_owned(), f["changed"].clone()))
-        .collect();
-    assert_eq!(
-        changed,
-        [
-            ("broken.case.json".to_owned(), json!(true)),
-            ("login.module.json".to_owned(), json!(false)),
-            ("sign-in.case.json".to_owned(), json!(true)),
-            ("torn.case.json".to_owned(), json!(false)),
-        ]
-    );
-    // a document of another kind is no word on the files
-    let fx = Fixture::new();
-    let hub = start_hub_with(&fx, Some(json!({ "kind": "repo", "files": [] }))).await;
-    let r = hub.get(&format!("{}?key={KEY}", route("cases"))).await;
     assert!(
-        r.json()["files"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|f| f.get("changed").is_none()),
-        "{r:?}"
+        started.elapsed() < Duration::from_secs(2),
+        "the listing waited {:?} for the engine",
+        started.elapsed()
     );
+    assert_eq!(changed_files(&hub).await, json!(["broken.case.json"]));
 }
 
 #[tokio::test]

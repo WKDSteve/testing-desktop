@@ -176,6 +176,11 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.json<unknown>(`${this.route('cases')}?key=${encodeURIComponent(key)}`);
   }
 
+  /** The files of the test cases that differ from the last commit, as the engine says (it may take a while). */
+  casesChanged(key: string): Promise<unknown> {
+    return this.json<unknown>(`${this.route('cases/changed')}?key=${encodeURIComponent(key)}`);
+  }
+
   /** One file of the test cases: its document, its problems and the digest a write names. */
   caseFile(key: string, file: string): Promise<unknown> {
     return this.json<unknown>(`${this.route('cases/file')}?key=${encodeURIComponent(key)}&file=${encodeURIComponent(file)}`);

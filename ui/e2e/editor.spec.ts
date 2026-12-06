@@ -348,15 +348,15 @@ test('a module dragged into a case is a module step; its targets are rows with a
 test('a file the hub names as not committed is marked in the tree (the answer of the engine, stood in for)', async ({ page }) => {
   const seen = await watch(page);
   // beta.nvim is no repository of git, so the engine (`testing call cases`) says no file differs (the test after this
-  // one checks it with git, on alpha.nvim): the answer of the real hub gets `changed` for sign-in, light and dark.
-  await page.route('**/api/testing/cases?*', async (route) => {
+  // one checks it with git, on alpha.nvim): the answer of the real hub (`cases/changed`) names sign-in, light and dark.
+  await page.route('**/api/testing/cases/changed?*', async (route) => {
     const response = await route.fetch();
-    const doc = (await response.json()) as { files: { file: string; changed?: boolean }[] };
-    for (const f of doc.files) f.changed = f.file === 'sign-in.case.json';
+    const doc = (await response.json()) as { files: string[] | null };
+    doc.files = ['sign-in.case.json'];
     await route.fulfill({ response, json: doc });
   });
   await openEditor(page);
-  await expect(item(page, /^sign-in/)).toContainText('not committed');
+  await expect(item(page, /^sign-in/)).toContainText('not committed', ENGINE);
   await expect(item(page, /^float/)).not.toContainText('not committed');
   await expectAccessible(page, 'a file not committed in the tree');
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -371,10 +371,13 @@ test('a file the editor writes is marked as not committed, and no longer once it
   const alpha = join(state().root, 'repos', 'alpha.nvim');
   await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
   await page.goto('/');
-  // the editor of alpha.nvim, from the page of the repository
+  // the editor of alpha.nvim, from the page of the repository, once the engine has said what differs (the files of
+  // the tree come first, its word after: a mark that is not there before it proves nothing)
   const open = async (): Promise<void> => {
+    const answer = page.waitForResponse((r) => r.url().includes('/api/testing/cases/changed?') && r.ok(), ENGINE);
     await page.getByRole('button', { name: 'Edit test cases' }).click(ENGINE);
     await expect(page.getByRole('heading', { name: 'Test cases of alpha.nvim' })).toBeVisible();
+    expect(((await (await answer).json()) as { files: unknown }).files).not.toBeNull();
     await expect(item(page, /^green/).first()).toBeVisible(ENGINE);
   };
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
@@ -391,7 +394,7 @@ test('a file the editor writes is marked as not committed, and no longer once it
   git(alpha, 'commit', '--quiet', '-a', '-m', 'the note of green');
   await page.getByRole('button', { name: /Back to the repository/ }).click();
   await open();
-  await expect(item(page, /^green/).first()).not.toContainText('not committed');
+  await expect(item(page, /^green/).first()).not.toContainText('not committed', ENGINE);
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });

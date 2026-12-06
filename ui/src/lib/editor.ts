@@ -17,10 +17,23 @@ export interface FileRow {
   /** Why the file is no file of the schema (it cannot be opened in the editor); `null` for one that is. */
   refused: string | null;
   /**
-   * Whether the file differs from the last commit (changed or new, not committed yet), as the engine says it; `null`
-   * while the hub does not say (an engine without the call: the tree then marks nothing).
+   * Whether the file differs from the last commit (changed or new, not committed yet), as the engine says it
+   * (`cases/changed`, asked after the files); `null` while it has not said (an engine without the call, or one busy
+   * with another question: the tree then marks nothing).
    */
   changed: boolean | null;
+}
+
+/** The names of an answer of `cases/changed`; `null` when the engine could not tell. */
+export function changedFrom(v: unknown): Set<string> | null {
+  const files = isObject(v) ? v['files'] : null;
+  if (!Array.isArray(files)) return null;
+  return new Set(files.filter((f): f is string => typeof f === 'string'));
+}
+
+/** The rows with `changed` from what the engine said; without its word, `null`. */
+export function withChanged(rows: FileRow[], changed: Set<string> | null): FileRow[] {
+  return rows.map((r) => ({ ...r, changed: changed === null ? null : changed.has(r.file) }));
 }
 
 /** One problem of a file: the step (from 1) and the field, where testing.nvim names them, and what is wrong. */
@@ -82,7 +95,7 @@ export function rowsFrom(doc: unknown): FileRow[] {
       engine: text(f['engine']),
       problems: typeof f['problems'] === 'number' ? f['problems'] : 0,
       refused: text(f['refused']),
-      changed: typeof f['changed'] === 'boolean' ? f['changed'] : null,
+      changed: null,
     });
   }
   return out;

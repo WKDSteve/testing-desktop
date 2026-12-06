@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from 'appkit-ui/client';
-import { fileName, isId, kindOf, loadedFrom, moved, newDoc, rowsFrom, treeKey, treeOf, visibleNodes } from './editor';
+import { changedFrom, fileName, isId, kindOf, loadedFrom, moved, newDoc, rowsFrom, treeKey, treeOf, visibleNodes, withChanged } from './editor';
 import { Editor, type CasesSource } from './editor.svelte';
 
 const ROWS = {
@@ -19,9 +19,14 @@ describe('the files of the test cases', () => {
     const rows = rowsFrom(ROWS);
     expect(rows.map((r) => r.file)).toEqual(['login.module.json', 'sign-in.case.json', 'smoke.list.json', 'torn.case.json']);
     expect(rows[3]).toMatchObject({ kind: null, refused: 'not JSON', problems: 0, changed: null });
-    // `changed` as the hub gives it once the engine says it; anything else is "not said"
-    const said = rowsFrom({ files: [{ file: 'a.case.json', kind: 'case', changed: true }, { file: 'b.case.json', kind: 'case', changed: false }, { file: 'c.case.json', kind: 'case', changed: 'yes' }] });
-    expect(said.map((r) => r.changed)).toEqual([true, false, null]);
+    // what differs from the last commit is not the listing's to say: it comes from cases/changed
+    const said = rowsFrom({ files: [{ file: 'a.case.json', kind: 'case' }, { file: 'b.case.json', kind: 'case' }] });
+    expect(said.map((r) => r.changed)).toEqual([null, null]);
+    const changed = changedFrom({ files: ['a.case.json', 7, 'gone.case.json'] });
+    expect(withChanged(said, changed).map((r) => r.changed)).toEqual([true, false]);
+    // an engine that could not tell: nothing is said
+    for (const none of [{ files: null }, null, { files: 'a.case.json' }]) expect(changedFrom(none)).toBeNull();
+    expect(withChanged(said, null).map((r) => r.changed)).toEqual([null, null]);
     expect(rowsFrom(null)).toEqual([]);
   });
 
@@ -100,6 +105,12 @@ class FakeCases implements CasesSource {
 
   put(file: string, doc: Record<string, unknown>): void {
     this.docs.set(file, { doc, digest: `d${++this.n}` });
+  }
+
+  /** The answer of cases/changed: what the engine says, an error, or a question it has not answered yet. */
+  changed: () => Promise<unknown> = () => Promise.resolve({ files: null });
+  casesChanged(): Promise<unknown> {
+    return this.changed();
   }
 
   cases(): Promise<unknown> {
@@ -222,6 +233,34 @@ describe('a file as read', () => {
     );
     expect(l).toEqual({ file: 'a.case.json', digest: 'sha256:1', doc: { kind: 'case' }, refused: null, problems: [{ step: 2, field: 'click', at: 'steps[2].click', message: 'x' }] });
     expect(loadedFrom({ doc: null, refused: { message: 'not JSON', at: '' } }, 'b.case.json').refused?.message).toBe('not JSON');
+  });
+});
+
+describe('the files that differ from the last commit', () => {
+  it('come after the files: the tree does not wait for the engine, and a newer answer wins', async () => {
+    const source = new FakeCases();
+    source.put('a.case.json', newDoc('case', 'a', 'A', 'browser'));
+    source.put('b.case.json', newDoc('case', 'b', 'B', 'browser'));
+    const answers: ((v: unknown) => void)[] = [];
+    source.changed = () => new Promise((resolve) => answers.push(resolve));
+    const editor = new Editor(source, 'k');
+    // the engine has not answered: the files are there, unmarked
+    await editor.load();
+    expect(editor.rows?.map((r) => r.changed)).toEqual([null, null]);
+    expect(answers).toHaveLength(1);
+    // a second read asks again; the first answer comes late and is not taken
+    await editor.load();
+    answers[1]?.({ files: ['b.case.json'] });
+    await vi.waitFor(() => expect(editor.rows?.map((r) => r.changed)).toEqual([false, true]));
+    answers[0]?.({ files: ['a.case.json'] });
+    await Promise.resolve();
+    expect(editor.rows?.map((r) => r.changed)).toEqual([false, true]);
+    // the next read keeps the marks it knows until the engine answers again
+    await editor.load();
+    expect(editor.rows?.map((r) => r.changed)).toEqual([false, true]);
+    // an engine that fails: nothing is said
+    answers[2]?.(Promise.reject(new Error('busy')));
+    await vi.waitFor(() => expect(editor.rows?.map((r) => r.changed)).toEqual([null, null]));
   });
 });
 

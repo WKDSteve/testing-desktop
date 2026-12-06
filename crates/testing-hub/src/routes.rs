@@ -61,6 +61,7 @@ pub const ROUTES: &[(&str, MakeRoute)] = &[
     ("release/outcome", || get(releasing::outcome)),
     ("autostart", || get(autostart_get).post(autostart_set)),
     ("cases", || get(crate::cases::cases)),
+    ("cases/changed", || get(crate::cases::changed)),
     ("cases/file", || {
         get(crate::cases::file).post(crate::cases::write)
     }),
@@ -382,6 +383,7 @@ mod tests {
                 "release/outcome",
                 "autostart",
                 "cases",
+                "cases/changed",
                 "cases/file",
                 "cases/catalog",
                 "cases/check",

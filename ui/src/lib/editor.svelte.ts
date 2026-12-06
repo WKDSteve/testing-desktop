@@ -3,7 +3,7 @@
 // through its core. The page never writes a file itself and never checks one: the hub's answers say what is wrong.
 
 import { ApiError } from 'appkit-ui/client';
-import { casesOf, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, rowsFrom, type FileKind, type FileRow, type Loaded, type Problem } from './editor';
+import { casesOf, changedFrom, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, rowsFrom, withChanged, type FileKind, type FileRow, type Loaded, type Problem } from './editor';
 import { stepsForModule } from './modules';
 import { catalogFrom, targetsOf, type Catalog } from './steps';
 import { messageOf } from './reader.svelte';
@@ -11,6 +11,7 @@ import { messageOf } from './reader.svelte';
 /** The routes of the hub the editor uses (`HubSource` has them). */
 export interface CasesSource {
   cases(key: string): Promise<unknown>;
+  casesChanged(key: string): Promise<unknown>;
   caseFile(key: string, file: string): Promise<unknown>;
   caseWrite(key: string, file: string, digest: string | null, doc: unknown): Promise<unknown>;
   caseCheck(key: string, file: string, doc: unknown): Promise<unknown>;
@@ -44,6 +45,10 @@ const text = (v: unknown, key: string): string | null => {
 export class Editor {
   /** The files of the folder; `null` until read. */
   rows = $state<FileRow[] | null>(null);
+  /** The files that differ from the last commit, as the engine said last; `null` while it has not. */
+  private changedFiles: Set<string> | null = null;
+  /** The last question on them: an older answer is not taken. */
+  private changedAsk = 0;
   /** Why the folder could not be read. */
   failure = $state<string | null>(null);
   /** The lists as read (their cases are the children in the tree), by file. */
@@ -127,9 +132,11 @@ export class Editor {
             }
           }),
       );
-      this.rows = rows;
+      this.rows = withChanged(rows, this.changedFiles);
       this.lists = lists;
       this.failure = null;
+      // what differs from the last commit comes after: the engine answers one question at a time
+      void this.readChanged();
       // the open file may have been renamed or deleted by another hand: let it go (a file the editor's own rename
       // changed along is read again by the rename)
       if (this.open && !rows.some((r) => r.file === this.open?.file)) {
@@ -365,6 +372,20 @@ export class Editor {
       this.error = errorOf(error);
       return false;
     }
+  }
+
+  /** Ask the engine which files differ from the last commit, and mark the rows (a newer question wins). */
+  async readChanged(): Promise<void> {
+    const ask = ++this.changedAsk;
+    let files: Set<string> | null;
+    try {
+      files = changedFrom(await this.source.casesChanged(this.key));
+    } catch {
+      files = null;
+    }
+    if (ask !== this.changedAsk) return;
+    this.changedFiles = files;
+    if (this.rows) this.rows = withChanged(this.rows, files);
   }
 
   /** Drop the changes of the draft: the file as it is now. */

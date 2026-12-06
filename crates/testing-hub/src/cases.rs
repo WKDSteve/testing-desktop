@@ -168,17 +168,6 @@ fn row(dir: &Path, name: &str, catalog: &Catalog) -> Value {
     }
 }
 
-/// The rows with `changed` from what the engine said; without its word they stay as they are.
-fn with_changed(mut files: Vec<Value>, changed: Option<&HashSet<String>>) -> Vec<Value> {
-    if let Some(changed) = changed {
-        for row in &mut files {
-            let name = row["file"].as_str().unwrap_or_default();
-            row["changed"] = json!(changed.contains(name));
-        }
-    }
-    files
-}
-
 /// The rows of the folder, by name; no folder is no file.
 fn list(dir: &Path) -> std::io::Result<Vec<Value>> {
     let catalog = Catalog::pinned();
@@ -225,7 +214,9 @@ fn changed_in(doc: &Value) -> Option<HashSet<String>> {
     )
 }
 
-/// `GET /api/testing/cases?key=<key>`. A row says `changed` (not as committed) when the engine could tell.
+/// `GET /api/testing/cases?key=<key>`: the files of the folder, read by the hub alone. What differs from the last
+/// commit is the engine's to say ([`changed`]): the engine answers one question at a time, so the tree does not wait
+/// behind a scan of the fleet for it.
 pub(crate) async fn cases(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
     let (key, _) = match query_of(query.as_deref(), false) {
         Ok(q) => q,
@@ -235,11 +226,7 @@ pub(crate) async fn cases(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
         Ok(root) => root,
         Err(r) => return *r,
     };
-    let (listed, changed) = tokio::join!(
-        tokio::task::spawn_blocking(move || list(&folder(&root))),
-        changed_of(&st, &key)
-    );
-    match listed.map(|r| r.map(|files| with_changed(files, changed.as_ref()))) {
+    match tokio::task::spawn_blocking(move || list(&folder(&root))).await {
         Ok(Ok(files)) => json_response(
             StatusCode::OK,
             json!({ "schema": 1, "kind": "hub.cases", "key": key, "files": files }).to_string(),
@@ -251,6 +238,28 @@ pub(crate) async fn cases(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
         }
         Err(_) => unreadable(),
     }
+}
+
+/// `GET /api/testing/cases/changed?key=<key>`: the files of `TESTS/cases` that differ from the last commit (changed
+/// or new), as the engine says (`testing call cases`); `files` is `null` when the engine could not tell.
+pub(crate) async fn changed(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let (key, _) = match query_of(query.as_deref(), false) {
+        Ok(q) => q,
+        Err(why) => return bad_query(why),
+    };
+    if let Err(r) = root_of(&st, &key).await {
+        return *r;
+    }
+    let files = changed_of(&st, &key).await.map(|set| {
+        let mut names: Vec<String> = set.into_iter().collect();
+        names.sort();
+        names
+    });
+    json_response(
+        StatusCode::OK,
+        json!({ "schema": 1, "kind": "hub.cases-changed", "key": key, "files": files }).to_string(),
+        None,
+    )
 }
 
 /// What a read of one file found.

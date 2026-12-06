@@ -228,7 +228,9 @@ ends it.
 cases, the modules and the run lists of `TESTS/cases`, each group by name, and under a run list the cases it runs, in
 its order. A file whose problems the core found shows their number; a case a list names that is not there is struck
 through. A file that differs from the last commit of the repository (changed or new) is marked *not committed*: the
-hub asks testing.nvim (`testing call cases`), which asks git; an engine without that call leaves the mark out.
+hub asks testing.nvim (`testing call cases`), which asks git; an engine without that call leaves the mark out. The tree
+shows the files first and the marks when testing.nvim has answered: it answers one question at a time, so they may
+come after a scan of the fleet.
 
 - **New test case**, **New module**, **New run list** ask for the id (the name of the file), a title and the engine.
 - In the tree: Up and Down walk, Right and Left open and close, Home and End, Enter opens the file on the right,
@@ -283,6 +285,7 @@ line. The PC only.
 | Route | Body or query | Answer |
 | --- | --- | --- |
 | `GET /api/testing/cases` | `?key=<key of the fleet>` | `{ "schema": 1, "kind": "hub.cases", "key", "files": [{ "file", "kind", "id", "title", "engine", "problems": <count>, "canonical" } \| { "file", "refused": "<why it is no file of the schema>" }] }`; no folder `TESTS/cases` is no file |
+| `GET /api/testing/cases/changed` | `?key=<key of the fleet>` | `{ "schema": 1, "kind": "hub.cases-changed", "key", "files": ["<file>"...] \| null }`: the files of `TESTS/cases` that differ from the last commit (changed or new), as testing.nvim says; `null` when it could not tell |
 | `GET /api/testing/cases/file` | `?key=<key of the fleet>&file=<id>.case.json` (or `.module.json`, `.list.json`) | `{ "schema": 1, "kind": "hub.case-file", "key", "file", "digest": "sha256:...", "doc", "refused", "problems": [{ "file", "step", "field", "at": "steps[2].keys", "message" }], "canonical" }`; `404` no such file |
 | `POST /api/testing/cases/file` | `{ "key", "file", "digest": "<digest read>" \| null, "doc": { ... } }` | `{ "schema": 1, "kind": "hub.case-written", "key", "file", "digest", "problems": [...] }`: written in the canonical form; problems in the steps are named, not refused (a case is saved while it is made). `409 changed` with the `digest` the file has now (it changed since it was read, or a new file is there already): nothing written. `422 refused`: the head does not fit (schema, kind, id and name), nothing written |
 | `GET /api/testing/cases/catalog` | `?engine=<rpc\|browser\|webview\|desktop\|manual>` | `{ "schema": 1, "kind": "hub.case-catalog", "engine", "engines", "steps": [{ "action", "fields": [{ "name", "type", "summary", "required", "min", "max", "values" }] }] }`: the actions a case of that engine takes, each field with its type in that engine; `404` an unknown engine |

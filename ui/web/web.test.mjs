@@ -22,6 +22,10 @@ function sources() {
     .map((name) => ({ name, text: readFileSync(join(WEB_SRC, name), 'utf8') }));
 }
 
+// ajv compiles a validator of some 280 KB here: under 200 ms on its own, past the 5 s of vitest on a machine whose
+// cores are all busy (a full ci commit next to other runs). The time a generator test may take.
+const GENERATING = 60_000;
+
 /** A source without its comments, which may name what the code does not do. */
 const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
@@ -53,7 +57,7 @@ describe('the packed page', () => {
 describe('the check of the documents', () => {
   it('is what the generator writes from the schema: a new schema needs `pnpm web:gen`', () => {
     expect(readFileSync(GENERATED, 'utf8').replaceAll('\r\n', '\n')).toBe(generate().replaceAll('\r\n', '\n'));
-  });
+  }, GENERATING);
 
   it('needs nothing at run time: no require, no eval', () => {
     for (const file of [GENERATED, SESSION_GENERATED]) {
@@ -65,7 +69,7 @@ describe('the check of the documents', () => {
 
   it('of a line of a recording is what the generator writes from its schema too', () => {
     expect(readFileSync(SESSION_GENERATED, 'utf8').replaceAll('\r\n', '\n')).toBe(generateSession().replaceAll('\r\n', '\n'));
-  });
+  }, GENERATING);
 
   it('takes every line of a recorded run (with the root the recording leaves out) and refuses what is none', () => {
     const lines = readFileSync(join(GOLDEN, 'recording/events.jsonl'), 'utf8')

@@ -616,6 +616,16 @@ fn decoded(dir: &Path) -> std::io::Result<Vec<(String, Map<String, Value>)>> {
 }
 
 /// Rename `name` in `dir` to the id `to` when it still has the digest `was`, with the files that name it.
+/// Whether `dir` lists a file of exactly `name` (not one that differs only in case, as a path on Windows finds).
+fn listed(dir: &Path, name: &str) -> std::io::Result<bool> {
+    for entry in std::fs::read_dir(dir)? {
+        if entry?.file_name() == name {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn rename_one(dir: &Path, name: &str, was: &str, to: &str) -> std::io::Result<Moved> {
     let _one = WRITING
         .lock()
@@ -662,8 +672,14 @@ fn rename_one(dir: &Path, name: &str, was: &str, to: &str) -> std::io::Result<Mo
     // A name that differs only in case: the old file is renamed first, so that no system ends with both.
     let case_only = first.name.eq_ignore_ascii_case(name);
     // A file of the new name that the core could not read (it decodes no document, so `edit::rename` does not know it)
-    // is a file all the same: it is not written over.
-    if !case_only && !matches!(place(&new_path)?, Place::Missing) {
+    // is a file all the same: it is not written over. In case only the path of the new name is the file itself where
+    // names ignore case; where they do not (Linux), a file of exactly the new name is another one.
+    let taken = if case_only {
+        listed(dir, &first.name)?
+    } else {
+        !matches!(place(&new_path)?, Place::Missing)
+    };
+    if taken {
         return Ok(Moved::Refused(
             StatusCode::CONFLICT,
             "taken",
@@ -795,6 +811,44 @@ mod tests {
             assert!(query_of(Some(bad), true).is_err(), "{bad}");
         }
         assert!(query_of(Some("key=alpha.nvim-0123456789ab&file=a.case.json"), false).is_err());
+    }
+
+    #[test]
+    fn listed_is_the_exact_name_not_one_in_another_case() {
+        let scratch = appkit_scratch::Scratch::new("cases-listed");
+        let dir = scratch.join("cases");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("plain.case.json"), b"{}").unwrap();
+        assert!(listed(&dir, "plain.case.json").unwrap());
+        // the path finds the file on a system whose names ignore case; the listing does not
+        assert!(!listed(&dir, "Plain.case.json").unwrap());
+        assert!(!listed(&dir, "other.case.json").unwrap());
+    }
+
+    /// A rename in case only does not write over a file of exactly the new name that the core cannot read. Two such
+    /// files can only be where names keep their case (Linux, WSL).
+    #[test]
+    fn a_rename_in_case_only_leaves_a_torn_file_of_the_new_name() {
+        let scratch = appkit_scratch::Scratch::new("cases-case-only");
+        let dir = scratch.join("cases");
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = r#"{ "schema": "testing-case/1", "kind": "case", "id": "plain", "title": "P", "engine": "browser", "steps": [] }"#;
+        std::fs::write(dir.join("plain.case.json"), doc).unwrap();
+        std::fs::write(dir.join("Plain.case.json"), b"{").unwrap();
+        if names_in(&dir).len() != 2 {
+            println!("n/a  names ignore case on this file system: two such files cannot be");
+            return;
+        }
+        let moved = rename_one(&dir, "plain.case.json", &digest(doc.as_bytes()), "Plain").unwrap();
+        assert!(matches!(
+            moved,
+            Moved::Refused(StatusCode::CONFLICT, "taken", _)
+        ));
+        assert_eq!(std::fs::read(dir.join("Plain.case.json")).unwrap(), b"{");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("plain.case.json")).unwrap(),
+            doc
+        );
     }
 
     /// The names in `dir`, sorted.

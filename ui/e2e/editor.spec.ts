@@ -337,3 +337,23 @@ test('a module dragged into a case is a module step; its targets are rows with a
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
+
+test('a file the hub names as not committed is marked in the tree (the field of the engine, stood in for)', async ({ page }) => {
+  const seen = await watch(page);
+  // The engine does not say it yet (testing.nvim/testing-call-geaenderte-nicht-committete-dateien-von): the answer of
+  // the real hub gets the field `changed` the page reads, for sign-in only.
+  await page.route('**/api/testing/cases?*', async (route) => {
+    const response = await route.fetch();
+    const doc = (await response.json()) as { files: { file: string; changed?: boolean }[] };
+    for (const f of doc.files) f.changed = f.file === 'sign-in.case.json';
+    await route.fulfill({ response, json: doc });
+  });
+  await openEditor(page);
+  await expect(item(page, /^sign-in/)).toContainText('not committed');
+  await expect(item(page, /^float/)).not.toContainText('not committed');
+  await expectAccessible(page, 'a file not committed in the tree');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a file not committed in the tree (dark)');
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+});

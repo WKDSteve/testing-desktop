@@ -408,6 +408,7 @@
                 <span class="mark bad">{t('editor.problems', { n: node.row.problems })}</span>
               {/if}
               {#if memberMissing(node)}<span class="mark bad">{t('editor.mark.missing')}</span>{/if}
+              {#if node.kind !== 'member' && node.row?.changed === true}<span class="mark changed">{t('editor.mark.changed')}</span>{/if}
             </li>
           {/each}
         </ul>
@@ -568,6 +569,9 @@
   }
   .mark {
     font-size: 0.85em;
+  }
+  .mark.changed {
+    color: var(--warn);
   }
   .keys {
     font-size: 0.85em;

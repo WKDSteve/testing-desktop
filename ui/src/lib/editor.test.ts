@@ -18,7 +18,10 @@ describe('the files of the test cases', () => {
   it('reads the rows of the hub and leaves out what is no file of the schema', () => {
     const rows = rowsFrom(ROWS);
     expect(rows.map((r) => r.file)).toEqual(['login.module.json', 'sign-in.case.json', 'smoke.list.json', 'torn.case.json']);
-    expect(rows[3]).toMatchObject({ kind: null, refused: 'not JSON', problems: 0 });
+    expect(rows[3]).toMatchObject({ kind: null, refused: 'not JSON', problems: 0, changed: null });
+    // `changed` as the hub gives it once the engine says it; anything else is "not said"
+    const said = rowsFrom({ files: [{ file: 'a.case.json', kind: 'case', changed: true }, { file: 'b.case.json', kind: 'case', changed: false }, { file: 'c.case.json', kind: 'case', changed: 'yes' }] });
+    expect(said.map((r) => r.changed)).toEqual([true, false, null]);
     expect(rowsFrom(null)).toEqual([]);
   });
 

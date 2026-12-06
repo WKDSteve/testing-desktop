@@ -16,6 +16,11 @@ export interface FileRow {
   problems: number;
   /** Why the file is no file of the schema (it cannot be opened in the editor); `null` for one that is. */
   refused: string | null;
+  /**
+   * Whether the file differs from the last commit (changed or new, not committed yet), as the engine says it; `null`
+   * while the hub does not say (an engine without the call: the tree then marks nothing).
+   */
+  changed: boolean | null;
 }
 
 /** One problem of a file: the step (from 1) and the field, where testing.nvim names them, and what is wrong. */
@@ -77,6 +82,7 @@ export function rowsFrom(doc: unknown): FileRow[] {
       engine: text(f['engine']),
       problems: typeof f['problems'] === 'number' ? f['problems'] : 0,
       refused: text(f['refused']),
+      changed: typeof f['changed'] === 'boolean' ? f['changed'] : null,
     });
   }
   return out;

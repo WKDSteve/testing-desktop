@@ -257,6 +257,9 @@ function fill(root: string): { root: string; config: string } {
   // The test cases of beta.nvim for the editor: the examples of the schema, as testing-desktop's core reads them.
   const cases = join(repos, 'beta.nvim', 'TESTS', 'cases');
   mkdirSync(cases, { recursive: true });
+  // a browser case of beta.nvim runs in the system's Chrome, as the browser tests themselves do: Playwright's own
+  // headless shell is not installed everywhere (the hosted CI has none)
+  writeFileSync(join(repos, 'beta.nvim', '.testing.lua'), 'return { sheets = { browser = { channel = "chrome" } } }\n');
   for (const name of CASE_FIXTURES) copyFileSync(join(here, '..', '..', 'crates', 'testcase-core', 'tests', 'fixtures', name), join(cases, name));
   const areas: Record<string, { class: string; repo: string }> = {};
   for (const r of REPOS) areas[r.name] = { class: r.class, repo: r.name };

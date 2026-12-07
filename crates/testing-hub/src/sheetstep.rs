@@ -87,7 +87,8 @@ const MAX_REPLAY: usize = 20_000;
 /// where Neovim keeps the pictures of a run (`stdpath("cache")`), and `SYSTEMDRIVE`, without which Neovim on
 /// Windows takes ten seconds to end the child editor of a sheet (measured: an abort then outlives the grace). A
 /// browser or desktop sheet finds its driver through the `TESTING_*` and Playwright variables (without them it is a
-/// reported skip that a terminal would not have), and the program a sheet names may be built with `cargo`. A run
+/// reported skip that a terminal would not have; a browser of a channel, such as `chrome`, is looked for below
+/// `LOCALAPPDATA` and the two `PROGRAMFILES` on Windows), and the program a sheet names may be built with `cargo`. A run
 /// that writes into a task (`--tasks`, `launch`) finds the engine of tasks.nvim through `TASKS_NVIM_DIR`, as a
 /// terminal does. `REPOS_DIR` is not passed on: the engine and the configs of the child editors read it for much
 /// more than that run (where dependencies and the fleet are), and every child of the hub would get it.
@@ -103,6 +104,8 @@ const PASS_THROUGH: &[&str] = &[
     "RUSTUP_HOME",
     "SYSTEMDRIVE",
     "LOCALAPPDATA",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
     "APPDATA",
     "XDG_CACHE_HOME",
     "XDG_STATE_HOME",
@@ -1017,6 +1020,8 @@ mod tests {
             ("CARGO_HOME", "cargo"),
             ("RUSTUP_HOME", "rustup"),
             ("TASKS_NVIM_DIR", "tasks.nvim"),
+            ("PROGRAMFILES", "C:/Program Files"),
+            ("PROGRAMFILES(X86)", "C:/Program Files (x86)"),
             ("REPOS_DIR", "repos"),
             ("A_SECRET_TOKEN", "secret"),
         ]);
@@ -1029,6 +1034,9 @@ mod tests {
             "CARGO_HOME",
             "RUSTUP_HOME",
             "TASKS_NVIM_DIR",
+            // where Playwright looks for the browser of a channel (`chrome`) on Windows
+            "PROGRAMFILES",
+            "PROGRAMFILES(X86)",
         ] {
             assert!(names.contains(&name), "{name} is not passed on");
         }

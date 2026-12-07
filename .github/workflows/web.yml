@@ -57,6 +57,12 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP "job-temp-$env:GITHUB_JOB-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
           "TEMP=$dir", "TMP=$dir", "TMPDIR=$dir", "JOB_TEMP=$dir" | Add-Content -Path $env:GITHUB_ENV
+      # The core of the test case editor as WebAssembly: the tests start it, the build packs it (web/core-wasm.mjs).
+      - name: The core as WebAssembly
+        working-directory: ui
+        run: |
+          rustup target add wasm32-unknown-unknown
+          node web/core-wasm.mjs
       - name: Tests of the page
         working-directory: ui
         run: |

@@ -202,8 +202,15 @@ jobs:
           dir="$RUNNER_TEMP/job-temp-$GITHUB_JOB-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir "$dir"
           printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\nJOB_TEMP=%s\n' "$dir" "$dir" "$dir" "$dir" >> "$GITHUB_ENV"
+      # The core of the test case editor as WebAssembly (web/core-wasm.mjs): web/core.test.ts starts it, and in CI it
+      # must be there.
+      - id: core_wasm
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          rustup target add wasm32-unknown-unknown
+          node web/core-wasm.mjs
       - id: test
-        if: ${{ !cancelled() && steps.job_temp.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.job_temp.outcome == 'success' && steps.core_wasm.outcome == 'success' }}
         run: pnpm test
       # Not strict: Node and vitest may keep caches of their own in the temp dir; the folders of the tests count.
       - name: The tests left nothing in the temp dir
@@ -400,12 +407,15 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: ui
         run: |
+          rustup target add wasm32-unknown-unknown
           pnpm web:build
           # The single file people open from disk (what dist-web holds besides it is the build's own parts): measured
           # 510 kB on 2026-12-06 (458 kB on 2026-11-24; +10 kB of it the check of the export documents, which knows the
           # engine's `cases` document since testing.nvim 6198d54), a tenth of room. Over it: find what grew before
           # raising it.
-          python ../tools/check-dist-size.py dist-web/testing.html --budget 560
+          # 2026-12-07, 560 -> 675 kB: 613 kB with the core of the test case editor as WebAssembly (196 kB, packed
+          # 96 kB: the check of the cases as the hub runs it, crates/testcase-wasm), a tenth of room.
+          python ../tools/check-dist-size.py dist-web/testing.html --budget 675
           # The page of testing mobil is tested in a phone's window, served from this folder.
           pnpm mobile:build
           pnpm web:e2e

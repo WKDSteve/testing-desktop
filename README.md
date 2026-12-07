@@ -222,11 +222,14 @@ message says so. `TESTING_DESKTOP_ALONE_SECS` (1 to 86400) sets another time tha
 
 ## Building and checking
 
-Rust (the version in `Cargo.toml`), Node with pnpm, and Python 3. The page is built first: the hub embeds `ui/dist`
-when it is built (without it, the placeholder page of the kit).
+Rust (the version in `Cargo.toml`) with the target `wasm32-unknown-unknown`, Node with pnpm, and Python 3. The page
+is built first: the hub embeds `ui/dist` when it is built (without it, the placeholder page of the kit). The web
+variant carries the core of the test case editor as WebAssembly (`crates/testcase-wasm`); `node web/core-wasm.mjs`
+builds it, `pnpm web:build` does too, and the tests of the page start it (without it they say n/a, in CI they fail).
 
 ```
-cd ui && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build && cd ..
+rustup target add wasm32-unknown-unknown
+cd ui && pnpm install --frozen-lockfile && node web/core-wasm.mjs && pnpm check && pnpm test && pnpm build && cd ..
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked

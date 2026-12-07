@@ -101,7 +101,7 @@ fn place(path: &Path) -> std::io::Result<Place> {
 
 /// A problem as the page gets it: where (step from 1, field) and what; the file is the one asked for.
 fn problem_json(p: &Problem) -> Value {
-    json!({ "file": p.file, "step": p.step, "field": p.field, "at": p.at(), "message": p.message })
+    p.json()
 }
 
 /// The query of these routes: `key` (a key of the fleet) and, for one file, `file` (a plain file name of the schema).

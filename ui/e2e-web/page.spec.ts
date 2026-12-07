@@ -25,7 +25,8 @@ test('the file holds its own policy and the way in asks for a folder to read', a
   await page.goto(pageUrl());
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   expect(policy).toContain("connect-src 'none'");
-  expect(policy).not.toContain('wasm-unsafe-eval');
+  // WebAssembly for the core of the editor, nothing else: no worker, no eval
+  expect(policy).toContain("script-src 'unsafe-inline' 'wasm-unsafe-eval';");
   expect(policy).not.toContain('worker-src');
   await expect(page.getByRole('heading', { name: 'Open an export folder' })).toBeVisible();
   await page.getByRole('button', { name: 'Choose folder' }).click();
@@ -33,6 +34,36 @@ test('the file holds its own policy and the way in asks for a folder to read', a
   expect(await page.evaluate(() => (window as unknown as { __pickerOptions: unknown[] }).__pickerOptions)).toEqual([
     { id: 'testing-web-export', mode: 'read' },
   ]);
+  await clean(page, seen);
+});
+
+test('the core of the test case editor starts from the part of the file, under its policy', async ({ page }) => {
+  const seen = await watchPage(page);
+  await page.goto(pageUrl());
+  // as src/web/core.ts starts it: gzip + base64 in <script id="core">, compiled from those bytes, one call
+  const engines = await page.evaluate(async () => {
+    const text = document.getElementById('core')?.textContent ?? '';
+    const raw = atob(text.replace(/\s/g, ''));
+    const zipped = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    const bytes = await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    const x = instance.exports as unknown as {
+      memory: WebAssembly.Memory;
+      alloc(n: number): number;
+      call(p: number, n: number): bigint;
+      free(p: number, n: number): void;
+    };
+    const input = new TextEncoder().encode('{"op":"engines"}');
+    const p = x.alloc(input.length);
+    new Uint8Array(x.memory.buffer, p, input.length).set(input);
+    const packed = x.call(p, input.length);
+    const at = Number(packed >> 32n);
+    const len = Number(packed & 0xffffffffn);
+    const answer = new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, len));
+    x.free(at, len);
+    return (JSON.parse(answer) as { engines: string[] }).engines;
+  });
+  expect(engines).toEqual(expect.arrayContaining(['browser', 'rpc', 'manual']));
   await clean(page, seen);
 });
 

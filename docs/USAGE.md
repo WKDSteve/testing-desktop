@@ -29,7 +29,8 @@ Remove it with `uninstall.ps1` (`scripts/uninstall.ps1`, or the file of the rele
 anything. There is no server and it makes no request. It reads a folder that `testing export --out <dir>` wrote:
 it shows the fleet and the red cases of that export, and how old it is. It starts no run, asks GitHub nothing and
 writes nothing; the CI columns hold what the export holds. Build it from a checkout with `pnpm web:build` in `ui/`
-(`ui/dist-web/testing.html` and its `SHA256SUMS`). Chrome and Edge keep the folder and look at it again when the
+(`ui/dist-web/testing.html` and its `SHA256SUMS`; it needs the Rust target `wasm32-unknown-unknown`: the file carries
+the core of the test case editor, the check of the cases the hub runs, as WebAssembly). Chrome and Edge keep the folder and look at it again when the
 window gets the focus back and every 30 seconds. Firefox and Safari have no folder picker: there the folder is read
 once, through a file dialog.
 

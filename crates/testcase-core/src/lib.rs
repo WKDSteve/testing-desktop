@@ -10,12 +10,14 @@
 //!   steps against the catalog of the case's engine, the targets of modules looked up next to it.
 //! - [`edit`]: the catalog of one engine for the dropdowns of the editor, and a rename with the files that name it.
 //! - [`import`]: a `*.sheet.lua` whose steps are literals, read with `sheet-read`, as a case.
+//! - [`web`]: the core as the web variant calls it, JSON in and out (the WebAssembly build, `crates/testcase-wasm`).
 
 pub mod canonical;
 pub mod catalog;
 pub mod check;
 pub mod edit;
 pub mod import;
+pub mod web;
 
 pub use catalog::Catalog;
 pub use check::{Kind, Loaded, Problem};

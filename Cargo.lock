@@ -1570,6 +1570,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "testcase-wasm"
+version = "0.0.0"
+dependencies = [
+ "testcase-core",
+]
+
+[[package]]
 name = "testing-hub"
 version = "0.1.0"
 dependencies = [

@@ -30,7 +30,7 @@ const GENERATING = 60_000;
 const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
 describe('the packed page', () => {
-  const html = assemble({ css: 'body{color:red}', js: 'console.log(1)', build: 'test' });
+  const html = assemble({ css: 'body{color:red}', js: 'console.log(1)', parts: { core: Buffer.from('core') }, build: 'test' });
 
   it('holds its script and style inline and passes the check of the shell', () => {
     expect(verifyShell(html)).toEqual([]);
@@ -38,14 +38,19 @@ describe('the packed page', () => {
     expect(html).toContain('<title>testing</title>');
   });
 
-  it('forbids every request, and neither WASM nor a worker is allowed', () => {
+  it('forbids every request and any worker; WASM is allowed for the core, eval is not', () => {
     for (const rule of ["default-src 'none'", "connect-src 'none'", "base-uri 'none'", "form-action 'none'"]) {
       expect(CSP).toContain(rule);
     }
-    expect(CSP).not.toContain('wasm-unsafe-eval');
-    expect(CSP).not.toContain('unsafe-eval');
+    expect(CSP).toContain("script-src 'unsafe-inline' 'wasm-unsafe-eval';");
+    expect(CSP.replace("'wasm-unsafe-eval'", '')).not.toContain('unsafe-eval');
     expect(CSP).not.toContain('worker-src');
     expect(html).toContain(CSP.replaceAll("'", '&#39;').length > 0 ? 'Content-Security-Policy' : '');
+  });
+
+  it('carries the core as its one part', () => {
+    expect(html).toContain('<script id="core" type="application/octet-stream">');
+    expect(() => assemble({ css: '', js: '', parts: {}, build: 'test' })).toThrow(/core/);
   });
 
   it('is refused when its shell names a file', () => {

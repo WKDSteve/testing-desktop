@@ -1,0 +1,192 @@
+//! The core as the web variant calls it (`testcase_core::web`): the same problems as the hub, which reads the folder on
+//! disk, when the page sends the texts of the folder along.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+use testcase_core::check::{self, Problem};
+use testcase_core::{web, Catalog};
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+/// The files of the fixtures folder, file name -> text.
+fn folder() -> BTreeMap<String, String> {
+    std::fs::read_dir(fixtures())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .map(|p| {
+            let name = p.file_name().unwrap().to_str().unwrap().to_owned();
+            (name, std::fs::read_to_string(&p).unwrap())
+        })
+        .collect()
+}
+
+fn call(request: &Value) -> Value {
+    serde_json::from_str(&web::call(&request.to_string())).unwrap()
+}
+
+fn problems(list: &[Problem]) -> Value {
+    Value::Array(list.iter().map(Problem::json).collect())
+}
+
+/// What the hub says of `text` as the file `name` in the fixtures folder, in the fields of `web::call`'s `read`.
+fn native(text: &str, name: &str) -> Value {
+    match check::check_text(text, name, Some(&fixtures()), &Catalog::pinned()) {
+        Ok(l) => json!({
+            "doc": Value::Object(l.doc), "refused": null, "problems": problems(&l.problems), "canonical": l.canonical,
+        }),
+        Err(p) => json!({ "doc": null, "refused": p.json(), "problems": [], "canonical": false }),
+    }
+}
+
+#[test]
+fn a_file_read_through_the_web_has_the_problems_the_hub_finds_in_the_folder() {
+    let files = folder();
+    let mut texts: Vec<(String, String)> = files
+        .iter()
+        .filter(|(n, _)| n.ends_with(".json"))
+        .map(|(n, t)| (n.clone(), t.clone()))
+        .collect();
+    assert!(texts.len() >= 4, "{texts:?}");
+    // and broken ones: a missing module, a missing case of a list, a step of another engine, no JSON
+    let sign_in = files["sign-in.case.json"].clone();
+    texts.push((
+        "sign-in.case.json".into(),
+        sign_in.replace("\"login\"", "\"gone\""),
+    ));
+    texts.push((
+        "l.list.json".into(),
+        r#"{"schema":"testing-case/1","kind":"list","id":"l","title":"L","cases":["sign-in","gone"]}"#.into(),
+    ));
+    texts.push((
+        "t.case.json".into(),
+        r#"{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"rpc","app":"x","steps":[{"open":"x"}]}"#.into(),
+    ));
+    texts.push(("x.case.json".into(), "{".into()));
+    let mut some_problem = false;
+    for (name, text) in &texts {
+        let got = call(&json!({ "op": "read", "file": name, "text": text, "files": files }));
+        assert_eq!(got, native(text, name), "{name}");
+        some_problem |=
+            got["problems"].as_array().is_some_and(|p| !p.is_empty()) || !got["refused"].is_null();
+    }
+    // the comparison is worth something only if some of them have problems
+    assert!(some_problem);
+    let gone = call(
+        &json!({ "op": "read", "file": "l.list.json", "text": texts[texts.len() - 3].1, "files": files }),
+    );
+    assert_eq!(gone["problems"][0]["message"], "no gone.case.json");
+}
+
+#[test]
+fn without_the_files_of_the_folder_a_module_and_a_case_of_a_list_are_missing() {
+    let files = folder();
+    let read =
+        |name: &str| call(&json!({ "op": "read", "file": name, "text": files[name], "files": {} }));
+    let case = read("sign-in.case.json");
+    assert!(
+        case["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["message"] == "no login.module.json"),
+        "{case}"
+    );
+    let list = read("smoke.list.json");
+    assert!(!list["problems"].as_array().unwrap().is_empty(), "{list}");
+}
+
+#[test]
+fn a_check_gives_the_canonical_text_a_save_writes_and_the_problems_of_it() {
+    let files = folder();
+    let text = &files["sign-in.case.json"];
+    let doc: Value = serde_json::from_str(text).unwrap();
+    let got =
+        call(&json!({ "op": "check", "file": "sign-in.case.json", "doc": doc, "files": files }));
+    assert_eq!(got["text"], json!(text), "the example is canonical");
+    assert_eq!(got["problems"], json!([]));
+    assert!(got["refused"].is_null());
+    let mut bad = doc.clone();
+    bad["title"] = json!(7);
+    let got =
+        call(&json!({ "op": "check", "file": "sign-in.case.json", "doc": bad, "files": files }));
+    assert_eq!(got["problems"][0]["at"], "title", "{got}");
+    // a doc whose id is not its file name is refused, as the hub refuses it
+    let got =
+        call(&json!({ "op": "check", "file": "other.case.json", "doc": doc, "files": files }));
+    assert!(got["text"].is_null());
+    assert!(
+        got["refused"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("the file is named \"other\""),
+        "{got}"
+    );
+}
+
+#[test]
+fn the_engines_and_their_catalog_are_the_hubs() {
+    let engines = call(&json!({ "op": "engines" }));
+    let names: Vec<&str> = engines["engines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e.as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"browser") && names.contains(&"rpc") && names.contains(&"manual"),
+        "{names:?}"
+    );
+    let browser = call(&json!({ "op": "catalog", "engine": "browser" }));
+    assert_eq!(
+        browser,
+        testcase_core::edit::for_engine(&Catalog::pinned(), "browser").unwrap()
+    );
+    assert_eq!(
+        call(&json!({ "op": "catalog", "engine": "nope" })),
+        json!({ "error": "no engine nope" })
+    );
+}
+
+#[test]
+fn a_request_that_is_none_is_answered_with_an_error() {
+    let err = |request: &str| {
+        serde_json::from_str::<Value>(&web::call(request)).unwrap()["error"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(err("{"), "the request must be a JSON object");
+    assert_eq!(err("[]"), "the request must be a JSON object");
+    assert_eq!(err(r#"{"op":"x"}"#), "unknown op \"x\"");
+    assert_eq!(
+        err(r#"{"op":"read","file":"a.case.json"}"#),
+        "text must be a string"
+    );
+    assert_eq!(
+        err(r#"{"op":"read","file":"a.case.json","text":"{}","files":[]}"#),
+        "files must be an object: file name -> text"
+    );
+    assert_eq!(
+        err(r#"{"op":"read","file":"a.case.json","text":"{}","files":{"m.module.json":1}}"#),
+        "files.m.module.json must be the text of the file"
+    );
+    assert_eq!(
+        err(r#"{"op":"check","file":"a.case.json","doc":[]}"#),
+        "doc must be the document, an object"
+    );
+    // a text larger than a file may be is refused, not read
+    let big = "x".repeat(check::MAX_BYTES + 1);
+    let got = call(&json!({ "op": "read", "file": "a.case.json", "text": big }));
+    assert!(
+        got["refused"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("larger than"),
+        "{got}"
+    );
+}

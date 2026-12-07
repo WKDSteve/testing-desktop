@@ -1,0 +1,22 @@
+[package]
+name = "testcase-wasm"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The core of the test case editor (testcase-core) as WebAssembly for the web variant: JSON in, JSON out"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Not the workspace's lints: those forbid unsafe code, and handing bytes across the boundary of WebAssembly takes a
+# little (src/lib.rs, each place allowed by name). Everything else as in the workspace.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[dependencies]
+testcase-core = { path = "../testcase-core" }

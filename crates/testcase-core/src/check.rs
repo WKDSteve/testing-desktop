@@ -111,6 +111,14 @@ impl Problem {
         }
     }
 
+    /// The problem as the hub and the web variant hand it to the page: `file`, `step`, `field`, `at`, `message`.
+    #[must_use]
+    pub fn json(&self) -> Value {
+        serde_json::json!({
+            "file": self.file, "step": self.step, "field": self.field, "at": self.at(), "message": self.message,
+        })
+    }
+
     /// Where in the file, as testing.nvim names it: `steps[2].keys`, `title`, or nothing.
     #[must_use]
     pub fn at(&self) -> String {
@@ -198,9 +206,16 @@ pub fn decode(text: &str, name: &str) -> Result<(Kind, Map<String, Value>), Prob
     Ok((kind, doc))
 }
 
+/// Where the files next to a case are: a folder on disk, or the texts of a folder given by name (the web variant,
+/// which reads the folder in the browser).
+enum Folder {
+    Dir(Option<PathBuf>),
+    Files(HashMap<String, String>),
+}
+
 /// The modules next to a case, read once each.
 pub struct Modules {
-    dir: Option<PathBuf>,
+    folder: Folder,
     read: HashMap<String, Result<Map<String, Value>, String>>,
 }
 
@@ -209,8 +224,43 @@ impl Modules {
     #[must_use]
     pub fn in_dir(dir: Option<&Path>) -> Modules {
         Modules {
-            dir: dir.map(Path::to_path_buf),
+            folder: Folder::Dir(dir.map(Path::to_path_buf)),
             read: HashMap::new(),
+        }
+    }
+
+    /// The modules of a folder given as its files, file name -> text; a name not in it is no file of the folder.
+    #[must_use]
+    pub fn in_files(files: HashMap<String, String>) -> Modules {
+        Modules {
+            folder: Folder::Files(files),
+            read: HashMap::new(),
+        }
+    }
+
+    /// Whether the folder has the file `name`; `None`: there is no folder to look in.
+    fn has(&self, name: &str) -> Option<bool> {
+        match &self.folder {
+            Folder::Dir(None) => None,
+            Folder::Dir(Some(dir)) => Some(dir.join(name).is_file()),
+            Folder::Files(files) => Some(files.contains_key(name)),
+        }
+    }
+
+    /// The text of the file `name` of the folder, at most [`MAX_BYTES`].
+    fn text(&self, name: &str) -> Result<String, String> {
+        match &self.folder {
+            Folder::Dir(None) => Err(format!("no {name}")),
+            Folder::Dir(Some(dir)) => {
+                read_limited(&dir.join(name)).map_err(|_| format!("no {name}"))
+            }
+            Folder::Files(files) => match files.get(name) {
+                None => Err(format!("no {name}")),
+                Some(text) if text.len() > MAX_BYTES => {
+                    Err(format!("{name}: larger than {MAX_BYTES} bytes"))
+                }
+                Some(text) => Ok(text.clone()),
+            },
         }
     }
 
@@ -237,11 +287,7 @@ impl Modules {
             return Err(format!("module \"{id}\": letters, digits, '_', '-', '.'"));
         }
         let file = format!("{id}{}", Kind::Module.suffix());
-        let Some(dir) = &self.dir else {
-            return Err(format!("no {file}"));
-        };
-        let path = dir.join(&file);
-        let text = read_limited(&path).map_err(|_| format!("no {file}"))?;
+        let text = self.text(&file)?;
         let (kind, doc) = decode(&text, &file).map_err(|p| p.to_string())?;
         if kind != Kind::Module {
             return Err(format!("{file}: kind must be \"module\""));
@@ -280,7 +326,7 @@ pub fn check(
     match kind {
         Kind::Case => c.case(doc, modules),
         Kind::Module => c.module(doc),
-        Kind::List => c.list(doc, modules.dir.as_deref()),
+        Kind::List => c.list(doc, modules),
     }
     c.problems
 }
@@ -306,8 +352,22 @@ pub fn check_text(
     dir: Option<&Path>,
     catalog: &Catalog,
 ) -> Result<Loaded, Problem> {
+    check_text_in(text, name, &mut Modules::in_dir(dir), catalog)
+}
+
+/// Check a text as the file `name` with the files next to it in `modules`: [`check_text`] without a folder on disk.
+///
+/// # Errors
+///
+/// The text is no file of this schema ([`decode`]).
+pub fn check_text_in(
+    text: &str,
+    name: &str,
+    modules: &mut Modules,
+    catalog: &Catalog,
+) -> Result<Loaded, Problem> {
     let (kind, doc) = decode(text, name)?;
-    let problems = check(kind, &doc, name, catalog, &mut Modules::in_dir(dir));
+    let problems = check(kind, &doc, name, catalog, modules);
     let canonical = canonical::encode(&doc, catalog) == text;
     Ok(Loaded {
         kind,
@@ -513,7 +573,7 @@ impl Checker<'_> {
         }
     }
 
-    fn list(&mut self, doc: &Map<String, Value>, dir: Option<&Path>) {
+    fn list(&mut self, doc: &Map<String, Value>, folder: &Modules) {
         self.text(doc, "title", false);
         let Some(cases) = doc
             .get("cases")
@@ -529,9 +589,7 @@ impl Checker<'_> {
                 None => self.problem(None, Some(&field), "an id"),
                 Some(id) => {
                     let file = format!("{id}{}", Kind::Case.suffix());
-                    if let Some(dir) = dir
-                        && !dir.join(&file).is_file()
-                    {
+                    if folder.has(&file) == Some(false) {
                         self.problem(None, Some(&field), format!("no {file}"));
                     }
                 }

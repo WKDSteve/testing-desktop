@@ -155,6 +155,17 @@ return {
         run = { "node", "tools/sheet-hub.mjs", "${temp}", "47394", "fixture" },
         ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
       },
+      -- The same hub whose engine answers the steps of the release assistant (`testing ci release`) with the
+      -- stand-in of the Rust tests (tools/sheet-hub.mjs release): no GitHub, no list of reviewed commits of the person.
+      ["hub-release"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "testing-hub", "--locked" },
+        },
+        run = { "node", "tools/sheet-hub.mjs", "${temp}", "47393", "release" },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
+        env = { NVIM_MACHINE_ROLE = "workstation" },
+      },
       -- The release build of testing-hub (a window program) started the way a link starts it (testing.nvim `start =
       -- "link"`: no standard handles, no console of a parent), against a config.json it cannot use in a folder of the
       -- run. The hub in the background ends at once on the config; the start sees that within about 2 s (appkit

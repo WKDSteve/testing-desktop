@@ -79,4 +79,9 @@ return {
     title = "The bar has a Sign out button: it ends the session of the tab at the hub and the page says it is not paired",
     docs = "docs/USAGE.md",
   },
+  {
+    id = "testing-desktop.runner-release",
+    title = "Release a commit for the runner: repository, commit, its review aid, a question, the release and re-runs",
+    docs = "docs/USAGE.md",
+  },
 }

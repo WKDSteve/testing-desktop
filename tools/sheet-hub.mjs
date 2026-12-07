@@ -1,14 +1,14 @@
 // The app "hub" of the test sheets (.testing.lua): a testing-hub of the run on an empty machine, started the way
 // ui/e2e/hub.ts starts one (the real binary, the real engine), with nothing of the person's settings, repositories or
 // runs. Prints the pairing link on its stdout once the engine answers, and ends the hub when its stdin closes.
-//   node tools/sheet-hub.mjs <folder of the run> <port> [fixture]
+//   node tools/sheet-hub.mjs <folder of the run> <port> [fixture|release]
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const [folder, port, mode] = process.argv.slice(2);
-if (!folder || !/^\d+$/.test(port ?? '') || (mode !== undefined && mode !== 'fixture')) {
-  console.error('usage: node tools/sheet-hub.mjs <folder of the run> <port> [fixture]');
+if (!folder || !/^\d+$/.test(port ?? '') || (mode !== undefined && mode !== 'fixture' && mode !== 'release')) {
+  console.error('usage: node tools/sheet-hub.mjs <folder of the run> <port> [fixture|release]');
   process.exit(2);
 }
 
@@ -79,14 +79,49 @@ if (mode === 'fixture') {
     process.exit(1);
   }
 }
+// With `release` (the app "hub-release"): the steps of the release assistant (`testing ci release`) need GitHub and
+// write the list of reviewed commits, so the engine of the hub is a checkout of its own whose script hands `ci
+// release` to the stand-in of the Rust tests (crates/testing-hub/tests/fixtures/fake-release.lua: two repositories,
+// their commits, a review aid, a release with one re-run) and everything else to the real engine. The stand-in keeps
+// what it was asked in a folder of the run; the hub passes no variable of its own on to it, so the script names it.
+let engineDir = engine;
+if (mode === 'release') {
+  const asked = join(folder, 'release');
+  const scripts = join(folder, 'engine', 'testing.nvim', 'scripts');
+  for (const dir of [asked, scripts]) mkdirSync(dir, { recursive: true });
+  const lua = (path) => JSON.stringify(path.replaceAll('\\', '/'));
+  writeFileSync(
+    join(scripts, 'testing.lua'),
+    [
+      '-- the engine of the hub of the release sheet (tools/sheet-hub.mjs release): `ci release` is the stand-in\'s',
+      `vim.env.FAKE_RELEASE_DIR = ${lua(asked)}`,
+      'local a = _G.arg or {}',
+      'if a[1] == "ci" and a[2] == "release" then',
+      `  dofile(${lua(resolve('crates', 'testing-hub', 'tests', 'fixtures', 'fake-release.lua'))})`,
+      'else',
+      `  dofile(${lua(join(engine, 'scripts', 'testing.lua'))})`,
+      'end',
+      '',
+    ].join('\n'),
+  );
+  engineDir = join(folder, 'engine', 'testing.nvim');
+  // the page is ready only once the fleet is read, and the engine reads no fleet without a repository: one, with
+  // nothing run
+  mkdirSync(join(repos, 'alpha.nvim'), { recursive: true });
+  writeFileSync(join(repos, 'alpha.nvim', '.testing.lua'), 'return {}\n');
+  areas['alpha.nvim'] = { class: 'public', repo: 'alpha.nvim' };
+}
 writeFileSync(join(folder, 'areas.json'), JSON.stringify({ schema: 1, areas }));
 writeFileSync(
   join(config, 'config.json'),
-  JSON.stringify({ vault: repos, engine_dir: engine, state_dir: state, areas: join(folder, 'areas.json'), ask_github: false }),
+  JSON.stringify({ vault: repos, engine_dir: engineDir, state_dir: state, areas: join(folder, 'areas.json'), ask_github: false }),
 );
 
 const env = { ...process.env, TESTING_DESKTOP_CONFIG_DIR: config, TESTING_DESKTOP_PORT: port, TESTING_RUNNER_ROOT: join(folder, 'runners') };
 for (const name of ['TESTING_DESKTOP_STATE_DIR', 'TESTING_DESKTOP_AREAS', 'TESTING_REPOS_ROOT']) delete env[name];
+// lib.nvim is looked for next to the engine's checkout: the one of the release sheet has none beside it
+const lib = join(dirname(engine), 'lib.nvim');
+if (mode === 'release' && !env.LIB_NVIM_DIR && !env.LIB_NVIM_PATH && existsSync(lib)) env.LIB_NVIM_DIR = lib;
 // The repositories of the fixture are trusted for a stepped run of a sheet (the hub passes the trust on to `testing
 // sheets step`), as ui/e2e/hub.ts does; nothing else of the machine is.
 if (mode === 'fixture') env.TESTING_TRUST_ROOTS = repos;

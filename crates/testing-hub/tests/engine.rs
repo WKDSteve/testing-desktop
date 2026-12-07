@@ -364,6 +364,8 @@ fn a_red_run(fx: &Fixture, repo: &str, nvim: &Path, script: &Path) {
         .current_dir(&dir)
         // `CI` trusts the root in the temp dir.
         .env("CI", "true")
+        // A run of the fixture counts in the fixture's own metrics file, never in the one of whoever runs the tests.
+        .env("TESTING_METRICS_FILE", fx.dir.join("metrics.jsonl"))
         // A run of a fixture is not a heavy run of the person: it does not wait in the machine's queue behind the
         // suites of other sessions (it did, for more than ten minutes), as the fixture runs of `ui/e2e/hub.ts`.
         .env("TESTING_QUEUE", "off")
@@ -543,6 +545,7 @@ async fn hub_with_children(
                 "CI",
                 "TASKS_NVIM_DIR",
                 "XDG_STATE_HOME",
+                "TESTING_METRICS_FILE",
             ]
             .contains(&k.as_str())
                 && !shell.iter().any(|(s, _)| s == k)
@@ -554,6 +557,13 @@ async fn hub_with_children(
         pairs.push((
             "XDG_STATE_HOME".to_owned(),
             fx.dir.join("xdg-state").display().to_string(),
+        ));
+    }
+    // and a run of the hub counts in the fixture's metrics file (the hub passes it on), never in the person's
+    if !shell.iter().any(|(k, _)| k == "TESTING_METRICS_FILE") {
+        pairs.push((
+            "TESTING_METRICS_FILE".to_owned(),
+            fx.dir.join("metrics.jsonl").display().to_string(),
         ));
     }
     pairs.extend(shell);

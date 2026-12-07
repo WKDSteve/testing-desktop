@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { removeTree } from 'appkit-web/e2e-node';
 import { failAfterCleanup, tempFile } from './cleanup';
 import { sessionToken, startHub, type Running } from './hub';
@@ -8,6 +8,21 @@ import { normalPriority } from './priority';
 // One file for one run: the workers inherit the variable from here.
 process.env['TESTING_DESKTOP_E2E_STATE'] ??= tempFile(`e2e-state-${process.pid}.json`);
 export const STATE = process.env['TESTING_DESKTOP_E2E_STATE'];
+
+// The metrics file of whoever runs the tests stands in as a file of the run (the workers inherit it): every run of the
+// tests and of their hub counts in a file of the tests' own (e2e/hub.ts `metricsOf`), so after the run this one is
+// still not there. A run that counted here would have counted in the person's file, which their hub shows the cost of.
+process.env['TESTING_DESKTOP_E2E_PERSON_METRICS'] ??= tempFile(`e2e-person-metrics-${process.pid}.jsonl`);
+const PERSON_METRICS = process.env['TESTING_DESKTOP_E2E_PERSON_METRICS'];
+process.env['TESTING_METRICS_FILE'] = PERSON_METRICS;
+
+/** The stand-in for the person's metrics file is untouched; else it goes, and the run fails with what it held. */
+export function personMetricsUntouched(file: string): void {
+  if (!existsSync(file)) return;
+  const lines = readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() !== '');
+  rmSync(file, { force: true });
+  throw new Error(`the tests counted ${lines.length} runs in the metrics file of the person (TESTING_METRICS_FILE): ${lines.slice(0, 3).join(' | ')}`);
+}
 
 let running: (Running & { root: string }) | null = null;
 
@@ -21,6 +36,11 @@ export async function teardown(hub: Running | null, state: string): Promise<void
   }
   try {
     await removeTree(state);
+  } catch (error) {
+    first ??= error;
+  }
+  try {
+    personMetricsUntouched(PERSON_METRICS);
   } catch (error) {
     first ??= error;
   }

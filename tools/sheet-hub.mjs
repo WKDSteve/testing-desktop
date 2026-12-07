@@ -26,6 +26,9 @@ if (!engine) {
 // through (alpha.nvim: red, a sheet that asks; beta.nvim: green, with test cases for the editor).
 const config = join(folder, 'config');
 const state = join(folder, 'state');
+// The heavy runs of the fixture and of the hub count in a file of the run (the hub reads it for the cost of the runs and
+// passes it on to the runs it starts), never in the person's.
+const metrics = join(folder, 'metrics.jsonl');
 const repos = join(folder, 'repos');
 for (const dir of [config, state, repos]) mkdirSync(dir, { recursive: true });
 const areas = {};
@@ -44,7 +47,7 @@ if (mode === 'fixture') {
     // run does not wait behind the heavy runs of other sessions on this machine.
     const run = spawnSync('nvim', ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'run', '.', '--state-dir', state], {
       cwd: dir,
-      env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off' },
+      env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off', TESTING_METRICS_FILE: metrics },
       stdio: 'ignore',
     });
     if (run.status !== 0 && run.status !== 1) {
@@ -117,7 +120,13 @@ writeFileSync(
   JSON.stringify({ vault: repos, engine_dir: engineDir, state_dir: state, areas: join(folder, 'areas.json'), ask_github: false }),
 );
 
-const env = { ...process.env, TESTING_DESKTOP_CONFIG_DIR: config, TESTING_DESKTOP_PORT: port, TESTING_RUNNER_ROOT: join(folder, 'runners') };
+const env = {
+  ...process.env,
+  TESTING_DESKTOP_CONFIG_DIR: config,
+  TESTING_DESKTOP_PORT: port,
+  TESTING_RUNNER_ROOT: join(folder, 'runners'),
+  TESTING_METRICS_FILE: metrics,
+};
 for (const name of ['TESTING_DESKTOP_STATE_DIR', 'TESTING_DESKTOP_AREAS', 'TESTING_REPOS_ROOT']) delete env[name];
 // lib.nvim is looked for next to the engine's checkout: the one of the release sheet has none beside it
 const lib = join(dirname(engine), 'lib.nvim');

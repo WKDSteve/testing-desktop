@@ -152,13 +152,22 @@ export function writeRun(root: string, name: string, spec: string): void {
     execFileSync('nvim', ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'run', '.', '--state-dir', state], {
       cwd: dir,
       // Not in testing.nvim's queue of heavy runs: a run of one spec file of the tests must not wait behind a whole
-      // suite of another session on this machine (it did, past the time limit of a test).
-      env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off' },
+      // suite of another session on this machine (it did, past the time limit of a test). It counts in the tests'
+      // own metrics file, never in the person's.
+      env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off', TESTING_METRICS_FILE: metricsOf(root) },
       stdio: 'ignore',
     });
   } catch (error) {
     if ((error as { status?: number }).status !== 1) throw error;
   }
+}
+
+/**
+ * The metrics file of the heavy runs of the tests (`TESTING_METRICS_FILE`), below their root: the runs of the tests and
+ * of their hub count there, never in the file whose cost the person's hub shows.
+ */
+export function metricsOf(root: string): string {
+  return join(root, 'metrics.jsonl');
 }
 
 /**
@@ -187,6 +196,7 @@ export function runSheet(dir: string, id: string): { status: number; result: Rec
     TESTING_QUEUE: 'off',
     TESTING_PLAYWRIGHT_DIR: resolve(here, '..'),
     XDG_STATE_HOME: xdgStateOf(dirname(dirname(dir))),
+    TESTING_METRICS_FILE: metricsOf(dirname(dirname(dir))),
   };
   const done = spawnSync('nvim', args, { cwd: dir, env, encoding: 'utf8', timeout: 180_000 });
   const output = `${done.stdout ?? ''}${done.stderr ?? ''}`;
@@ -288,6 +298,8 @@ export function env(config: string): NodeJS.ProcessEnv {
     TESTING_RUNNER_ROOT: join(dirname(config), 'runners'),
     // what `testing sheets run` keeps (the last result of each case) is read from the tests' own folder
     XDG_STATE_HOME: xdgStateOf(dirname(config)),
+    // the cost the hub shows and where the runs it starts count (it passes the variable on): the tests' own file
+    TESTING_METRICS_FILE: metricsOf(dirname(config)),
     // the browser of `testing sheets scan` (cases/scan): the Playwright of this package
     TESTING_PLAYWRIGHT_DIR: resolve(here, '..'),
   };

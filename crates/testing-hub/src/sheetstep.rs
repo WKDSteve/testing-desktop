@@ -93,6 +93,10 @@ const MAX_REPLAY: usize = 20_000;
 /// terminal does. `REPOS_DIR` is not passed on: the engine and the configs of the child editors read it for much
 /// more than that run (where dependencies and the fleet are), and every child of the hub would get it.
 const PASS_THROUGH: &[&str] = &[
+    // where a heavy run counts (testing.nvim `testing.metrics`): the file the hub reads for the cost of the runs, so a
+    // run started from the page is counted where a run from a terminal is
+    "TESTING_METRICS_FILE",
+    "TESTING_METRICS",
     "TASKS_NVIM_DIR",
     "TESTING_TRUST_ROOTS",
     "NVIM_MACHINE_ROLE",
@@ -1022,6 +1026,8 @@ mod tests {
             ("TASKS_NVIM_DIR", "tasks.nvim"),
             ("PROGRAMFILES", "C:/Program Files"),
             ("PROGRAMFILES(X86)", "C:/Program Files (x86)"),
+            ("TESTING_METRICS_FILE", "metrics.jsonl"),
+            ("TESTING_METRICS", "off"),
             ("REPOS_DIR", "repos"),
             ("A_SECRET_TOKEN", "secret"),
         ]);
@@ -1037,6 +1043,9 @@ mod tests {
             // where Playwright looks for the browser of a channel (`chrome`) on Windows
             "PROGRAMFILES",
             "PROGRAMFILES(X86)",
+            // a run from the page counts in the file the hub reads the cost from, or not at all
+            "TESTING_METRICS_FILE",
+            "TESTING_METRICS",
         ] {
             assert!(names.contains(&name), "{name} is not passed on");
         }

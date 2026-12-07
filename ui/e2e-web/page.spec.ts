@@ -56,7 +56,7 @@ test('the core of the test case editor starts from the part of the file, under i
     const input = new TextEncoder().encode('{"op":"engines"}');
     const p = x.alloc(input.length);
     new Uint8Array(x.memory.buffer, p, input.length).set(input);
-    const packed = x.call(p, input.length);
+    const packed = BigInt.asUintN(64, x.call(p, input.length));
     const at = Number(packed >> 32n);
     const len = Number(packed & 0xffffffffn);
     const answer = new TextDecoder().decode(new Uint8Array(x.memory.buffer, at, len));

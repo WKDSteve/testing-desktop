@@ -16,6 +16,15 @@ export interface Core {
   call(request: Record<string, unknown>): Record<string, unknown>;
 }
 
+/**
+ * The buffer of an answer, from what `call` gives: `(ptr << 32) | len` as a u64, which reaches JS as a signed i64 (a
+ * BigInt below zero once `ptr` has its top bit), so it is read unsigned.
+ */
+export function answerAt(packed: bigint): { at: number; len: number } {
+  const u = BigInt.asUintN(64, packed);
+  return { at: Number(u >> 32n), len: Number(u & 0xffffffffn) };
+}
+
 /** Start the core from the bytes of its module. */
 export async function startCore(bytes: BufferSource): Promise<Core> {
   const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -28,9 +37,7 @@ export async function startCore(bytes: BufferSource): Promise<Core> {
       const ptr = x.alloc(input.length);
       // the memory may grow at any call: a view is taken after it, never kept
       new Uint8Array(x.memory.buffer, ptr, input.length).set(input);
-      const packed = x.call(ptr, input.length);
-      const at = Number(packed >> 32n);
-      const len = Number(packed & 0xffffffffn);
+      const { at, len } = answerAt(x.call(ptr, input.length));
       const text = decoder.decode(new Uint8Array(x.memory.buffer, at, len));
       x.free(at, len);
       return JSON.parse(text) as Record<string, unknown>;

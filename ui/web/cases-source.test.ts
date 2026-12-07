@@ -9,7 +9,7 @@ import { ApiError } from 'appkit-ui/client';
 import { describe, expect, it } from 'vitest';
 import { Editor } from '../src/lib/editor.svelte';
 import { startCore } from '../src/web/core';
-import { digestOf, downloadFolder, FolderCasesSource, READ_ONLY, type CaseFolder } from '../src/web/cases-source';
+import { CASE_ONLY, digestOf, downloadFolder, FolderCasesSource, READ_ONLY, type CaseFolder } from '../src/web/cases-source';
 import type { DirHandleLike } from 'appkit-web/folder';
 import { coreWasmPath } from './core-wasm.mjs';
 
@@ -119,6 +119,11 @@ describe.runIf(built)('the editor over a folder of the web variant', () => {
     expect(editor.error?.code).toBe('taken');
     expect(await editor.rename('log-in.case.json', 'no way')).toBe(false);
     expect(editor.error?.code).toBe('bad_id');
+    // only the case: File System Access cannot rename, the text would go into the file of the old name
+    const before = new Map(folder.files);
+    expect(await editor.rename('log-in.case.json', 'Log-in')).toBe(false);
+    expect(editor.error).toEqual({ code: 'refused', message: CASE_ONLY });
+    expect(folder.files).toEqual(before);
   });
 
   it('takes a file away on the digest it read, and not one that changed since', async () => {

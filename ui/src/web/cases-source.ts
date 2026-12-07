@@ -91,6 +91,9 @@ export async function downloadFolder(root: DirHandleLike, download: (name: strin
   };
 }
 
+/** Why a rename that changes only the case of a name is refused here. */
+export const CASE_ONLY = 'a rename that changes only upper and lower case is not possible in the browser: rename the file by hand';
+
 /** Why a folder read through an input takes no rename and no delete. */
 export const READ_ONLY = 'this browser cannot write to the folder: a save is a download, a rename or a delete is not possible';
 
@@ -229,9 +232,10 @@ export class FolderCasesSource implements CasesSource {
     if (!first || typeof first['name'] !== 'string' || typeof first['text'] !== 'string') {
       return { schema: 1, kind: 'hub.case-moved', file, to: file, digest, along: [] };
     }
-    // a name that differs only in case is the same file where the file system does not tell them apart
-    const caseOnly = first['name'].toLowerCase() === file.toLowerCase();
-    if (caseOnly ? names.includes(first['name']) : names.some((n) => n.toLowerCase() === (first['name'] as string).toLowerCase())) {
+    // A name that differs only in case is the same file where the file system does not tell them apart, and File System
+    // Access cannot rename a file: the new text would go into the file of the old name. The hub renames it first.
+    if (first['name'].toLowerCase() === file.toLowerCase()) throw new ApiError(422, 'refused', CASE_ONLY);
+    if (names.some((n) => n.toLowerCase() === (first['name'] as string).toLowerCase())) {
       throw new ApiError(409, 'taken', 'a file of that name is there already');
     }
     await this.folder.write(first['name'], first['text']);
@@ -241,7 +245,7 @@ export class FolderCasesSource implements CasesSource {
       if (typeof c['text'] === 'string') {
         await this.folder.write(name, c['text']);
         along.push(name);
-      } else if (!caseOnly) {
+      } else {
         await this.folder.remove(name);
       }
     }

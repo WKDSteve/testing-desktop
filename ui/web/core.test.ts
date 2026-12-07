@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { embeddedCore, startCore, type Core } from '../src/web/core';
+import { answerAt, embeddedCore, startCore, type Core } from '../src/web/core';
 import { coreWasmPath } from './core-wasm.mjs';
 import { assemble } from './pack.mjs';
 
@@ -27,6 +27,14 @@ function folder(): Record<string, string> {
       .map((n) => [n, readFileSync(join(FIXTURES, n), 'utf8')]),
   );
 }
+
+describe('the answer of a call', () => {
+  it('is read unsigned: an address with its top bit set is no negative number', () => {
+    expect(answerAt((5n << 32n) | 7n)).toEqual({ at: 5, len: 7 });
+    // 0x8000_0010 << 32 | 3, as a signed i64 reaches JS
+    expect(answerAt(BigInt.asIntN(64, (0x80000010n << 32n) | 3n))).toEqual({ at: 0x80000010, len: 3 });
+  });
+});
 
 describe.runIf(built)('the core as WebAssembly', () => {
   const start = (): Promise<Core> => startCore(readFileSync(coreWasmPath()));

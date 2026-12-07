@@ -394,11 +394,60 @@ fn a_hub_that_ends_leaves_the_files_of_a_next_hub() {
         assert!(Instant::now() < deadline, "the hub did not end");
         std::thread::sleep(Duration::from_millis(100));
     }
-    // The files go before the port closes (`remove_own`, then `shutdown`).
+    // The files go before the port closes (`remove_own_with_secret`, then `shutdown`).
 
     let left: Value =
         serde_json::from_str(&std::fs::read_to_string(config.join("hub.json")).unwrap()).unwrap();
     assert_eq!(left["instance"], next_instance.as_str());
+    assert_eq!(
+        std::fs::read_to_string(config.join("control.secret")).unwrap(),
+        "5ecre7"
+    );
+}
+
+/// A next hub writes its `control.secret` before its `hub.json`. When the ending hub cleans up in between, `hub.json`
+/// still names the ending hub: its record goes, but the next hub's secret stays (appkit `remove_own_with_secret`).
+/// Before, the ending hub removed whatever secret was there, and the next hub could not be stopped or paired.
+#[test]
+fn a_hub_that_ends_leaves_a_secret_that_a_next_hub_wrote_before_its_record() {
+    let config = config("secret-first", "");
+    let port = free_port();
+    let _guard = Background(&config);
+    start_in_background(&config, port, 600);
+    let secret = std::fs::read_to_string(config.join("control.secret"))
+        .unwrap()
+        .trim()
+        .to_owned();
+    // Only the next hub's secret; its record is not written yet.
+    std::fs::write(config.join("control.secret"), "5ecre7").unwrap();
+
+    let host = host(port);
+    let auth = format!("Bearer {secret}");
+    let reply = send(
+        port,
+        &request(
+            "POST",
+            appkit_hub::guard::CONTROL_STOP_PATH,
+            &[
+                ("Host", &host),
+                ("Authorization", &auth),
+                ("Content-Type", "application/json"),
+                ("Content-Length", "2"),
+            ],
+            b"{}",
+        ),
+    );
+    assert_eq!(reply.status, 200, "{reply:?}");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while answers(port) {
+        assert!(Instant::now() < deadline, "the hub did not end");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    assert!(
+        !config.join("hub.json").exists(),
+        "the ending hub's record stays"
+    );
     assert_eq!(
         std::fs::read_to_string(config.join("control.secret")).unwrap(),
         "5ecre7"

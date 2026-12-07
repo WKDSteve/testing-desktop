@@ -579,6 +579,76 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   expect(seen.errors).toEqual([]);
 });
 
+/** A scan of a sign-in page, as the engine is to write it (a stand-in until it does). */
+const SCAN = {
+  schema: 'testing-scan/1',
+  engine: 'browser',
+  source: 'http://localhost:5173/sign-in',
+  elements: [
+    { depth: 0, role: 'main', name: '', target: null },
+    { depth: 1, role: 'form', name: 'Sign in', target: { role: 'form', name: 'Sign in' } },
+    { depth: 2, role: 'textbox', name: 'User', testid: 'user', target: '[data-testid="user"]' },
+    { depth: 2, role: 'button', name: 'Sign in', target: { role: 'button', name: 'Sign in' } },
+    { depth: 1, role: 'link', name: 'More', target: null, ambiguous: 'two links named More' },
+  ],
+};
+
+test('targets of a module are picked from a scan: filtered, named, checked by the core and saved', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New module' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('scanned');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('scanned.module.json created.', ENGINE);
+  // one target typed by hand already: a picked name may not take it
+  await page.getByRole('textbox', { name: 'Name of a new target' }).fill('user');
+  await page.getByRole('button', { name: 'Add target' }).click();
+  await page.getByRole('textbox', { name: 'Target user' }).fill('#user');
+
+  await page.getByText('Take targets from a scan').click();
+  await page.getByLabel('Scan file (JSON)').setInputFiles({ name: 'sign-in.scan.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SCAN)) });
+  await expect(page.getByText('Scan of http://localhost:5173/sign-in (browser), 5 elements.')).toBeVisible();
+  // an element no target finds alone cannot be picked, and says why
+  const more = page.getByRole('checkbox', { name: 'link More' });
+  await expect(more).toBeDisabled();
+  await expect(more).toHaveAccessibleDescription('two links named More');
+
+  // the filter keeps the matches with the elements around them
+  await page.getByRole('searchbox', { name: 'Filter by role, name or test id' }).fill('user');
+  await expect(page.getByRole('group', { name: 'Elements (3 of 5)' })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'textbox User' }).check();
+  const name = page.getByRole('textbox', { name: 'Name of the target for textbox “User”' });
+  await expect(name).toHaveValue('user-2');
+  await page.getByRole('searchbox', { name: 'Filter by role, name or test id' }).fill('');
+  await page.getByRole('checkbox', { name: 'button Sign in' }).check();
+  await expect(page.getByRole('textbox', { name: 'Name of the target for button “Sign in”' })).toHaveValue('sign-in');
+  // a name the module has is refused and marked; renamed, it goes
+  await name.fill('user');
+  const add = page.getByRole('button', { name: 'Add 2 targets to the module' });
+  await add.click();
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription('The module has a target of that name already.');
+  await expectAccessible(page, 'a scan with a refused name');
+  await name.fill('login-user');
+  await add.click();
+  await expect(page.getByText('2 targets added to the draft. Save to keep them.')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Target login-user' })).toHaveValue('[data-testid="user"]');
+  await expect(page.getByText('The core finds no problem.')).toBeVisible(ENGINE);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a scan (dark)');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('scanned.module.json saved.', ENGINE);
+  expect(read('scanned.module.json')['targets']).toEqual({
+    user: '#user',
+    'login-user': '[data-testid="user"]',
+    'sign-in': { role: 'button', name: 'Sign in' },
+  });
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+});
+
 test('a case with a step that is no object shows what the core says, and the page stays whole', async ({ page }) => {
   const seen = await watch(page);
   // The core reads such a file with the problem "a step is an object"; the answer of the real hub is stood in for, so

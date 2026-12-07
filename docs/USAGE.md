@@ -263,6 +263,23 @@ module. The steps in a row that take their target from the same module stand tog
 Change the module and every test case that uses it shows the new targets as such rows; a step whose target the module no
 longer has is marked by the core. A module of another engine than the case is refused.
 
+**Targets from a scan.** Under an open module, *Take targets from a scan* reads a scan file: the accessibility tree of
+a page or a window (`testing-scan/1`), each element with its role, name, test id and the target that finds it alone.
+Filter the tree by role, name or test id (a match keeps the elements around it), tick the elements you want, and give
+each a name; the editor suggests one from the test id, the name or the role. *Add … targets to the module* puts them
+into the draft next to the targets already there, the core checks them, and Save writes the module. An element that no
+target finds alone (two alike) cannot be ticked and says why; a name the module has already, or one picked twice, is
+marked and nothing is added; a scan of another engine than the module's is refused. testing.nvim does not write scans
+yet: until it does, a scan is a file of the shape below, written by hand or by a tool.
+
+```json
+{ "schema": "testing-scan/1", "engine": "browser", "source": "http://localhost:5173/",
+  "elements": [
+    { "depth": 0, "role": "main", "name": "", "target": null },
+    { "depth": 1, "role": "button", "name": "Sign in", "testid": "submit", "target": { "role": "button", "name": "Sign in" } },
+    { "depth": 1, "role": "link", "name": "More", "target": null, "ambiguous": "two links named More" } ] }
+```
+
 **Running a test case.** **Run** runs the saved case through testing.nvim (`testing sheets step` with the case file) up
 to the first breakpoint or the end; **Step by step** waits before every step (**Next**). The table shows where each step
 stands (pass, fail, next, not run), and a red step says why under its action. The dot at the end of a row is a

@@ -8,6 +8,7 @@
   import { shown } from '../lib/model';
   import { targetsOf, type FieldSpec } from '../lib/steps';
   import FieldInput from './FieldInput.svelte';
+  import ScanPick from './ScanPick.svelte';
 
   let { editor, t }: { editor: Editor; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
 
@@ -97,6 +98,8 @@
   <button type="submit">{t('editor.target.add')}</button>
   <p id="editor-target-hint" class={tried && nameProblem ? 'bad' : 'muted'}>{tried && nameProblem ? t(nameProblem) : t('editor.form.id_hint')}</p>
 </form>
+
+<ScanPick {editor} {t} />
 
 <style>
   .head,

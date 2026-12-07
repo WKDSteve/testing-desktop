@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { answerAt, embeddedCore, startCore, type Core } from '../src/web/core';
+import { allocAt, answerAt, embeddedCore, startCore, type Core } from '../src/web/core';
 import { coreWasmPath } from './core-wasm.mjs';
 import { assemble } from './pack.mjs';
 
@@ -33,6 +33,12 @@ describe('the answer of a call', () => {
     expect(answerAt((5n << 32n) | 7n)).toEqual({ at: 5, len: 7 });
     // 0x8000_0010 << 32 | 3, as a signed i64 reaches JS
     expect(answerAt(BigInt.asIntN(64, (0x80000010n << 32n) | 3n))).toEqual({ at: 0x80000010, len: 3 });
+  });
+
+  it('takes the address of a request unsigned too: alloc gives an i32', () => {
+    expect(allocAt(16)).toBe(16);
+    // 0x8000_0010 as a signed i32 reaches JS
+    expect(allocAt(0x80000010 | 0)).toBe(0x80000010);
   });
 });
 

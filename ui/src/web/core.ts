@@ -25,6 +25,14 @@ export function answerAt(packed: bigint): { at: number; len: number } {
   return { at: Number(u >> 32n), len: Number(u & 0xffffffffn) };
 }
 
+/**
+ * The address `alloc` gives: a wasm `i32`, which reaches JS signed (below zero once its top bit is set), so it is read
+ * unsigned. `call` and `free` take it back either way.
+ */
+export function allocAt(ptr: number): number {
+  return ptr >>> 0;
+}
+
 /** Start the core from the bytes of its module. */
 export async function startCore(bytes: BufferSource): Promise<Core> {
   const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -34,7 +42,7 @@ export async function startCore(bytes: BufferSource): Promise<Core> {
   return {
     call(request) {
       const input = encoder.encode(JSON.stringify(request));
-      const ptr = x.alloc(input.length);
+      const ptr = allocAt(x.alloc(input.length));
       // the memory may grow at any call: a view is taken after it, never kept
       new Uint8Array(x.memory.buffer, ptr, input.length).set(input);
       const { at, len } = answerAt(x.call(ptr, input.length));

@@ -22,7 +22,7 @@ export interface CasesSource {
 
 /** What went wrong with the last change, in words of the page (`i18n` keys `editor.error.*`) and the hub's message. */
 export interface EditorError {
-  code: 'changed' | 'taken' | 'bad_id' | 'refused' | 'unsaved' | 'module_empty' | 'module_engine' | 'other';
+  code: 'changed' | 'conflict' | 'taken' | 'bad_id' | 'refused' | 'unsaved' | 'module_empty' | 'module_engine' | 'other';
   message: string;
 }
 
@@ -75,6 +75,12 @@ export class Editor {
   /** Where the person asked to go from the editor (back, the overview, another repository) while the draft had
    * changes: the page asks what to do with them, as for `leaving`. */
   exit = $state<(() => void) | null>(null);
+  /**
+   * The draft could not be saved: the file was changed by another hand since it was read (`409 changed`). `theirs` is
+   * the file as it is now (`null`: it is gone); the page offers to read it (dropping the draft), to write the draft over
+   * it, or to compare the two.
+   */
+  conflict = $state<{ file: string; theirs: Loaded | null } | null>(null);
   /** A key per step of the draft, so that a row keeps its inputs when the steps move. */
   stepKeys = $state<number[]>([]);
   /** The steps with a breakpoint, by their key: a breakpoint stays on its step when the steps move. */
@@ -174,6 +180,7 @@ export class Editor {
   /** The draft of a file as read. */
   private take(loaded: Loaded): void {
     clearTimeout(this.checkTimer);
+    this.conflict = null;
     this.draft = loaded.doc ? (structuredClone($state.snapshot(loaded.doc)) as Record<string, unknown>) : null;
     this.dirty = false;
     this.reads += 1;
@@ -365,13 +372,52 @@ export class Editor {
         this.checked = { problems, refused: null };
       }
       this.error = null;
+      this.conflict = null;
       this.done = { what: 'saved', file: open.file };
       await this.load();
       return true;
     } catch (error) {
-      this.error = errorOf(error);
+      const said = errorOf(error);
+      if (said.code !== 'changed') {
+        this.error = said;
+        return false;
+      }
+      // the draft stays; what the file is now comes along, so that the page can offer what to do
+      let theirs: Loaded | null;
+      try {
+        theirs = loadedFrom(await this.source.caseFile(this.key, open.file), open.file);
+      } catch {
+        theirs = null;
+      }
+      // another file opened in the meantime: this answer is not its own
+      if (this.open?.file !== open.file) return false;
+      this.conflict = { file: open.file, theirs };
+      this.error = { code: 'conflict', message: open.file };
       return false;
     }
+  }
+
+  /**
+   * The answer to `conflict`: read the file as it is now (the draft is dropped), write the draft over it (on the digest
+   * of the file as it is now), or keep the draft and do neither yet.
+   */
+  async resolveConflict(choice: 'reload' | 'overwrite' | 'keep'): Promise<boolean> {
+    const conflict = this.conflict;
+    const open = this.open;
+    if (!conflict || open?.file !== conflict.file) return false;
+    this.conflict = null;
+    if (choice === 'keep') {
+      this.error = null;
+      return true;
+    }
+    if (choice === 'reload') {
+      this.error = null;
+      await this.discard();
+      return true;
+    }
+    // the file as it was when the conflict was told: a change after that is refused again, and asks again
+    this.open = { ...open, digest: conflict.theirs?.digest ?? null };
+    return this.save();
   }
 
   /** Ask the engine which files differ from the last commit, and mark the rows (a newer question wins). */

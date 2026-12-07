@@ -270,7 +270,10 @@ says how it ended in the last run of a list. A list runs the files as they are s
 What the core finds wrong is marked at its cell while you edit, before anything is saved (a field the action needs, a
 value of the wrong type, a target of a module that is not there); a word in a number field is not taken at all.
 **Save** writes the case (a case with problems is saved too, and says how many it has), **Discard changes** reads it
-again. Opening another file while a case has unsaved changes asks whether to save them, drop them or stay.
+again. Opening another file while a case has unsaved changes asks whether to save them, drop them or stay. When the
+file was changed elsewhere since it was read, **Save** writes nothing and asks what to do with the draft: read the file
+again (the draft is dropped), save the draft over it, compare the two (lines only in the file marked `-`, only in the
+draft `+`), or keep editing.
 
 Every change is a file the hub writes through its core; committing it stays with Git, as for any other file.
 

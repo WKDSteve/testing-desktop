@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from 'appkit-ui/client';
-import { changedFrom, fileName, isId, kindOf, loadedFrom, moved, newDoc, rowsFrom, treeKey, treeOf, visibleNodes, withChanged } from './editor';
+import { changedFrom, DIFF_MAX_LINES, diffLines, docLines, fileName, type DiffLine, isId, kindOf, loadedFrom, moved, newDoc, rowsFrom, treeKey, treeOf, visibleNodes, withChanged } from './editor';
 import { Editor, type CasesSource } from './editor.svelte';
 
 const ROWS = {
@@ -43,6 +43,32 @@ describe('the files of the test cases', () => {
     expect(newDoc('case', 'a', 'A', 'browser')).toEqual({ schema: 'testing-case/1', kind: 'case', id: 'a', title: 'A', engine: 'browser', steps: [] });
     expect(newDoc('module', 'm', 'M', 'desktop')).toMatchObject({ kind: 'module', engine: 'desktop', targets: {} });
     expect(newDoc('list', 'l', 'L', '')).toEqual({ schema: 'testing-case/1', kind: 'list', id: 'l', title: 'L', cases: [] });
+  });
+
+  it('compares the file with the draft line by line', () => {
+    const show = (lines: DiffLine[]): string[] => lines.map((l) => `${{ same: ' ', del: '-', add: '+' }[l.kind]}${l.text}`);
+    expect(show(diffLines(['a', 'b', 'c'], ['a', 'b', 'c']))).toEqual([' a', ' b', ' c']);
+    expect(show(diffLines(['a', 'b', 'c'], ['a', 'x', 'c']))).toEqual([' a', '-b', '+x', ' c']);
+    expect(show(diffLines(['a', 'b', 'c', 'd'], ['a', 'c', 'd', 'e']))).toEqual([' a', '-b', ' c', ' d', '+e']);
+    expect(show(diffLines([], ['a']))).toEqual(['+a']);
+    expect(show(diffLines(['a'], []))).toEqual(['-a']);
+    // the lines in common are the longest run, not the first match
+    expect(show(diffLines(['x', 'a', 'b', 'c'], ['a', 'b', 'c', 'x']))).toEqual(['-x', ' a', ' b', ' c', '+x']);
+    // every line of both sides is there once, in order
+    const before = ['1', '2', '3', '4', '5', '6'];
+    const after = ['0', '2', '4', '3', '6', '7'];
+    const d = diffLines(before, after);
+    expect(d.filter((l) => l.kind !== 'add').map((l) => l.text)).toEqual(before);
+    expect(d.filter((l) => l.kind !== 'del').map((l) => l.text)).toEqual(after);
+    // two large sides: no table of every pair, one side and then the other between what they share at the ends
+    const big = (n: number, tag: string): string[] => Array.from({ length: n }, (_, i) => `${tag}${i}`);
+    const huge = diffLines(['h', ...big(DIFF_MAX_LINES + 1, 'a'), 't'], ['h', ...big(DIFF_MAX_LINES + 1, 'b'), 't']);
+    expect(huge.length).toBe(2 * (DIFF_MAX_LINES + 1) + 2);
+    expect(huge[1]?.kind).toBe('del');
+    expect(huge[DIFF_MAX_LINES + 2]?.kind).toBe('add');
+    // a document as indented JSON, one field per line
+    expect(docLines({ a: 1, b: [2] })).toEqual(['{', '  "a": 1,', '  "b": [', '    2', '  ]', '}']);
+    expect(docLines(null)).toEqual(['null']);
   });
 
   it('moves an item of a list and clamps the place', () => {
@@ -309,7 +335,8 @@ describe('the draft of an open case', () => {
     source.put('a.case.json', newDoc('case', 'a', 'Other', 'browser'));
     editor.setHead('title', 'Mine');
     expect(await editor.save()).toBe(false);
-    expect(editor.error?.code).toBe('changed');
+    expect(editor.error?.code).toBe('conflict');
+    expect(editor.conflict?.theirs?.doc?.['title']).toBe('Other');
     expect(editor.draft?.['title']).toBe('Mine');
     expect(editor.dirty).toBe(true);
     // a rename or a delete of the file would lose the draft: refused
@@ -318,6 +345,66 @@ describe('the draft of an open case', () => {
     await editor.discard();
     expect(editor.draft?.['title']).toBe('Other');
     expect(editor.dirty).toBe(false);
+  });
+
+  it('offers what to do when the file changed since it was read: read it again, save over it, or keep the draft', async () => {
+    const { source, editor } = await opened();
+    const otherHand = (title: string): void => source.put('a.case.json', { ...newDoc('case', 'a', title, 'browser'), steps: [{ open: 'x' }] });
+
+    // read it again: the draft goes, the file shows as it is now
+    otherHand('Theirs');
+    editor.setHead('title', 'Mine');
+    expect(await editor.save()).toBe(false);
+    expect(editor.conflict).toMatchObject({ file: 'a.case.json', theirs: { digest: source.docs.get('a.case.json')?.digest } });
+    expect(await editor.resolveConflict('reload')).toBe(true);
+    expect(editor.conflict).toBeNull();
+    expect(editor.error).toBeNull();
+    expect(editor.draft?.['title']).toBe('Theirs');
+    expect(editor.dirty).toBe(false);
+
+    // keep the draft: nothing is written, and the next save asks again
+    otherHand('Theirs 2');
+    editor.setHead('title', 'Mine 2');
+    expect(await editor.save()).toBe(false);
+    expect(await editor.resolveConflict('keep')).toBe(true);
+    expect(editor.conflict).toBeNull();
+    expect(editor.draft?.['title']).toBe('Mine 2');
+    expect(editor.dirty).toBe(true);
+    expect(source.docs.get('a.case.json')?.doc['title']).toBe('Theirs 2');
+    expect(await editor.save()).toBe(false);
+    expect(editor.conflict?.file).toBe('a.case.json');
+
+    // save over it: on the digest of the file as it is now, and the draft is the file then
+    expect(await editor.resolveConflict('overwrite')).toBe(true);
+    expect(source.docs.get('a.case.json')?.doc['title']).toBe('Mine 2');
+    expect(editor.conflict).toBeNull();
+    expect(editor.dirty).toBe(false);
+    expect(editor.done).toEqual({ what: 'saved', file: 'a.case.json' });
+
+    // a change after the conflict was told is not written over: it asks again, with the newer file
+    otherHand('Theirs 3');
+    editor.setHead('title', 'Mine 3');
+    expect(await editor.save()).toBe(false);
+    otherHand('Theirs 4');
+    expect(await editor.resolveConflict('overwrite')).toBe(false);
+    expect(source.docs.get('a.case.json')?.doc['title']).toBe('Theirs 4');
+    expect(editor.conflict?.theirs?.doc?.['title']).toBe('Theirs 4');
+
+    // the conflict goes with the file: another file opened (changes dropped) has none
+    await editor.openFile('b.case.json', true);
+    expect(editor.conflict).toBeNull();
+    expect(await editor.resolveConflict('overwrite')).toBe(false);
+  });
+
+  it('tells a file deleted since it was read, and saves the draft as a new file when asked', async () => {
+    const { source, editor } = await opened();
+    source.docs.delete('a.case.json');
+    // the hub refuses a write on an old digest of a file that is gone
+    editor.setHead('title', 'Kept');
+    expect(await editor.save()).toBe(false);
+    expect(editor.conflict).toEqual({ file: 'a.case.json', theirs: null });
+    expect(await editor.resolveConflict('overwrite')).toBe(true);
+    expect(source.docs.get('a.case.json')?.doc['title']).toBe('Kept');
   });
 
   it('asks before another file opens over changes, and does what the person chose', async () => {

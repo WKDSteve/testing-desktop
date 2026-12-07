@@ -152,6 +152,69 @@ export function moved<T>(items: readonly T[], from: number, to: number): T[] {
   return out;
 }
 
+/** One line of a comparison: in both, only in the file (`del`), or only in the draft (`add`). */
+export interface DiffLine {
+  kind: 'same' | 'del' | 'add';
+  text: string;
+}
+
+/** Past this many lines on each side the comparison does not look for common lines: all of one, then all of the other. */
+export const DIFF_MAX_LINES = 1500;
+
+/** A document as the comparison shows it: indented JSON, one field per line. */
+export function docLines(doc: unknown): string[] {
+  return (JSON.stringify(doc, null, 2) ?? 'null').split('\n');
+}
+
+/**
+ * The lines of `before` (the file) and `after` (the draft) as one list: the longest run of lines in common stays, the
+ * rest is taken out (`del`) or put in (`add`), a removal before an addition at the same place.
+ */
+export function diffLines(before: readonly string[], after: readonly string[]): DiffLine[] {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let endB = before.length;
+  let endA = after.length;
+  while (endB > start && endA > start && before[endB - 1] === after[endA - 1]) {
+    endB--;
+    endA--;
+  }
+  const head: DiffLine[] = before.slice(0, start).map((text) => ({ kind: 'same', text }));
+  const tail: DiffLine[] = before.slice(endB).map((text) => ({ kind: 'same', text }));
+  const b = before.slice(start, endB);
+  const a = after.slice(start, endA);
+  const middle: DiffLine[] = [];
+  if (b.length > DIFF_MAX_LINES || a.length > DIFF_MAX_LINES) {
+    for (const text of b) middle.push({ kind: 'del', text });
+    for (const text of a) middle.push({ kind: 'add', text });
+    return [...head, ...middle, ...tail];
+  }
+  // the length of the longest common run from each pair of places on
+  const w = a.length + 1;
+  const lcs = new Uint32Array((b.length + 1) * w);
+  for (let i = b.length - 1; i >= 0; i--) {
+    for (let j = a.length - 1; j >= 0; j--) {
+      lcs[i * w + j] = b[i] === a[j] ? (lcs[(i + 1) * w + j + 1] as number) + 1 : Math.max(lcs[(i + 1) * w + j] as number, lcs[i * w + j + 1] as number);
+    }
+  }
+  let i = 0;
+  let j = 0;
+  while (i < b.length || j < a.length) {
+    if (i < b.length && j < a.length && b[i] === a[j]) {
+      middle.push({ kind: 'same', text: b[i] as string });
+      i++;
+      j++;
+    } else if (j >= a.length || (i < b.length && (lcs[(i + 1) * w + j] as number) >= (lcs[i * w + j + 1] as number))) {
+      middle.push({ kind: 'del', text: b[i] as string });
+      i++;
+    } else {
+      middle.push({ kind: 'add', text: a[j] as string });
+      j++;
+    }
+  }
+  return [...head, ...middle, ...tail];
+}
+
 /** A place in the tree: a group of a kind, a file, or a case as a member of a list (at `index` of its `cases`). */
 export interface TreeNode {
   key: string;

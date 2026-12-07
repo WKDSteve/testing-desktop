@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
@@ -397,6 +397,63 @@ test('a file the editor writes is marked as not committed, and no longer once it
   await expect(item(page, /^green/).first()).not.toContainText('not committed', ENGINE);
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);
+});
+
+test('a save on a file changed elsewhere offers to read it again, to compare, or to save the draft over it', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New test case' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('clash');
+  await page.getByRole('textbox', { name: /^Title/ }).fill('As created');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('clash.case.json created.', ENGINE);
+  const file = join(casesDir(), 'clash.case.json');
+  const otherHand = (title: string): void => writeFileSync(file, `${JSON.stringify({ ...read('clash.case.json'), title }, null, 2)}\n`);
+  const title = page.getByRole('textbox', { name: 'Title' });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const asked = page.getByRole('group', { name: /clash\.case\.json was changed elsewhere/ });
+
+  // the file is written by another hand while the draft has changes: the save is refused, the draft stays
+  otherHand('From elsewhere');
+  await title.fill('Mine');
+  await save.click();
+  await expect(asked).toBeVisible(ENGINE);
+  await expect(asked).toBeFocused();
+  await expect(said(page)).toContainText('clash.case.json was not saved');
+  await expect(title).toHaveValue('Mine');
+  // compared: the title of the file taken out, the one of the draft put in
+  await page.getByRole('button', { name: 'Compare' }).click();
+  const compare = page.locator('#editor-compare');
+  await expect(compare.locator('del')).toContainText('"title": "From elsewhere"');
+  await expect(compare.locator('ins')).toContainText('"title": "Mine"');
+  await expectAccessible(page, 'a save refused on a changed file, compared');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a save refused on a changed file, compared (dark)');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // kept: nothing written; saved over it: the draft is the file
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(asked).toHaveCount(0);
+  expect(read('clash.case.json')['title']).toBe('From elsewhere');
+  await save.click();
+  await page.getByRole('button', { name: 'Save the draft over it' }).click(ENGINE);
+  await expect(said(page)).toContainText('clash.case.json saved.', ENGINE);
+  expect(read('clash.case.json')['title']).toBe('Mine');
+
+  // read again: the draft goes, the file shows as it is now
+  otherHand('Theirs again');
+  await title.fill('Dropped');
+  await save.click();
+  await page.getByRole('button', { name: 'Read the file again (drop the draft)' }).click(ENGINE);
+  await expect(title).toHaveValue('Theirs again', ENGINE);
+  await expect(asked).toHaveCount(0);
+  expect(read('clash.case.json')['title']).toBe('Theirs again');
+  // the browser itself logs each refused save (409); nothing else went wrong
+  const refused = 'Failed to load resource: the server responded with a status of 409 (Conflict)';
+  expect(seen.errors.filter((e) => e === refused)).toHaveLength(3);
+  expect(seen.errors.filter((e) => e !== refused)).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 test('a case with a step that is no object shows what the core says, and the page stays whole', async ({ page }) => {

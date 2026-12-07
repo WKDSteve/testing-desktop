@@ -8,7 +8,7 @@
   import { contextTarget, ContextRegistry, type ContextEntry } from 'appkit-ui/contextmenu';
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { fileName, isId, kindOf, treeKey, treeOf, visibleNodes, type FileKind, type TreeNode } from '../lib/editor';
+  import { diffLines, docLines, fileName, isId, kindOf, treeKey, treeOf, visibleNodes, type FileKind, type TreeNode } from '../lib/editor';
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
@@ -271,6 +271,15 @@
     node.focus();
   }
 
+  // The comparison of the draft with the file as it is now, while the save is refused (`editor.conflict`).
+  let comparing = $state(false);
+  $effect(() => {
+    if (!editor.conflict) comparing = false;
+  });
+  const diff = $derived(
+    comparing && editor.conflict?.theirs ? diffLines(docLines(editor.conflict.theirs.doc), docLines(editor.draft)) : [],
+  );
+
   const status = $derived.by((): string => {
     if (editor.error) {
       const code = editor.error.code;
@@ -362,6 +371,29 @@
         <button type="button" onclick={() => void editor.leave('drop')}>{t('editor.leave.drop')}</button>
         <button type="button" onclick={() => void editor.leave('stay')}>{t('editor.leave.stay')}</button>
       </div>
+    </div>
+  {/if}
+
+  {#if editor.conflict}
+    {@const conflict = editor.conflict}
+    <div class="ask conflict" role="group" aria-labelledby="editor-conflict" tabindex="-1" use:focusFirst>
+      <p id="editor-conflict">{t(conflict.theirs ? 'editor.conflict.ask' : 'editor.conflict.gone', { file: conflict.file })}</p>
+      <div class="row">
+        {#if conflict.theirs}
+          <button type="button" onclick={() => void editor.resolveConflict('reload')}>{t('editor.conflict.reload')}</button>
+        {/if}
+        <button type="button" class="danger" onclick={() => void editor.resolveConflict('overwrite')}>{t('editor.conflict.overwrite')}</button>
+        {#if conflict.theirs}
+          <button type="button" aria-expanded={comparing} aria-controls="editor-compare" onclick={() => (comparing = !comparing)}>{t('editor.conflict.compare')}</button>
+        {/if}
+        <button type="button" onclick={() => void editor.resolveConflict('keep')}>{t('editor.conflict.keep')}</button>
+      </div>
+      {#if comparing && conflict.theirs}
+        <p class="muted">{t('editor.conflict.legend')}</p>
+        <!-- A long comparison scrolls in its box, so the keyboard must reach it. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <pre id="editor-compare" class="diff" translate="no" tabindex="0" aria-label={t('editor.conflict.compare')}>{#each diff as line, i (i)}{#if line.kind === 'del'}<del>- {line.text}</del>{:else if line.kind === 'add'}<ins>+ {line.text}</ins>{:else}<span>  {line.text}</span>{/if}{'\n'}{/each}</pre>
+      {/if}
     </div>
   {/if}
 
@@ -484,6 +516,9 @@
     background: var(--surface);
     margin: 0.5rem 0;
   }
+  .ask.conflict:focus-visible {
+    outline: 2px solid var(--focus);
+  }
   .ask p {
     margin: 0.25rem 0;
   }
@@ -575,5 +610,26 @@
   }
   .keys {
     font-size: 0.85em;
+  }
+  .diff {
+    max-block-size: 24rem;
+    overflow: auto;
+    margin: 0.25rem 0;
+    padding: 0.4rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--bg);
+    font-size: 0.85em;
+  }
+  .diff:focus-visible {
+    outline: 2px solid var(--focus);
+  }
+  .diff del {
+    color: var(--bad);
+    text-decoration: none;
+  }
+  .diff ins {
+    color: var(--ok);
+    text-decoration: none;
   }
 </style>

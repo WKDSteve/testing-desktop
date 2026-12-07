@@ -525,6 +525,7 @@ async fn with_a_vault_the_sheets_of_a_task_write_into_it_and_no_other_run_does()
     let hub = start_hub_with(&fx, Some(program), Some(vault.clone())).await;
     let root = fx.root().display().to_string();
     let named = vault.display().to_string();
+    let state_dir = fx.state().display().to_string();
     // The vault is the hub's own: a request cannot name one.
     for body in [
         json!({ "task": TASK, "tasks": "/elsewhere" }),
@@ -538,7 +539,7 @@ async fn with_a_vault_the_sheets_of_a_task_write_into_it_and_no_other_run_does()
     let state = hub.ended().await;
     assert_eq!(state["run"]["verdict"], "green", "{state}");
     assert_eq!(
-        fx.argv()[..9],
+        fx.argv()[..11],
         [
             "sheets",
             "run",
@@ -547,6 +548,8 @@ async fn with_a_vault_the_sheets_of_a_task_write_into_it_and_no_other_run_does()
             "--root",
             root.as_str(),
             "--result",
+            "--state-dir",
+            state_dir.as_str(),
             "--tasks",
             named.as_str()
         ]

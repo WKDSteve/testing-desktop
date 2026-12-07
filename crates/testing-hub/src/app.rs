@@ -515,8 +515,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     // On the heap: the future of `serve` is polled on the main thread, whose stack (1 MB on Windows) a debug build
     // already fills; what waits here must not add to it.
     Box::pin(wait_until_over(&running, &work, &dir, &env)).await;
-    registry::remove_record(&dir);
-    registry::remove_secret(&dir);
+    // Only this hub's files: a next hub that a `start` brought up while this one ends has written its own.
+    registry::remove_own(&dir, &record.instance);
     running.shutdown().await;
     Ok(())
 }

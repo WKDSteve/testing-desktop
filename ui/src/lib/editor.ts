@@ -43,7 +43,7 @@ export interface LastResult {
   file: string;
   id: string;
   status: LastStatus;
-  /** When its run ended (UTC). */
+  /** When the case ran (UTC), as the engine stamps it (testing.nvim@d7ece03: the time of the case, not of the run). */
   ts: string;
   /** The first failure line, or why it did not run; `null` on a pass. */
   message: string | null;

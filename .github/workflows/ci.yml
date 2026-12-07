@@ -224,8 +224,10 @@ jobs:
       # 2026-12-06, 266 -> 349 kB: the editor of the test cases. Its view and its state are chunks of their own (59 kB,
       # loaded when the editor opens, not parsed at the start); the start grew by 19 kB, nearly all of it the editor's
       # words in English and German, which live in the one dictionary of the page (i18n.ts).
+      # 2026-12-07, 385 -> 395 kB: 386 kB with the words of the web page's editor (its way in, its read-only note) in
+      # the one dictionary every page loads; the hub's page itself did not change.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 385
+        run: python3 ../tools/check-dist-size.py dist --budget 395
       - id: mobile_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm mobile:build

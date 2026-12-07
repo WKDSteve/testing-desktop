@@ -396,6 +396,23 @@ describe('the draft of an open case', () => {
     expect(await editor.resolveConflict('overwrite')).toBe(false);
   });
 
+  it('asks before the page is closed or reloaded with changes in the draft, and not without', async () => {
+    const { editor } = await opened();
+    const event = () => ({ preventDefault: vi.fn<() => void>() });
+    const clean = event();
+    expect(editor.guardUnload(clean)).toBe(false);
+    expect(clean.preventDefault).not.toHaveBeenCalled();
+    editor.setHead('title', 'Unsaved');
+    const dirty = event();
+    expect(editor.guardUnload(dirty)).toBe(true);
+    expect(dirty.preventDefault).toHaveBeenCalledOnce();
+    // saved: it goes again without a question
+    expect(await editor.save()).toBe(true);
+    const saved = event();
+    expect(editor.guardUnload(saved)).toBe(false);
+    expect(saved.preventDefault).not.toHaveBeenCalled();
+  });
+
   it('tells a file deleted since it was read, and saves the draft as a new file when asked', async () => {
     const { source, editor } = await opened();
     source.docs.delete('a.case.json');

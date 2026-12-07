@@ -273,7 +273,8 @@ value of the wrong type, a target of a module that is not there); a word in a nu
 again. Opening another file while a case has unsaved changes asks whether to save them, drop them or stay. When the
 file was changed elsewhere since it was read, **Save** writes nothing and asks what to do with the draft: read the file
 again (the draft is dropped), save the draft over it, compare the two (lines only in the file marked `-`, only in the
-draft `+`), or keep editing.
+draft `+`), or keep editing. Closing or reloading the page while a case has unsaved changes asks the browser's question
+first.
 
 Every change is a file the hub writes through its core; committing it stays with Git, as for any other file.
 

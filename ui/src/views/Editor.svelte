@@ -291,6 +291,7 @@
 </script>
 
 <svelte:window
+  onbeforeunload={(e) => editor.guardUnload(e)}
   onkeydown={(e) => {
     // Escape closes the form above the tree and gives the focus back to the tree
     if (pending && e.key === 'Escape' && formEl?.contains(document.activeElement)) {

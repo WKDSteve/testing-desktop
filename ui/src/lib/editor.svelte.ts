@@ -434,6 +434,16 @@ export class Editor {
     if (this.rows) this.rows = withChanged(this.rows, files);
   }
 
+  /**
+   * The page is about to be closed or reloaded (`beforeunload`): with changes in the draft the browser asks first, as
+   * the editor asks before it is left; without, it goes.
+   */
+  guardUnload(event: Pick<Event, 'preventDefault'>): boolean {
+    if (!this.dirty) return false;
+    event.preventDefault();
+    return true;
+  }
+
   /** Drop the changes of the draft: the file as it is now. */
   discard(): Promise<void> {
     const file = this.open?.file;

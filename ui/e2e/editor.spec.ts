@@ -456,6 +456,41 @@ test('a save on a file changed elsewhere offers to read it again, to compare, or
   expect(await violations(page)).toEqual([]);
 });
 
+test('closing the page with unsaved changes asks first; without changes it closes at once', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await item(page, /^float/).click();
+  await expect(page.getByRole('heading', { name: /float\.case\.json/ })).toBeVisible(ENGINE);
+  const before = readFileSync(join(casesDir(), 'float.case.json'), 'utf8');
+  const asked: string[] = [];
+  page.on('dialog', (d) => {
+    asked.push(d.type());
+    void d.dismiss();
+  });
+
+  // typed by the keyboard: the browser asks only on a page the person used
+  const title = page.getByRole('textbox', { name: 'Title' });
+  await title.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' (unsaved)');
+  await expect(page.getByText('Changed, not saved yet.')).toBeVisible();
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => asked).toEqual(['beforeunload']);
+  // staying: the page and its draft are still there, nothing was written
+  expect(page.isClosed()).toBe(false);
+  await expect(title).toHaveValue(/\(unsaved\)$/);
+  expect(readFileSync(join(casesDir(), 'float.case.json'), 'utf8')).toBe(before);
+
+  // the changes dropped: it closes without a question
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(title).not.toHaveValue(/\(unsaved\)$/, ENGINE);
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => page.isClosed()).toBe(true);
+  expect(asked).toEqual(['beforeunload']);
+});
+
 test('a case with a step that is no object shows what the core says, and the page stays whole', async ({ page }) => {
   const seen = await watch(page);
   // The core reads such a file with the problem "a step is an object"; the answer of the real hub is stood in for, so

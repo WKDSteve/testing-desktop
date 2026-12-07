@@ -40,7 +40,12 @@ return {
       expect = "document.querySelector('details.more-head fieldset input').value === '1000'",
       note = "the width of its size",
     },
-    { fill = "details.more-head .cell:first-child input", value = "not an app" },
+    -- typed as the page reads it (an input event): the testing.nvim of the CI's sheets (ci.yml) has no `fill` yet
+    {
+      expect = "((i) => (i.value = 'not an app', i.dispatchEvent(new Event('input', { bubbles: true })), true))"
+        .. "(document.querySelector('details.more-head .cell:first-child input'))",
+      note = "type an app that is no name of .testing.lua",
+    },
     {
       wait = "document.querySelector('details.more-head .cell:first-child input[aria-invalid=\"true\"]') !== null",
       timeout = 15000,

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
@@ -448,6 +448,14 @@ test('a save on a file changed elsewhere offers to read it again, to compare, or
   await expect(title).toHaveValue('Theirs again', ENGINE);
   await expect(asked).toHaveCount(0);
   expect(read('clash.case.json')['title']).toBe('Theirs again');
+
+  // gone again, for the tests after this one: a case without steps does not load in `testing sheets run`, which a
+  // later test starts in this repository
+  await item(page, /^clash/).focus();
+  await page.keyboard.press('Delete');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(said(page)).toContainText('clash.case.json deleted.', ENGINE);
+  expect(existsSync(file)).toBe(false);
   // the browser itself logs each refused save (409); nothing else went wrong
   const refused = 'Failed to load resource: the server responded with a status of 409 (Conflict)';
   expect(seen.errors.filter((e) => e === refused)).toHaveLength(3);

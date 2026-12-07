@@ -5,7 +5,7 @@
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
   import { shown as visible } from '../lib/model';
-  import { pickProblems, scanFrom, shownElements, suggestName, withPicked, type Scan, type ScanElement } from '../lib/scan';
+  import { pickable, pickProblems, scanFrom, shownElements, suggestName, withPicked, type Scan, type ScanElement } from '../lib/scan';
   import { targetsOf } from '../lib/steps';
 
   let { editor, t }: { editor: Editor; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
@@ -72,6 +72,11 @@
   {#if scan}
     <p class="muted" translate="no">{t('editor.scan.of', { engine: scan.engine, source: visible(scan.source) ?? '', n: scan.elements.length })}</p>
     {#if otherEngine}<p class="bad" role="alert">{t('editor.scan.other_engine', { scan: scan.engine, module: engine })}</p>{/if}
+    {#if scan.problems.length > 0}
+      <ul class="engine-problems" aria-label={t('editor.scan.problems')}>
+        {#each scan.problems as p, i (i)}<li translate="no">{visible(p)}</li>{/each}
+      </ul>
+    {/if}
     <search>
       <label data-hint={t('hint.form.editor.scan_filter')}>
         {t('editor.scan.filter')}
@@ -92,16 +97,15 @@
                   type="checkbox"
                   id="{id}-e{e.index}"
                   checked={picked}
-                  disabled={e.target === null}
-                  aria-describedby={e.target === null ? `${id}-w${e.index}` : undefined}
+                  disabled={!pickable(e)}
+                  aria-describedby={pickable(e) ? undefined : `${id}-w${e.index}`}
                   onchange={(ev) => toggle(e, ev.currentTarget.checked)}
                 />
                 <label for="{id}-e{e.index}"><span class="role" translate="no">{e.role}</span> <span translate="no">{visible(e.name)}</span></label>
               </span>
-              {#if e.target === null}
-                <span class="muted" id="{id}-w{e.index}">{e.ambiguous ? visible(e.ambiguous) : t('editor.scan.no_target')}</span>
-              {:else}
-                <code translate="no">{visible(targetText(e.target))}</code>
+              {#if e.target !== null}<code translate="no">{visible(targetText(e.target))}</code>{/if}
+              {#if !pickable(e)}
+                <span class="muted" id="{id}-w{e.index}">{e.target === null ? t('editor.scan.no_target') : t('editor.scan.matches', { n: e.matches })}</span>
               {/if}
               {#if picked}
                 <label class="name" data-hint={t('hint.form.editor.target_name')}>
@@ -223,6 +227,11 @@
   }
   .bad {
     color: var(--bad);
+  }
+  .engine-problems {
+    color: var(--bad);
+    margin: 0.25rem 0;
+    padding-inline-start: 1.2rem;
   }
   .said:empty {
     display: none;

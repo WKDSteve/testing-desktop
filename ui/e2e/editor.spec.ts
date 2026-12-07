@@ -579,18 +579,22 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   expect(seen.errors).toEqual([]);
 });
 
-/** A scan of a sign-in page, as the engine is to write it (a stand-in until it does). */
+/** A scan of a sign-in page in the shape of `testing sheets scan` (testing-scan/1), until the engine writes it. */
 const SCAN = {
   schema: 'testing-scan/1',
   engine: 'browser',
-  source: 'http://localhost:5173/sign-in',
+  app: null,
+  url: 'http://localhost:5173/sign-in',
+  size: { cols: 1280, rows: 800 },
+  scanned_at: '2026-12-07T10:00:00Z',
   elements: [
-    { depth: 0, role: 'main', name: '', target: null },
-    { depth: 1, role: 'form', name: 'Sign in', target: { role: 'form', name: 'Sign in' } },
-    { depth: 2, role: 'textbox', name: 'User', testid: 'user', target: '[data-testid="user"]' },
-    { depth: 2, role: 'button', name: 'Sign in', target: { role: 'button', name: 'Sign in' } },
-    { depth: 1, role: 'link', name: 'More', target: null, ambiguous: 'two links named More' },
+    { id: 1, parent: null, depth: 0, role: 'main', name: '', testid: null, target: null, unique: false, matches: 0, suggested: null },
+    { id: 2, parent: 1, depth: 1, role: 'form', name: 'Sign in', testid: null, target: { role: 'form', name: 'Sign in' }, unique: true, matches: 1, suggested: 'sign-in' },
+    { id: 3, parent: 2, depth: 2, role: 'textbox', name: 'User', testid: 'user', target: '[data-testid="user"]', unique: true, matches: 1, suggested: 'user' },
+    { id: 4, parent: 2, depth: 2, role: 'button', name: 'Sign in', testid: null, target: { role: 'button', name: 'Sign in' }, unique: true, matches: 1, suggested: 'sign-in' },
+    { id: 5, parent: 1, depth: 1, role: 'link', name: 'More', testid: null, target: { role: 'link', name: 'More' }, unique: false, matches: 2, suggested: 'more' },
   ],
+  problems: [],
 };
 
 test('targets of a module are picked from a scan: filtered, named, checked by the core and saved', async ({ page }) => {
@@ -611,7 +615,7 @@ test('targets of a module are picked from a scan: filtered, named, checked by th
   // an element no target finds alone cannot be picked, and says why
   const more = page.getByRole('checkbox', { name: 'link More' });
   await expect(more).toBeDisabled();
-  await expect(more).toHaveAccessibleDescription('two links named More');
+  await expect(more).toHaveAccessibleDescription('Its target finds 2 elements, not it alone.');
 
   // the filter keeps the matches with the elements around them
   await page.getByRole('searchbox', { name: 'Filter by role, name or test id' }).fill('user');

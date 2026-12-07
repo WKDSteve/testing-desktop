@@ -1,13 +1,15 @@
 // A scan of a page or a window: its accessibility tree as data, each element with the target a step takes to find
-// it. The editor makes targets of a module from it. The engine does not write it yet
-// (testing.nvim/testing-sheets-scan-accessibility-baum-einer-seite-oder); until it does, the document is a stand-in
-// of that shape, read from a file, and follows the engine's schema once that is settled.
+// it. The editor makes targets of a module from it. The document is testing.nvim's `testing sheets scan`
+// (`testing-scan/1`, agreed with testing.nvim: testing.nvim/testing-sheets-scan-accessibility-baum-einer-seite-oder);
+// until the engine writes it, it is read from a file of that shape.
 //
-//   { "schema": "testing-scan/1", "engine": "browser", "source": "http://localhost:5173/",
-//     "elements": [ { "depth": 0, "role": "main", "name": "", "target": null },
-//                   { "depth": 1, "role": "button", "name": "Sign in", "testid": "submit",
-//                     "target": { "role": "button", "name": "Sign in" } },
-//                   { "depth": 1, "role": "link", "name": "More", "target": null, "ambiguous": "two links named More" } ] }
+//   { "schema": "testing-scan/1", "engine": "browser", "app": null, "url": "http://localhost:5173/",
+//     "size": { "cols": 1280, "rows": 800 }, "scanned_at": "2026-12-07T10:00:00Z",
+//     "elements": [ { "id": 1, "parent": null, "depth": 0, "role": "main", "name": "", "testid": null, "target": null,
+//                     "unique": false, "matches": 0, "suggested": null },
+//                   { "id": 2, "parent": 1, "depth": 1, "role": "button", "name": "Save", "testid": "save",
+//                     "target": { "role": "button", "name": "Save" }, "unique": true, "matches": 1, "suggested": "save" } ],
+//     "problems": [] }
 
 import { isId } from './editor';
 
@@ -22,26 +24,32 @@ export const MAX_ELEMENTS = 5000;
 
 /** One element of the tree, in document order. */
 export interface ScanElement {
-  /** Its place in the document: the index of the element (unique, stable for one scan). */
+  /** Its place in the document (0, 1, …): unique and stable for one scan. */
   index: number;
-  /** 0 for a root; a child is one deeper than its parent, which is the nearest element before it one less deep. */
+  /** 0 for a root; a child is one deeper than its parent. */
   depth: number;
   role: string;
   /** The accessible name; empty when it has none. */
   name: string;
   /** `data-testid` (browser) or the automation id (desktop), or `null`. */
   testid: string | null;
-  /** How a step finds exactly this element (a CSS selector, `{ role, name }`, `{ text }`), or `null` when none does. */
+  /** The best target a step takes for it (`{ role, name }`, a CSS selector, `{ text }`), or `null` when it has none. */
   target: string | Record<string, string> | null;
-  /** Why no target finds it alone (two alike), or `null`. */
-  ambiguous: string | null;
+  /** Does the target find this element alone? Only such an element can be picked. */
+  unique: boolean;
+  /** How many elements the target finds (0 without a target). */
+  matches: number;
+  /** The engine's suggestion for the name of the target, or `null`. */
+  suggested: string | null;
 }
 
 export interface Scan {
   engine: string;
-  /** What was scanned: the address of the page or the app of the window. */
+  /** What was scanned, for a person: the address of the page, else the app of the window. */
   source: string;
   elements: ScanElement[];
+  /** What the engine says went wrong in parts of the scan (the scan itself is there). */
+  problems: string[];
 }
 
 /** A scan, or why a document is none (an English sentence for the page to show as it is). */
@@ -56,6 +64,12 @@ function targetOf(v: unknown): string | Record<string, string> | null {
   const entries = Object.entries(v);
   if (entries.length === 0 || !entries.every(([, x]) => typeof x === 'string' && x !== '')) return null;
   return Object.fromEntries(entries) as Record<string, string>;
+}
+
+/** A problem of the engine as a line: a string, or an object with a `message`. */
+function problemOf(v: unknown): string | null {
+  if (typeof v === 'string') return v;
+  return isObject(v) && typeof v['message'] === 'string' ? v['message'] : null;
 }
 
 /** Read the text of a scan file. */
@@ -73,26 +87,45 @@ export function scanFrom(text: string): ScanRead {
   if (!Array.isArray(list)) return { problem: 'The scan has no elements.' };
   if (list.length > MAX_ELEMENTS) return { problem: `The scan has more than ${MAX_ELEMENTS} elements.` };
   const elements: ScanElement[] = [];
-  let previous = -1;
+  // the ids of the ancestors of the next element, by depth
+  const path: unknown[] = [];
+  const ids = new Set<unknown>();
   for (const [index, e] of list.entries()) {
-    const depth = isObject(e) ? e['depth'] : null;
-    // a tree in document order: an element is at most one deeper than the one before it
-    if (!isObject(e) || typeof depth !== 'number' || !Number.isInteger(depth) || depth < 0 || depth > previous + 1) {
-      return { problem: `Element ${index + 1} of the scan is no element of a tree.` };
-    }
-    previous = depth;
+    const bad = { problem: `Element ${index + 1} of the scan is no element of a tree.` };
+    if (!isObject(e)) return bad;
+    const { depth, id, parent } = e;
+    // in document order: an element is at most one deeper than the one before it, and its parent is the nearest
+    // element before it one less deep
+    if (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 0 || depth > path.length) return bad;
+    if ((typeof id !== 'number' && typeof id !== 'string') || ids.has(id)) return bad;
+    if ((depth === 0 ? null : path[depth - 1]) !== (parent ?? null)) return bad;
+    ids.add(id);
+    path.length = depth;
+    path.push(id);
     const text = (k: string): string | null => (typeof e[k] === 'string' ? (e[k] as string) : null);
+    const target = targetOf(e['target']);
+    const matches = e['matches'];
     elements.push({
       index,
       depth,
       role: text('role') ?? '',
       name: text('name') ?? '',
       testid: text('testid') || null,
-      target: targetOf(e['target']),
-      ambiguous: text('ambiguous') || null,
+      target,
+      unique: target !== null && e['unique'] === true,
+      matches: typeof matches === 'number' && Number.isInteger(matches) && matches >= 0 ? matches : 0,
+      suggested: text('suggested') || null,
     });
   }
-  return { scan: { engine, source: typeof doc['source'] === 'string' ? doc['source'] : '', elements } };
+  const problems = Array.isArray(doc['problems']) ? doc['problems'].map(problemOf).filter((p) => p !== null) : [];
+  const url = typeof doc['url'] === 'string' ? doc['url'] : '';
+  const app = typeof doc['app'] === 'string' ? doc['app'] : '';
+  return { scan: { engine, source: url || app, elements, problems } };
+}
+
+/** Can the element be picked: a target that finds it alone. */
+export function pickable(e: ScanElement): boolean {
+  return e.target !== null && e.unique;
 }
 
 /**
@@ -103,7 +136,7 @@ export function shownElements(elements: readonly ScanElement[], filter: string):
   const words = filter.toLowerCase().split(/\s+/).filter((w) => w !== '');
   if (words.length === 0) return [...elements];
   const keep = new Set<number>();
-  // the ancestors of the element at i: the nearest one less deep before it, and so on
+  // the ancestors of the next element: the nearest one less deep before it, and so on
   const path: ScanElement[] = [];
   for (const e of elements) {
     path.length = e.depth;
@@ -117,7 +150,7 @@ export function shownElements(elements: readonly ScanElement[], filter: string):
   return elements.filter((e) => keep.has(e.index));
 }
 
-/** A name of a target for an element: from its test id, else its name, else its role, unlike any of `taken`. */
+/** A name of a target for an element: the engine's suggestion, else from its test id, its name, its role; unlike any of `taken`. */
 export function suggestName(e: ScanElement, taken: ReadonlySet<string>): string {
   const plain = (s: string): string =>
     s
@@ -126,7 +159,8 @@ export function suggestName(e: ScanElement, taken: ReadonlySet<string>): string 
       .replace(/^[^a-z0-9]+|-+$/g, '')
       .slice(0, 40)
       .replace(/-+$/, '');
-  const base = [e.testid ?? '', e.name, e.role].map(plain).find((s) => isId(s)) ?? 'target';
+  const own = e.suggested !== null && isId(e.suggested) ? [e.suggested] : [];
+  const base = [...own, ...[e.testid ?? '', e.name, e.role].map(plain)].find((s) => isId(s)) ?? 'target';
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }
@@ -149,8 +183,8 @@ export function withPicked(targets: readonly [string, unknown][], elements: read
   const byIndex = new Map(elements.map((e) => [e.index, e]));
   const added: [string, unknown][] = [];
   for (const [index, name] of picks) {
-    const target = byIndex.get(index)?.target;
-    if (target != null) added.push([name, target]);
+    const e = byIndex.get(index);
+    if (e && pickable(e)) added.push([name, e.target]);
   }
   return [...targets, ...added];
 }

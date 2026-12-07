@@ -264,20 +264,24 @@ Change the module and every test case that uses it shows the new targets as such
 longer has is marked by the core. A module of another engine than the case is refused.
 
 **Targets from a scan.** Under an open module, *Take targets from a scan* reads a scan file: the accessibility tree of
-a page or a window (`testing-scan/1`), each element with its role, name, test id and the target that finds it alone.
-Filter the tree by role, name or test id (a match keeps the elements around it), tick the elements you want, and give
-each a name; the editor suggests one from the test id, the name or the role. *Add … targets to the module* puts them
-into the draft next to the targets already there, the core checks them, and Save writes the module. An element that no
-target finds alone (two alike) cannot be ticked and says why; a name the module has already, or one picked twice, is
-marked and nothing is added; a scan of another engine than the module's is refused. testing.nvim does not write scans
-yet: until it does, a scan is a file of the shape below, written by hand or by a tool.
+a page or a window (`testing-scan/1`, what testing.nvim's `testing sheets scan` writes), each element with its role,
+name, test id and the best target a step takes for it. Filter the tree by role, name or test id (a match keeps the
+elements around it), tick the elements you want, and give each a name; the editor takes the engine's suggestion, else
+one from the test id, the name or the role. *Add … targets to the module* puts them into the draft next to the targets
+already there, the core checks them, and Save writes the module. An element whose target finds more than it alone, or
+that has no target, cannot be ticked and says why; a name the module has already, or one picked twice, is marked and
+nothing is added; a scan of another engine than the module's is refused. What the engine could not scan is listed
+above the tree. Until testing.nvim writes scans, a scan is a file of this shape:
 
 ```json
-{ "schema": "testing-scan/1", "engine": "browser", "source": "http://localhost:5173/",
+{ "schema": "testing-scan/1", "engine": "browser", "app": null, "url": "http://localhost:5173/",
+  "size": { "cols": 1280, "rows": 800 }, "scanned_at": "2026-12-07T10:00:00Z",
   "elements": [
-    { "depth": 0, "role": "main", "name": "", "target": null },
-    { "depth": 1, "role": "button", "name": "Sign in", "testid": "submit", "target": { "role": "button", "name": "Sign in" } },
-    { "depth": 1, "role": "link", "name": "More", "target": null, "ambiguous": "two links named More" } ] }
+    { "id": 1, "parent": null, "depth": 0, "role": "main", "name": "", "testid": null, "target": null,
+      "unique": false, "matches": 0, "suggested": null },
+    { "id": 2, "parent": 1, "depth": 1, "role": "button", "name": "Save", "testid": "save",
+      "target": { "role": "button", "name": "Save" }, "unique": true, "matches": 1, "suggested": "save" } ],
+  "problems": [] }
 ```
 
 **Running a test case.** **Run** runs the saved case through testing.nvim (`testing sheets step` with the case file) up

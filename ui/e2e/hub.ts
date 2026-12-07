@@ -178,7 +178,15 @@ export function xdgStateOf(root: string): string {
 export function runSheet(dir: string, id: string): { status: number; result: Record<string, unknown> | null; output: string } {
   const script = join(engineDir(), 'scripts', 'testing.lua');
   const args = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'sheets', 'run', '--sheet', id, '--root', dir, '--result'];
-  const env = { ...process.env, CI: 'true', TESTING_QUEUE: 'off', XDG_STATE_HOME: xdgStateOf(dirname(dirname(dir))) };
+  // the repositories of the tests have no node_modules: without the playwright-core of the UI a browser case would be a
+  // skip (a missing prerequisite), never a run
+  const env = {
+    ...process.env,
+    CI: 'true',
+    TESTING_QUEUE: 'off',
+    TESTING_PLAYWRIGHT_DIR: resolve(here, '..'),
+    XDG_STATE_HOME: xdgStateOf(dirname(dirname(dir))),
+  };
   const done = spawnSync('nvim', args, { cwd: dir, env, encoding: 'utf8', timeout: 180_000 });
   const output = `${done.stdout ?? ''}${done.stderr ?? ''}`;
   const last = (done.stdout ?? '').trim().split(/\r?\n/).pop() ?? '';

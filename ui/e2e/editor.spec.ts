@@ -564,6 +564,9 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   const run = runSheet(join(state().root, 'repos', 'beta.nvim'), 'made');
   expect(run.status, run.output).toBe(0);
   expect(run.result?.['red'], run.output).toBe(false);
+  // green, not only not red: a skip (a missing prerequisite) is no run of the case
+  const sheets = run.result?.['sheets'] as { status?: string }[] | undefined;
+  expect(sheets?.map((s) => s.status), run.output).toEqual(['pass']);
 
   // the engine kept the result of the run: the editor shows it at the case, read anew with the page (no run of the
   // hub's own stands in for it)

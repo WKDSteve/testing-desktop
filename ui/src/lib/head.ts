@@ -1,0 +1,116 @@
+// The fields of the head of a test case besides title and engine (`testing-case/1`, `docs/SHEETS.md` of testing.nvim):
+// which engine each belongs to, how the page shows it, and how what is typed becomes its value. An empty field is taken
+// out of the file. Whether a value is right is the core's to say; the page only keeps the form (a list of lines, whole
+// numbers for a size).
+
+import type { Problem } from './editor';
+
+/** How a field is typed in: one line, an id, several lines (a list of texts), a longer text, a choice, sizes. */
+export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes';
+
+export interface HeadField {
+  name: string;
+  input: HeadInput;
+  /** The engines the field belongs to; `null`: every engine. */
+  engines: readonly string[] | null;
+  /** The values of a choice. */
+  values: readonly string[];
+}
+
+/** The engines whose sizes are pixels (width × height) and that run an app of `.testing.lua`. */
+export const PIXEL_ENGINES: readonly string[] = ['browser', 'desktop', 'webview'];
+const RPC: readonly string[] = ['rpc'];
+
+const field = (name: string, input: HeadInput, engines: readonly string[] | null, values: readonly string[] = []): HeadField => ({
+  name,
+  input,
+  engines,
+  values,
+});
+
+/** The fields in the order the page shows them. */
+export const HEAD_FIELDS: readonly HeadField[] = [
+  field('app', 'id', PIXEL_ENGINES),
+  field('sizes', 'sizes', [...PIXEL_ENGINES, 'rpc']),
+  field('task', 'text', null),
+  field('feature', 'id', null),
+  field('judge', 'lines', null),
+  field('manual', 'lines', null),
+  field('notes', 'longtext', null),
+  field('minit', 'text', RPC),
+  field('config', 'choice', RPC, ['user']),
+  field('args', 'lines', RPC),
+  field('prompts', 'choice', RPC, ['cancel', 'real']),
+  field('ui', 'choice', RPC, ['after-start', 'before-enter']),
+  field('fakes', 'lines', RPC),
+];
+
+/**
+ * The fields the page offers for a case of `engine`: those of the engine, and any other the file has already (so that
+ * it can be taken out when the engine changed).
+ */
+export function headFieldsFor(engine: string, doc: Record<string, unknown> | null): HeadField[] {
+  return HEAD_FIELDS.filter((f) => f.engines === null || f.engines.includes(engine) || (doc !== null && doc[f.name] !== undefined));
+}
+
+/** Whether a field belongs to the engine (one that does not shows only while the file has it). */
+export function belongs(f: HeadField, engine: string): boolean {
+  return f.engines === null || f.engines.includes(engine);
+}
+
+/** The text of a field as typed: a text as it is, a list one item per line, anything else as JSON. */
+export function textOf(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && value.every((v) => typeof v === 'string')) return value.join('\n');
+  return JSON.stringify(value);
+}
+
+/** The value of a typed text: a text, `undefined` when it is empty (the field goes). */
+export function textValue(text: string): string | undefined {
+  return text.trim() === '' ? undefined : text;
+}
+
+/** The value of typed lines: one item per line that is not empty, `undefined` when there is none. */
+export function linesValue(text: string): string[] | undefined {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
+  return lines.length > 0 ? lines : undefined;
+}
+
+/** One size as the page shows it: the text of each of its numbers. */
+export interface SizeRow {
+  rows: string;
+  cols: string;
+}
+
+/** The sizes of a file as rows of the page; a size that is no `{ rows, cols }` shows what it has. */
+export function sizeRows(value: unknown): SizeRow[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((s) => {
+    const o = typeof s === 'object' && s !== null ? (s as Record<string, unknown>) : {};
+    const n = (v: unknown): string => (typeof v === 'number' ? String(v) : v === undefined ? '' : JSON.stringify(v));
+    return { rows: n(o['rows']), cols: n(o['cols']) };
+  });
+}
+
+/**
+ * The sizes of the rows of the page, or a problem of form: a number that is no whole number from 1 (`null` for each
+ * such row). No row at all: `undefined`, the field goes.
+ */
+export function sizesValue(rows: readonly SizeRow[]): { value: { rows: number; cols: number }[] | undefined; bad: number[] } {
+  const bad: number[] = [];
+  const value: { rows: number; cols: number }[] = [];
+  rows.forEach((r, i) => {
+    const whole = (t: string): number | null => (/^\s*\d+\s*$/.test(t) && Number(t) >= 1 ? Number(t) : null);
+    const rr = whole(r.rows);
+    const cc = whole(r.cols);
+    if (rr === null || cc === null) bad.push(i);
+    else value.push({ rows: rr, cols: cc });
+  });
+  return { value: value.length > 0 ? value : undefined, bad };
+}
+
+/** What the core says of a field of the head: a problem without a step at the field or below it (`sizes[1].rows`). */
+export function problemsOfField(problems: readonly Problem[], name: string): Problem[] {
+  return problems.filter((p) => p.step === null && (p.field === name || p.at === name || p.at.startsWith(`${name}[`) || p.at.startsWith(`${name}.`)));
+}

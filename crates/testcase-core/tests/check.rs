@@ -10,10 +10,16 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-/// The problems of a case with these steps (and engine), checked as `t.case.json` in the fixtures folder.
+/// The problems of a case with these steps (and engine), checked as `t.case.json` in the fixtures folder. A desktop or
+/// webview case names an app, as it must.
 fn problems_of(engine: &str, steps: &str) -> Vec<Problem> {
+    let app = if engine == "desktop" || engine == "webview" {
+        r#""app":"demo","#
+    } else {
+        ""
+    };
     let text = format!(
-        r#"{{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"{engine}","steps":[{steps}]}}"#
+        r#"{{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"{engine}",{app}"steps":[{steps}]}}"#
     );
     check::check_text(&text, "t.case.json", Some(&fixtures()), &Catalog::pinned())
         .unwrap()
@@ -178,6 +184,94 @@ fn the_head_of_a_case_is_checked_field_by_field() {
     let empty = r#"{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"rpc","steps":[]}"#;
     let got = check::check_text(empty, "t.case.json", None, &catalog).unwrap();
     assert_eq!(got.problems[0].message, "a rpc case needs steps");
+}
+
+/// The problems of the head of a case of `engine` with these further fields (`"k":v,...`), as `field: message`.
+fn head_problems(engine: &str, fields: &str) -> Vec<String> {
+    let text = format!(
+        r#"{{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"{engine}",{fields}"steps":[{{"ask":"ok?"}}]}}"#
+    );
+    check::check_text(&text, "t.case.json", None, &Catalog::pinned())
+        .unwrap()
+        .problems
+        .iter()
+        .filter(|p| p.step.is_none())
+        .map(|p| format!("{}: {}", p.at(), p.message))
+        .collect()
+}
+
+#[test]
+fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() {
+    // what fits the engine is clean
+    assert_eq!(
+        head_problems(
+            "browser",
+            r#""task":"a/b","feature":"f","app":"demo-hub","sizes":[{"rows":700,"cols":1200}],"judge":["x"],"manual":["y"],"notes":"","#
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        head_problems(
+            "rpc",
+            r#""minit":"TESTS/minimal_init.lua","args":["-n"],"prompts":"real","ui":"before-enter","fakes":["xdg-open"],"sizes":[{"rows":24,"cols":80}],"#
+        ),
+        Vec::<String>::new()
+    );
+    // the values
+    assert_eq!(
+        head_problems(
+            "rpc",
+            r#""task":"","minit":3,"notes":7,"config":"mine","prompts":"yes","ui":"late","#
+        ),
+        [
+            "task: a text",
+            "minit: a text",
+            "notes: a text",
+            "config: must be \"user\"",
+            "prompts: must be \"cancel\" or \"real\"",
+            "ui: must be \"after-start\" or \"before-enter\"",
+            "minit: config \"user\" runs the user's init: no minit",
+        ]
+    );
+    assert_eq!(
+        head_problems("browser", r#""app":"../x","#),
+        ["app: an app of .testing.lua: letters, digits, '_', '-', '.'"]
+    );
+    // the sizes: pixels up to 4000 for a page, rows and columns up to 1000 for a terminal
+    assert_eq!(
+        head_problems("browser", r#""sizes":[{"rows":4000,"cols":4000}],"#),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        head_problems("rpc", r#""sizes":[{"rows":1001,"cols":80}],"#),
+        ["sizes: a list of { rows, cols }, whole numbers from 1 to 1000"]
+    );
+    // which engine a field belongs to
+    assert_eq!(
+        head_problems(
+            "browser",
+            r#""config":"user","args":[],"prompts":"real","ui":"after-start","fakes":[],"#
+        ),
+        [
+            "config: belongs to an rpc case",
+            "args: belongs to an rpc case",
+            "prompts: belongs to an rpc case",
+            "ui: belongs to an rpc case",
+            "fakes: belongs to an rpc case",
+        ]
+    );
+    assert_eq!(
+        head_problems("rpc", r#""app":"demo","#),
+        ["app: belongs to a browser, desktop or webview case"]
+    );
+    assert_eq!(
+        head_problems("desktop", ""),
+        ["app: a desktop case names its app"]
+    );
+    assert_eq!(
+        head_problems("desktop", r#""app":"demo","#),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

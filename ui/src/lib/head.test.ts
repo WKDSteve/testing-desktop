@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { HEAD_FIELDS, belongs, headFieldsFor, linesValue, problemsOfField, sizeRows, sizesValue, textOf, textValue } from './head';
+
+describe('the further fields of the head of a case', () => {
+  const names = (engine: string, doc: Record<string, unknown> | null = null): string[] => headFieldsFor(engine, doc).map((f) => f.name);
+
+  it('are those of the engine of the case', () => {
+    expect(names('browser')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes']);
+    expect(names('desktop')).toEqual(names('browser'));
+    expect(names('rpc')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes']);
+    expect(names('manual')).toEqual(['task', 'feature', 'judge', 'manual', 'notes']);
+    // a field of another engine the file has shows, so that it can be taken out
+    expect(names('manual', { app: 'demo', prompts: 'real' })).toEqual(['app', 'task', 'feature', 'judge', 'manual', 'notes', 'prompts']);
+    const app = HEAD_FIELDS.find((f) => f.name === 'app');
+    expect(app && belongs(app, 'browser')).toBe(true);
+    expect(app && belongs(app, 'rpc')).toBe(false);
+  });
+
+  it('take what is typed: an empty field goes, a list is one item per line', () => {
+    expect(textValue('demo-hub')).toBe('demo-hub');
+    expect(textValue('   ')).toBeUndefined();
+    expect(linesValue('one\n\n  two  \r\nthree\n')).toEqual(['one', '  two  ', 'three']);
+    expect(linesValue('\n \n')).toBeUndefined();
+    expect(textOf(['a', 'b'])).toBe('a\nb');
+    expect(textOf('x')).toBe('x');
+    expect(textOf(undefined)).toBe('');
+    // what is no text or list of texts shows as JSON, so nothing is hidden
+    expect(textOf(7)).toBe('7');
+    expect(textOf([1])).toBe('[1]');
+  });
+
+  it('take sizes as whole numbers from 1, and name a row that has none', () => {
+    expect(sizeRows([{ rows: 720, cols: 1280 }, { rows: 'x' }, 3])).toEqual([
+      { rows: '720', cols: '1280' },
+      { rows: '"x"', cols: '' },
+      { rows: '', cols: '' },
+    ]);
+    expect(sizeRows(undefined)).toEqual([]);
+    expect(sizesValue([{ rows: '24', cols: ' 80 ' }])).toEqual({ value: [{ rows: 24, cols: 80 }], bad: [] });
+    expect(sizesValue([{ rows: '24', cols: '80' }, { rows: '0', cols: '80' }, { rows: '2.5', cols: '1' }, { rows: '', cols: '1' }])).toEqual({
+      value: [{ rows: 24, cols: 80 }],
+      bad: [1, 2, 3],
+    });
+    // no row: the field goes
+    expect(sizesValue([])).toEqual({ value: undefined, bad: [] });
+  });
+
+  it('find the problems the core names at a field or below it', () => {
+    const p = (field: string | null, at: string, step: number | null = null) => ({ step, field, at, message: at });
+    const problems = [p('sizes', 'sizes'), p(null, 'sizes[1].rows'), p('app', 'app'), p('apps', 'apps'), p('target', 'steps[1].target', 1), p(null, 'judge')];
+    expect(problemsOfField(problems, 'sizes').map((x) => x.at)).toEqual(['sizes', 'sizes[1].rows']);
+    expect(problemsOfField(problems, 'app').map((x) => x.at)).toEqual(['app']);
+    expect(problemsOfField(problems, 'judge').map((x) => x.at)).toEqual(['judge']);
+    expect(problemsOfField(problems, 'target')).toEqual([]);
+  });
+});

@@ -23,6 +23,16 @@ pub const MAX_BYTES: usize = 1024 * 1024;
 /// The engine of a case that runs no step but asks a person (`ask` steps only).
 pub const MANUAL: &str = "manual";
 
+/// The engine that drives a Neovim of its own: the only one with `minit`, `config`, `args`, `prompts`, `ui`, `fakes`.
+const RPC: &str = "rpc";
+
+/// The engines whose sizes are pixels and that run an app of `.testing.lua` (`testing.sheet.PIXEL_ENGINES`).
+const PIXEL_ENGINES: [&str; 3] = ["browser", "desktop", "webview"];
+
+/// The largest size of a terminal (rows, columns) and of a page or window (pixels), as `testing.sheet` takes them.
+const MAX_CELLS: u64 = 1000;
+const MAX_PIXELS: u64 = 4000;
+
 /// What a file of the schema is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -398,26 +408,7 @@ impl Checker<'_> {
                 "an id: letters, digits, '_', '-', '.'",
             );
         }
-        if let Some(sizes) = doc.get("sizes") {
-            let ok = sizes.as_array().is_some_and(|a| {
-                !a.is_empty()
-                    && a.iter().all(|s| {
-                        s.as_object().is_some_and(|m| {
-                            m.len() == 2
-                                && ["rows", "cols"].iter().all(|k| {
-                                    m.get(*k).and_then(Value::as_u64).is_some_and(|n| n >= 1)
-                                })
-                        })
-                    })
-            });
-            if !ok {
-                self.problem(
-                    None,
-                    Some("sizes"),
-                    "a list of { rows, cols }, whole numbers from 1",
-                );
-            }
-        }
+        self.head(doc, engine.as_deref());
         let Some(steps) = doc.get("steps").and_then(Value::as_array) else {
             self.problem(None, Some("steps"), "a list of steps");
             return;
@@ -428,6 +419,89 @@ impl Checker<'_> {
         }
         for (i, step) in steps.iter().enumerate() {
             self.step(step, i + 1, &engine, modules);
+        }
+    }
+
+    /// A field that is one of `values`, when it is there.
+    fn choice(&mut self, doc: &Map<String, Value>, field: &str, values: &[&str]) {
+        if let Some(v) = doc.get(field)
+            && !v.as_str().is_some_and(|s| values.contains(&s))
+        {
+            let words: Vec<String> = values.iter().map(|v| format!("\"{v}\"")).collect();
+            self.problem(None, Some(field), format!("must be {}", words.join(" or ")));
+        }
+    }
+
+    /// The fields of the head besides title and engine, as `testing.sheet` checks a sheet: their types, and which
+    /// engine each belongs to (`engine` is `None` when the case names none it knows).
+    fn head(&mut self, doc: &Map<String, Value>, engine: Option<&str>) {
+        for field in ["task", "minit"] {
+            self.text(doc, field, false);
+        }
+        if doc.get("notes").is_some_and(|v| !v.is_string()) {
+            self.problem(None, Some("notes"), "a text");
+        }
+        if doc
+            .get("app")
+            .is_some_and(|v| !v.as_str().is_some_and(is_id))
+        {
+            self.problem(
+                None,
+                Some("app"),
+                "an app of .testing.lua: letters, digits, '_', '-', '.'",
+            );
+        }
+        self.choice(doc, "config", &["user"]);
+        self.choice(doc, "prompts", &["cancel", "real"]);
+        self.choice(doc, "ui", &["after-start", "before-enter"]);
+        let pixels = engine.is_some_and(|e| PIXEL_ENGINES.contains(&e));
+        if let Some(sizes) = doc.get("sizes") {
+            let max = if pixels { MAX_PIXELS } else { MAX_CELLS };
+            let ok = sizes.as_array().is_some_and(|a| {
+                !a.is_empty()
+                    && a.iter().all(|s| {
+                        s.as_object().is_some_and(|m| {
+                            m.len() == 2
+                                && ["rows", "cols"].iter().all(|k| {
+                                    m.get(*k)
+                                        .and_then(Value::as_u64)
+                                        .is_some_and(|n| (1..=max).contains(&n))
+                                })
+                        })
+                    })
+            });
+            if !ok {
+                self.problem(
+                    None,
+                    Some("sizes"),
+                    format!("a list of {{ rows, cols }}, whole numbers from 1 to {max}"),
+                );
+            }
+        }
+        let Some(engine) = engine else { return };
+        if engine != RPC {
+            for field in ["config", "args", "prompts", "ui", "fakes"] {
+                if doc.contains_key(field) {
+                    self.problem(None, Some(field), "belongs to an rpc case");
+                }
+            }
+        }
+        if doc.contains_key("app") && !pixels {
+            self.problem(
+                None,
+                Some("app"),
+                "belongs to a browser, desktop or webview case",
+            );
+        }
+        if (engine == "desktop" || engine == "webview") && !doc.contains_key("app") {
+            self.problem(None, Some("app"), format!("a {engine} case names its app"));
+        }
+        if engine == RPC && doc.contains_key("config") && doc.contains_key("minit") {
+            self.problem(
+                None,
+                Some("minit"),
+                "config \"user\" runs the user's init: no minit",
+            );
         }
     }
 

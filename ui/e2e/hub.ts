@@ -3,7 +3,7 @@
 // testing.nvim into a state folder of the tests' own. Nothing of the machine's own repositories or state is read:
 // the hub is given that root, that state folder and a data classes file of the tests.
 
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -159,6 +159,25 @@ export function writeRun(root: string, name: string, spec: string): void {
   } catch (error) {
     if ((error as { status?: number }).status !== 1) throw error;
   }
+}
+
+/**
+ * Run one test case (or sheet) of a repository with the real engine, as a person does in a terminal (`testing sheets
+ * run --sheet <id> --result`): the exit code and the document of the run (`testing-sheet-run/1`, its last line).
+ */
+export function runSheet(dir: string, id: string): { status: number; result: Record<string, unknown> | null; output: string } {
+  const script = join(engineDir(), 'scripts', 'testing.lua');
+  const args = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'sheets', 'run', '--sheet', id, '--root', dir, '--result'];
+  const done = spawnSync('nvim', args, { cwd: dir, env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off' }, encoding: 'utf8', timeout: 180_000 });
+  const output = `${done.stdout ?? ''}${done.stderr ?? ''}`;
+  const last = (done.stdout ?? '').trim().split(/\r?\n/).pop() ?? '';
+  let result: Record<string, unknown> | null = null;
+  try {
+    result = JSON.parse(last) as Record<string, unknown>;
+  } catch {
+    // no document: the output says why
+  }
+  return { status: done.status ?? -1, result, output };
 }
 
 /**

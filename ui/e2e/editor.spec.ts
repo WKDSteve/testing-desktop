@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { git, origin } from './hub';
+import { git, origin, runSheet } from './hub';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
 // The editor of the test cases against the real hub (e2e/hub.ts): beta.nvim has the examples of the schema in its
@@ -489,6 +489,73 @@ test('closing the page with unsaved changes asks first; without changes it close
   await page.close({ runBeforeUnload: true });
   await expect.poll(() => page.isClosed()).toBe(true);
   expect(asked).toEqual(['beforeunload']);
+});
+
+test('a browser case is made wholly in the editor, its head too, and runs green with testing sheets run', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New test case' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('made');
+  await page.getByRole('textbox', { name: /^Title/ }).fill('Made in the editor');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('made.case.json created.', ENGINE);
+
+  // the steps: open the hub's own page, then expect it to have a title
+  const action = page.getByRole('combobox', { name: 'Action of a new step' });
+  const add = page.getByRole('button', { name: 'Add step' });
+  await action.selectOption('open');
+  await add.click();
+  await page.getByRole('textbox', { name: 'Target of step 1' }).fill(`${origin()}/`);
+  await action.selectOption('expect');
+  await add.click();
+  await page.getByRole('textbox', { name: 'Target of step 2' }).fill('document.title !== ""');
+
+  // the further fields of the head: those of a browser case, none of an rpc case
+  await page.getByText('More fields of the test case').click();
+  await expect(page.getByRole('textbox', { name: 'Minimal init' })).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Task' }).fill('testing-desktop/editor-kopf-felder-eines-testfalls-bearbeiten-app-sizes');
+  await page.getByRole('textbox', { name: 'Criteria for a person' }).fill('the page of the hub shows\n\nits title is not empty\n');
+  // an app that is no name of .testing.lua: the core marks the field before anything is saved; emptied, it goes
+  const app = page.getByRole('textbox', { name: /^App/ });
+  await app.fill('not an app');
+  await expect(app).toHaveAttribute('aria-invalid', 'true', ENGINE);
+  await expect(page.getByText("an app of .testing.lua: letters, digits, '_', '-', '.'")).toBeVisible();
+  await app.fill('');
+  await expect(app).toHaveAttribute('aria-invalid', 'false', ENGINE);
+  // a size: a word is marked and not taken, whole numbers are
+  await page.getByRole('button', { name: 'Add a size' }).click();
+  const width = page.getByRole('textbox', { name: 'Width 1 (px)' });
+  await width.fill('wide');
+  await expect(width).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('A size is two whole numbers from 1.')).toBeVisible();
+  await width.fill('900');
+  await page.getByRole('textbox', { name: 'Height 1 (px)' }).fill('700');
+  await expect(width).toHaveAttribute('aria-invalid', 'false');
+  await expect(page.getByText('The core finds no problem.')).toBeVisible(ENGINE);
+  await expectAccessible(page, 'the further fields of the head');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'the further fields of the head (dark)');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('made.case.json saved.', ENGINE);
+  const made = read('made.case.json');
+  expect(made).toMatchObject({
+    engine: 'browser',
+    task: 'testing-desktop/editor-kopf-felder-eines-testfalls-bearbeiten-app-sizes',
+    judge: ['the page of the hub shows', 'its title is not empty'],
+    sizes: [{ rows: 700, cols: 900 }],
+    steps: [{ open: `${origin()}/` }, { expect: 'document.title !== ""' }],
+  });
+  expect(made).not.toHaveProperty('app');
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+
+  // the file runs as it is, through the engine as from a terminal
+  const run = runSheet(join(state().root, 'repos', 'beta.nvim'), 'made');
+  expect(run.status, run.output).toBe(0);
+  expect(run.result?.['red'], run.output).toBe(false);
 });
 
 test('a case with a step that is no object shows what the core says, and the page stays whole', async ({ page }) => {

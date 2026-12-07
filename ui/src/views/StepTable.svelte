@@ -8,7 +8,9 @@
   import { actionOf, moreFields, newStep, problemsAt, specOf, targetsOf, withAction, withField, type FieldSpec, type Use } from '../lib/steps';
   import { moduleActions, stepForSlot, tableRows, type TableRow } from '../lib/modules';
   import type { StepStatus } from '../lib/step';
+  import { HEAD_FIELDS, problemsOfField } from '../lib/head';
   import FieldInput from './FieldInput.svelte';
+  import HeadFields from './HeadFields.svelte';
 
   let {
     editor,
@@ -98,6 +100,8 @@
   }
 
   const headProblems = $derived(problems.filter((p) => p.step === null));
+  // the problems of the head no field below shows (the further fields show their own)
+  const listedHead = $derived(headProblems.filter((p) => !HEAD_FIELDS.some((f) => problemsOfField([p], f.name).length > 0)));
   const engines = $derived(catalog?.engines ?? ['browser', 'webview', 'desktop', 'rpc', 'manual']);
   const valueField = (fields: readonly FieldSpec[]): FieldSpec | undefined => fields.find((f) => f.name === 'value');
   const NOTE: FieldSpec = { name: 'note', type: 'string', summary: null, required: false, min: null, max: null, values: [] };
@@ -120,9 +124,12 @@
     </select>
   </label>
 </div>
-{#if headProblems.length > 0}
+{#key editor.reads}
+  <HeadFields {editor} {t} />
+{/key}
+{#if listedHead.length > 0}
   <ul class="problems">
-    {#each headProblems as p, i (i)}<li><code translate="no">{p.at || '—'}</code> {shown(p.message)}</li>{/each}
+    {#each listedHead as p, i (i)}<li><code translate="no">{p.at || '—'}</code> {shown(p.message)}</li>{/each}
   </ul>
 {/if}
 

@@ -1,14 +1,14 @@
 // The app "hub" of the test sheets (.testing.lua): a testing-hub of the run on an empty machine, started the way
 // ui/e2e/hub.ts starts one (the real binary, the real engine), with nothing of the person's settings, repositories or
 // runs. Prints the pairing link on its stdout once the engine answers, and ends the hub when its stdin closes.
-//   node tools/sheet-hub.mjs <folder of the run> <port> [fixture|release]
+//   node tools/sheet-hub.mjs <folder of the run> <port> [fixture|live|release]
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const [folder, port, mode] = process.argv.slice(2);
-if (!folder || !/^\d+$/.test(port ?? '') || (mode !== undefined && mode !== 'fixture' && mode !== 'release')) {
-  console.error('usage: node tools/sheet-hub.mjs <folder of the run> <port> [fixture|release]');
+if (!folder || !/^\d+$/.test(port ?? '') || (mode !== undefined && !['fixture', 'live', 'release'].includes(mode))) {
+  console.error('usage: node tools/sheet-hub.mjs <folder of the run> <port> [fixture|live|release]');
   process.exit(2);
 }
 
@@ -23,7 +23,9 @@ if (!engine) {
 
 // An empty machine: no repository, no run, no area. With `fixture` (the app "hub-fixture"): two repositories with a
 // real run each, as ui/e2e/hub.ts makes them, so the page has a history, a run with its files and a sheet to step
-// through (alpha.nvim: red, a sheet that asks; beta.nvim: green, with test cases for the editor).
+// through (alpha.nvim: red, a sheet that asks; beta.nvim: green, with test cases for the editor). With `live` (the app
+// "hub-live") the same, and a run from outside once the page started one: see the end of this file.
+const seeded = mode === 'fixture' || mode === 'live';
 const config = join(folder, 'config');
 const state = join(folder, 'state');
 // The heavy runs of the fixture and of the hub count in a file of the run (the hub reads it for the cost of the runs and
@@ -32,8 +34,13 @@ const metrics = join(folder, 'metrics.jsonl');
 const repos = join(folder, 'repos');
 for (const dir of [config, state, repos]) mkdirSync(dir, { recursive: true });
 const areas = {};
-if (mode === 'fixture') {
-  const script = join(engine, 'scripts', 'testing.lua');
+const script = join(engine, 'scripts', 'testing.lua');
+// A run of a repository of the fixture as a terminal starts one: a real run into the state of the run, counted in the
+// run's metrics file. `CI` trusts the root of the temp dir, and the run does not wait behind the heavy runs of other
+// sessions on this machine.
+const runArgs = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'run', '.', '--state-dir', state];
+const runEnv = { ...process.env, CI: 'true', TESTING_QUEUE: 'off', TESTING_METRICS_FILE: metrics };
+if (seeded) {
   const fixture = [
     { name: 'alpha.nvim', class: 'public', spec: 'describe("alpha", function()\n  it("adds", function()\n    assert.are.equal(3, 1 + 1)\n  end)\nend)\n' },
     { name: 'beta.nvim', class: 'internal', spec: 'describe("beta", function()\n  it("holds", function()\n    assert.is_true(true)\n  end)\nend)\n' },
@@ -43,13 +50,8 @@ if (mode === 'fixture') {
     mkdirSync(join(dir, 'tests'), { recursive: true });
     writeFileSync(join(dir, '.testing.lua'), 'return {}\n');
     writeFileSync(join(dir, 'tests', `${r.name.split('.')[0]}_spec.lua`), r.spec);
-    // a real run into the state of the run; a red one ends with exit 1. `CI` trusts the root of the temp dir, and the
-    // run does not wait behind the heavy runs of other sessions on this machine.
-    const run = spawnSync('nvim', ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'run', '.', '--state-dir', state], {
-      cwd: dir,
-      env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off', TESTING_METRICS_FILE: metrics },
-      stdio: 'ignore',
-    });
+    // a red run ends with exit 1
+    const run = spawnSync('nvim', runArgs, { cwd: dir, env: runEnv, stdio: 'ignore' });
     if (run.status !== 0 && run.status !== 1) {
       console.error(`the run of ${r.name} failed (${run.status ?? run.error})`);
       process.exit(1);
@@ -63,8 +65,27 @@ if (mode === 'fixture') {
     join(sheets, 'ask.sheet.lua'),
     'return {\n  id = "alpha.ask",\n  title = "alpha ask",\n  engine = "rpc",\n  steps = {\n    { ask = "Does the value look right?", note = "look at it" },\n  },\n}\n',
   );
+  // a sheet to step through (the sheet testing-desktop.sheet-step): next, until here, a breakpoint and a question
+  writeFileSync(
+    join(sheets, 'walk.sheet.lua'),
+    [
+      'return {',
+      '  id = "alpha.walk",',
+      '  title = "alpha walk",',
+      '  engine = "rpc",',
+      '  steps = {',
+      '    { lua = "vim.g.alpha_walk = 1", note = "set the value to 1" },',
+      '    { expect = "vim.g.alpha_walk == 1", note = "the value is 1" },',
+      '    { lua = "vim.g.alpha_walk = 2", note = "set the value to 2" },',
+      '    { ask = "Is the value 2 now?", note = "look at it" },',
+      '    { expect = "vim.g.alpha_walk == 2", note = "the value is 2" },',
+      '  },',
+      '}',
+      '',
+    ].join('\n'),
+  );
 }
-if (mode === 'fixture') {
+if (seeded) {
   // the test cases of beta.nvim for the editor: the examples of the schema, as ui/e2e/hub.ts puts them there
   const cases = join(repos, 'beta.nvim', 'TESTS', 'cases');
   mkdirSync(cases, { recursive: true });
@@ -133,7 +154,7 @@ const lib = join(dirname(engine), 'lib.nvim');
 if (mode === 'release' && !env.LIB_NVIM_DIR && !env.LIB_NVIM_PATH && existsSync(lib)) env.LIB_NVIM_DIR = lib;
 // The repositories of the fixture are trusted for a stepped run of a sheet (the hub passes the trust on to `testing
 // sheets step`), as ui/e2e/hub.ts does; nothing else of the machine is.
-if (mode === 'fixture') env.TESTING_TRUST_ROOTS = repos;
+if (seeded) env.TESTING_TRUST_ROOTS = repos;
 
 const hub = spawn(exe, ['serve'], { env, stdio: 'ignore' });
 const stop = () => {
@@ -161,3 +182,23 @@ for (;;) {
 }
 const link = spawnSync(exe, ['link'], { env, encoding: 'utf8' }).stdout.trim();
 console.log(link);
+
+// With `live`: a result that shows on the open page by itself. The two runs of the fixture are in the run's metrics
+// file; once a third is there (the sheet starts it from the page, after it looked at the page as it was), alpha.nvim
+// is fixed and run again from here, as a terminal would run it: nothing of the page asks for it, so only the hub's
+// stream can bring the green alpha.nvim to the page. Once, never before the page's own run, and 5 s after it: the
+// sheet goes back to the overview in that time and sees alpha.nvim still red.
+if (mode === 'live') {
+  const counted = () => (existsSync(metrics) ? readFileSync(metrics, 'utf8').split('\n').filter((l) => l.trim() !== '').length : 0);
+  const watch = setInterval(() => {
+    if (counted() < 3) return;
+    clearInterval(watch);
+    setTimeout(() => {
+      const dir = join(repos, 'alpha.nvim');
+      writeFileSync(join(dir, 'tests', 'alpha_spec.lua'), 'describe("alpha", function()\n  it("adds", function()\n    assert.are.equal(2, 1 + 1)\n  end)\nend)\n');
+      spawn('nvim', runArgs, { cwd: dir, env: runEnv, stdio: 'ignore' }).on('exit', (code) => {
+        if (code !== 0) console.error(`the run of alpha.nvim from outside ended with ${code}`);
+      });
+    }, 5000);
+  }, 250);
+}

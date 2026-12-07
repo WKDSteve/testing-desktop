@@ -155,6 +155,17 @@ return {
         run = { "node", "tools/sheet-hub.mjs", "${temp}", "47394", "fixture" },
         ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
       },
+      -- The hub of the fixture, and a run from outside (tools/sheet-hub.mjs live): once the page started a run of its
+      -- own, alpha.nvim is fixed and run again as a terminal runs it, so a result reaches the open page by the hub's
+      -- stream alone.
+      ["hub-live"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "testing-hub", "--locked" },
+        },
+        run = { "node", "tools/sheet-hub.mjs", "${temp}", "47395", "live" },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
+      },
       -- The same hub whose engine answers the steps of the release assistant (`testing ci release`) with the
       -- stand-in of the Rust tests (tools/sheet-hub.mjs release): no GitHub, no list of reviewed commits of the person.
       ["hub-release"] = {

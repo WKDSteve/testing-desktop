@@ -172,12 +172,12 @@ export function xdgStateOf(root: string): string {
 
 /**
  * Run one test case (or sheet) of a repository below `<root>/repos` with the real engine, as a person does in a
- * terminal (`testing sheets run --sheet <id> --result`): the exit code and the document of the run
- * (`testing-sheet-run/1`, its last line). Its results go to the state folder the hub reads ([`xdgStateOf`]).
+ * terminal, and strict as the hosted CI (`testing sheets run --sheet <id> --strict --result`: a skip is red): the
+ * exit code and the document of the run (`testing-sheet-run/1`, its last line). Its results go to the state folder the hub reads ([`xdgStateOf`]).
  */
 export function runSheet(dir: string, id: string): { status: number; result: Record<string, unknown> | null; output: string } {
   const script = join(engineDir(), 'scripts', 'testing.lua');
-  const args = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'sheets', 'run', '--sheet', id, '--root', dir, '--result'];
+  const args = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'sheets', 'run', '--sheet', id, '--root', dir, '--strict', '--result'];
   // the repositories of the tests have no node_modules: without the playwright-core of the UI a browser case would be a
   // skip (a missing prerequisite), never a run
   const env = {

@@ -132,7 +132,9 @@ terminal shows by itself a moment after it ends: the hub watches the state folde
 record too; a new commit or a changed `areas.json` shows within the regular scan of 45 seconds). The page also reads
 again when the window gets the focus back. The word in a cell ("green", "3 failed", "unknown", "not asked") is explained
 for its repository when the pointer rests on it, for example "The last CI run of images.nvim on ubuntu failed."; a
-screen reader reads the sentence after the word.
+screen reader reads the sentence after the word. A field of a form (a search, a filter, the file of a run, the period of
+the history, a note) explains what it takes in a small popup when the pointer rests on it, when the keyboard moves the
+focus to it and when a finger taps it.
 
 ### A run through testing.nvim
 

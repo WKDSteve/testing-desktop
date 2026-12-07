@@ -50,6 +50,11 @@ return {
     docs = "docs/USAGE.md",
   },
   {
+    id = "testing-desktop.form-hints",
+    title = "A field of a form explains what it takes in a popup: on hover, on keyboard focus and on a tap",
+    docs = "docs/USAGE.md",
+  },
+  {
     id = "testing-desktop.web-variant",
     title = "testing.html opened from disk shows a folder of testing export, with no server and no request",
     docs = "docs/USAGE.md",

@@ -4,6 +4,7 @@
 --   testing sheets step android-launcher-icon
 return {
   id = "testing-desktop.android-launcher-icon",
+  feature = "testing-desktop.phone-app",
   title = "testing mobile: the launcher shows the icon of the family, cut to its shape and tinted when themed",
   task = "testing-desktop/abnahme-launcher-icon-von-testing-mobil-auf-dem-fairphone",
   engine = "manual",

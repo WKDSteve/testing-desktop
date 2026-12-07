@@ -114,6 +114,7 @@ pass(steps, looks, "dark")
 
 return {
   id = "testing-desktop.form-hints",
+  feature = "testing-desktop.form-hints",
   title = "testing-desktop: the fields show their hints on hover, Tab and tap",
   task = "testing-desktop/abnahme-hover-hinweise-an-den-eingabefeldern-der-testing-app",
   engine = "browser",

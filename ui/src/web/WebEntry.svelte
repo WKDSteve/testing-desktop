@@ -11,7 +11,14 @@
     entry,
     t,
     oncases = null,
-  }: { entry: Entry; t: (key: Key, params?: Record<string, string | number>) => string; oncases?: (() => void) | null } = $props();
+    casesReadOnly = false,
+  }: {
+    entry: Entry;
+    t: (key: Key, params?: Record<string, string | number>) => string;
+    oncases?: (() => void) | null;
+    // the folder of cases comes through an input: it is read, and a save is a download
+    casesReadOnly?: boolean;
+  } = $props();
 
   // The state at the start comes from the machine, once; later states come through the subscription.
   let view = $state<EntryState>(untrack(() => entry.state));
@@ -43,7 +50,7 @@
       <p><button type="button" class="primary" onclick={() => void entry.pick()}>{t('web.entry.pick')}</button></p>
       {#if oncases}
         <h2>{t('web.entry.cases')}</h2>
-        <p class="muted">{t('web.entry.cases_lead')}</p>
+        <p class="muted">{casesReadOnly ? t('web.entry.cases_lead_read') : t('web.entry.cases_lead')}</p>
         <p><button type="button" class="cases" onclick={oncases}>{t('web.entry.cases_pick')}</button></p>
       {/if}
 

@@ -15,7 +15,8 @@
   import { Editor as CasesEditor } from '../lib/editor.svelte';
   import Detail from '../views/Detail.svelte';
   import EditorView from '../views/Editor.svelte';
-  import { casesDirOf, FolderCasesSource, handleFolder } from './cases-source';
+  import { inputFolderSupport, pickFolderByInput } from 'appkit-web/folder-input';
+  import { casesDirOf, downloadFolder, FolderCasesSource, handleFolder, type CaseFolder } from './cases-source';
   import { embeddedCore } from './core';
   import Frame from '../views/Frame.svelte';
   import Overview from '../views/Overview.svelte';
@@ -38,10 +39,51 @@
   let watcher: Watcher | null = null;
 
   // The editor of the test cases of a folder, and what the way to it says meanwhile.
-  let cases = $state<{ editor: CasesEditor; name: string } | null>(null);
+  // `readOnly`: the folder came through an input (no File System Access): a save is a download
+  let cases = $state<{ editor: CasesEditor; name: string; readOnly: boolean } | null>(null);
   let casesNote = $state<string | null>(null);
   type DirectoryWindow = { showDirectoryPicker(options: { id: string; mode: 'readwrite' }): Promise<FileSystemDirectoryHandle> };
   const canWrite = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+  const canInput = !canWrite && typeof document !== 'undefined' && inputFolderSupport(document);
+
+  /** Open the editor over `folder` with the core the file carries. */
+  async function startCases(name: string, folder: () => Promise<CaseFolder>, readOnly: boolean): Promise<void> {
+    casesNote = t('web.cases.opening', { name });
+    try {
+      const core = await embeddedCore();
+      if (core === null) {
+        casesNote = t('web.cases.no_core');
+        return;
+      }
+      const editor = new CasesEditor(new FolderCasesSource(await folder(), core, readOnly), 'web');
+      await editor.load();
+      leave();
+      reader = null;
+      replay = null;
+      casesNote = null;
+      cases = { editor, name, readOnly };
+    } catch (error) {
+      casesNote = t('web.cases.failed', { message: messageOf(error) });
+    }
+  }
+
+  /** A save of a folder read through an input: the text as a file to download. */
+  function download(name: string, text: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: name });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  async function openCasesByInput(): Promise<void> {
+    const pick = await pickFolderByInput(document);
+    if (pick.kind === 'cancelled') return;
+    if (pick.kind !== 'picked') {
+      casesNote = t('web.cases.failed', { message: pick.kind === 'failed' ? pick.message : t(`web.cases.input.${pick.kind}` as Key) });
+      return;
+    }
+    await startCases(pick.folder.name, () => downloadFolder(pick.folder, download), true);
+  }
 
   async function openCases(): Promise<void> {
     let root: FileSystemDirectoryHandle;
@@ -53,23 +95,7 @@
       casesNote = t('web.cases.failed', { message: messageOf(error) });
       return;
     }
-    casesNote = t('web.cases.opening', { name: root.name });
-    try {
-      const core = await embeddedCore();
-      if (core === null) {
-        casesNote = t('web.cases.no_core');
-        return;
-      }
-      const editor = new CasesEditor(new FolderCasesSource(handleFolder(await casesDirOf(root)), core), 'web');
-      await editor.load();
-      leave();
-      reader = null;
-      replay = null;
-      casesNote = null;
-      cases = { editor, name: root.name };
-    } catch (error) {
-      casesNote = t('web.cases.failed', { message: messageOf(error) });
-    }
+    await startCases(root.name, async () => handleFolder(await casesDirOf(root)), false);
   }
 
   function closeCases(): void {
@@ -189,14 +215,17 @@
   </Frame>
 {:else if cases}
   <header class="plain"><span class="brand" translate="no"><img src={logo} alt="" width="20" height="20" />{t('app.title')}</span></header>
-  <main class="cases"><EditorView app={null} editor={cases.editor} {t} name={cases.name} leave={{ label: t('web.cases.back'), go: closeCases }} /></main>
+  <main class="cases">
+    {#if cases.readOnly}<p class="cases-note" role="note">{t('web.cases.read_only')}</p>{/if}
+    <EditorView app={null} editor={cases.editor} {t} name={cases.name} leave={{ label: t('web.cases.back'), go: closeCases }} />
+  </main>
 {:else if replay}
   <header class="plain"><span class="brand" translate="no"><img src={logo} alt="" width="20" height="20" />{t('app.title')}</span></header>
   <main class="replay"><Replay recording={replay} name={folderName} {t} onOther={otherFolder} /></main>
 {:else}
   <header class="plain"><span class="brand" translate="no"><img src={logo} alt="" width="20" height="20" />{t('app.title')}</span></header>
   <main>
-    <WebEntry {entry} {t} oncases={canWrite ? () => void openCases() : null} />
+    <WebEntry {entry} {t} oncases={canWrite ? () => void openCases() : canInput ? () => void openCasesByInput() : null} casesReadOnly={canInput} />
     {#if casesNote}<p class="cases-note" role="status">{casesNote}</p>{/if}
   </main>
 {/if}

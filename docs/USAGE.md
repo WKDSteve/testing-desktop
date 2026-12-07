@@ -38,7 +38,9 @@ The same file edits test cases without the hub. **Choose a folder of test cases*
 of a repository, or its `TESTS/cases`, and opens its cases, modules and lists in the editor of the hub: the core the
 file carries checks every change as the hub's core does, and **Save** writes the file there in the same canonical
 form. A file that changed on disk since it was opened is not written over; the editor offers to read it again or to
-save over it. The page has no git and no engine: it shows no "not committed" and runs no case.
+save over it. The page has no git and no engine: it shows no "not committed" and runs no case. A browser without the
+folder picker (Firefox, Safari) reads the folder once through a file dialog: there **Save** downloads the file, to be
+put into the folder by hand, and a rename or a delete is not possible.
 
 ### A recorded run, step by step
 

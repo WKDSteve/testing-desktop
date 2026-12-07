@@ -7,6 +7,7 @@
 import { ApiError } from 'appkit-ui/client';
 import type { CasesSource } from '../lib/editor.svelte';
 import { kindOf } from '../lib/editor';
+import type { DirHandleLike, FileHandleLike } from 'appkit-web/folder';
 import type { Core } from './core';
 
 /** The folder of the cases as the source uses it: plain file names. */
@@ -60,6 +61,39 @@ export function handleFolder(dir: FileSystemDirectoryHandle): CaseFolder {
   };
 }
 
+/**
+ * The cases of a folder a browser without File System Access gave through an input: read once, held in memory. A
+ * save cannot go back into the folder; it changes the file here and hands its text to `download` (the page offers it
+ * as a download).
+ */
+export async function downloadFolder(root: DirHandleLike, download: (name: string, text: string) => void): Promise<CaseFolder> {
+  const sub = async (dir: DirHandleLike, name: string): Promise<DirHandleLike | null> => {
+    for await (const entry of dir.values()) if (entry.kind === 'directory' && entry.name === name) return entry;
+    return null;
+  };
+  const tests = await sub(root, 'TESTS');
+  const dir = (tests && (await sub(tests, 'cases'))) ?? root;
+  const files = new Map<string, string>();
+  for await (const entry of dir.values()) {
+    if (entry.kind !== 'file' || kindOf(entry.name) === null) continue;
+    const file = await (entry as FileHandleLike).getFile();
+    files.set(entry.name, file.size > MAX_BYTES ? 'x'.repeat(MAX_BYTES + 1) : new TextDecoder().decode(await file.arrayBuffer()));
+  }
+  return {
+    names: () => Promise.resolve([...files.keys()]),
+    read: (name) => Promise.resolve(files.get(name) ?? null),
+    write: (name, text) => {
+      files.set(name, text);
+      download(name, text);
+      return Promise.resolve();
+    },
+    remove: () => Promise.reject(new ApiError(422, 'refused', READ_ONLY)),
+  };
+}
+
+/** Why a folder read through an input takes no rename and no delete. */
+export const READ_ONLY = 'this browser cannot write to the folder: a save is a download, a rename or a delete is not possible';
+
 /** The folder of the cases in the folder the person chose: its `TESTS/cases` when it has one (a repository), else the
  * folder itself. */
 export async function casesDirOf(root: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle> {
@@ -91,9 +125,11 @@ const changed = () => new ApiError(409, 'changed', 'the file changed since it wa
 
 /** The routes of the editor over one folder; the key of a repository is not needed (there is one folder). */
 export class FolderCasesSource implements CasesSource {
+  /** `readOnly`: the folder came through an input (`downloadFolder`): no rename and no delete. */
   constructor(
     private readonly folder: CaseFolder,
     private readonly core: Core,
+    private readonly readOnly = false,
   ) {}
 
   /** The texts of the files of the schema in the folder, by name. */
@@ -180,6 +216,7 @@ export class FolderCasesSource implements CasesSource {
   }
 
   async caseRename(_key: string, file: string, digest: string, to: string): Promise<unknown> {
+    if (this.readOnly) throw new ApiError(422, 'refused', READ_ONLY);
     await this.unchanged(file, digest);
     const names = await this.folder.names();
     const a = this.ask({ op: 'rename', from: file, to, files: await this.texts() });
@@ -212,6 +249,7 @@ export class FolderCasesSource implements CasesSource {
   }
 
   async caseDelete(_key: string, file: string, digest: string): Promise<unknown> {
+    if (this.readOnly) throw new ApiError(422, 'refused', READ_ONLY);
     await this.unchanged(file, digest);
     await this.folder.remove(file);
     return { schema: 1, kind: 'hub.case-moved', file, to: null, digest: null, along: [] };

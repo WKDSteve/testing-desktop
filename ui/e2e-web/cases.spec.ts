@@ -1,6 +1,9 @@
 // The editor of the test cases in the web variant: a folder the person chose (a fake of File System Access the page may
 // write), the editor of the hub over it, and the core the file carries as WebAssembly. Nothing reaches the network.
 
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { caseFiles, fakeWritablePicker, pageUrl, violations, watchPage, type Watch } from './page';
 
@@ -78,11 +81,28 @@ test('back from the editor is the way in again', async ({ page }) => {
   await clean(page, seen);
 });
 
-test('without a picker that writes there is no way to the editor', async ({ page }) => {
+test('without a picker that writes, the folder comes through an input and a save is a download', async ({ page }) => {
+  const seen = await watchPage(page);
   await page.addInitScript(() => {
     delete (window as unknown as Record<string, unknown>)['showDirectoryPicker'];
+    delete (Object.getPrototypeOf(window) as Record<string, unknown>)['showDirectoryPicker'];
+    delete (Window.prototype as unknown as Record<string, unknown>)['showDirectoryPicker'];
   });
   await page.goto(pageUrl());
-  await expect(page.getByRole('heading', { name: 'Open an export folder' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Choose a folder of test cases' })).toHaveCount(0);
+  await expect(page.getByText('This browser cannot write to a folder: Save downloads the file.')).toBeVisible();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose a folder of test cases' }).click();
+  // the fixtures of the core: a folder of cases without TESTS/cases, taken as it is
+  await (await chooser).setFiles(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'crates', 'testcase-core', 'tests', 'fixtures'));
+  await expect(page.getByRole('note')).toContainText('Save downloads the file');
+  await item(page, /^float/).first().click();
+  await page.getByRole('textbox', { name: 'Note of step 1' }).fill('downloaded');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('float.case.json');
+  const text = readFileSync(await file.path(), 'utf8');
+  expect(text).toContain('"note":"downloaded"');
+  await expect(said(page)).toContainText('float.case.json saved.');
+  await clean(page, seen);
 });

@@ -9,7 +9,8 @@ import { ApiError } from 'appkit-ui/client';
 import { describe, expect, it } from 'vitest';
 import { Editor } from '../src/lib/editor.svelte';
 import { startCore } from '../src/web/core';
-import { digestOf, FolderCasesSource, type CaseFolder } from '../src/web/cases-source';
+import { digestOf, downloadFolder, FolderCasesSource, READ_ONLY, type CaseFolder } from '../src/web/cases-source';
+import type { DirHandleLike } from 'appkit-web/folder';
 import { coreWasmPath } from './core-wasm.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -136,5 +137,70 @@ describe.runIf(built)('the editor over a folder of the web variant', () => {
     const { source } = await setUp();
     expect(await source.caseCatalog('browser')).toMatchObject({ engine: 'browser', kind: 'hub.case-catalog' });
     await expect(source.caseCatalog('nope')).rejects.toMatchObject({ code: 'not_found' });
+  });
+});
+
+/** A folder as an input gives it (appkit-web's folderOfFiles): path -> text, read only. */
+function picked(files: Record<string, string>, name = 'repo'): DirHandleLike {
+  const dir = (prefix: string, dirName: string): DirHandleLike => ({
+    kind: 'directory',
+    name: dirName,
+    async *values() {
+      const seen = new Set<string>();
+      for (const path of Object.keys(files)) {
+        if (!path.startsWith(prefix)) continue;
+        const rest = path.slice(prefix.length);
+        const head = rest.split('/')[0] as string;
+        if (seen.has(head)) continue;
+        seen.add(head);
+        if (rest.includes('/')) yield dir(`${prefix}${head}/`, head);
+        else {
+          const bytes = new TextEncoder().encode(files[path]);
+          yield { kind: 'file' as const, name: head, getFile: () => Promise.resolve({ size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.slice().buffer) }) };
+        }
+      }
+    },
+  });
+  return dir('', name);
+}
+
+describe.runIf(built)('the editor over a folder read through an input', () => {
+  const fixtures = () =>
+    Object.fromEntries(readdirSync(FIXTURES).map((n) => [`TESTS/cases/${n}`, readFileSync(join(FIXTURES, n), 'utf8')]));
+
+  it('reads TESTS/cases of the folder, and a save is a download of the canonical text', async () => {
+    const downloads: [string, string][] = [];
+    const folder = await downloadFolder(picked({ ...fixtures(), 'README.md': '# x', 'TESTS/other.case.json': '{}' }), (n, text) => downloads.push([n, text]));
+    expect((await folder.names()).sort()).toEqual(['float.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
+    const editor = new Editor(new FolderCasesSource(folder, await startCore(readFileSync(coreWasmPath())), true), 'web');
+    await editor.load();
+    await editor.openFile('float.case.json');
+    editor.edit({ ...editor.draft, title: 'Floating, downloaded' });
+    expect(await editor.save()).toBe(true);
+    expect(downloads.map(([n]) => n)).toEqual(['float.case.json']);
+    expect(downloads[0]?.[1]).toContain('"title": "Floating, downloaded"');
+    // the editor goes on from the saved text: a second save is on its digest
+    editor.edit({ ...editor.draft, title: 'Again' });
+    expect(await editor.save()).toBe(true);
+    expect(downloads).toHaveLength(2);
+  });
+
+  it('takes no rename and no delete, and says why', async () => {
+    const downloads: string[] = [];
+    const folder = await downloadFolder(picked(fixtures()), (n) => downloads.push(n));
+    const editor = new Editor(new FolderCasesSource(folder, await startCore(readFileSync(coreWasmPath())), true), 'web');
+    await editor.load();
+    expect(await editor.rename('float.case.json', 'sink')).toBe(false);
+    expect(editor.error).toEqual({ code: 'refused', message: READ_ONLY });
+    expect(await editor.remove('float.case.json')).toBe(false);
+    expect(editor.error?.code).toBe('refused');
+    // refused before anything is written: no file of the new name, no download
+    expect((await folder.names()).sort()).toEqual(['float.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
+    expect(downloads).toEqual([]);
+  });
+
+  it('takes the chosen folder itself when it has no TESTS/cases', async () => {
+    const folder = await downloadFolder(picked({ 'a.case.json': '{}', 'notes.txt': 'x' }), () => undefined);
+    expect(await folder.names()).toEqual(['a.case.json']);
   });
 });

@@ -34,6 +34,12 @@ the core of the test case editor, the check of the cases the hub runs, as WebAss
 window gets the focus back and every 30 seconds. Firefox and Safari have no folder picker: there the folder is read
 once, through a file dialog.
 
+The same file edits test cases without the hub. **Choose a folder of test cases** (Chrome and Edge) takes the folder
+of a repository, or its `TESTS/cases`, and opens its cases, modules and lists in the editor of the hub: the core the
+file carries checks every change as the hub's core does, and **Save** writes the file there in the same canonical
+form. A file that changed on disk since it was opened is not written over; the editor offers to read it again or to
+save over it. The page has no git and no engine: it shows no "not committed" and runs no case.
+
 ### A recorded run, step by step
 
 The same page plays back a test sheet that ran step by step (`testing sheets step`, `:Testing sheet step`, or **Step

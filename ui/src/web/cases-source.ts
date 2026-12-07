@@ -1,0 +1,219 @@
+// The test cases of a folder the person chose, for the editor of the web variant: the routes of the hub the editor
+// calls (`CasesSource`), answered in the page. The folder is read and written through the File System Access API; the
+// core of the editor (WebAssembly, src/web/core.ts) checks every file and makes every text written, as the hub's core
+// does, so a file saved here is the file the hub would have saved. What only the hub knows is left out: there is no
+// git here, so no row says whether it differs from the last commit.
+
+import { ApiError } from 'appkit-ui/client';
+import type { CasesSource } from '../lib/editor.svelte';
+import { kindOf } from '../lib/editor';
+import type { Core } from './core';
+
+/** The folder of the cases as the source uses it: plain file names. */
+export interface CaseFolder {
+  /** The names of the files in the folder (not of folders in it). */
+  names(): Promise<string[]>;
+  /** The text of a file, or null when there is none of that name. */
+  read(name: string): Promise<string | null>;
+  /** Write a file whole, made when it is not there. */
+  write(name: string, text: string): Promise<void>;
+  remove(name: string): Promise<void>;
+}
+
+/** The largest file read, as the core's `MAX_BYTES`. */
+const MAX_BYTES = 1024 * 1024;
+
+/** A folder of File System Access. */
+export function handleFolder(dir: FileSystemDirectoryHandle): CaseFolder {
+  return {
+    async names() {
+      const out: string[] = [];
+      for await (const [name, handle] of dir.entries()) if (handle.kind === 'file') out.push(name);
+      return out;
+    },
+    async read(name) {
+      let handle: FileSystemFileHandle;
+      try {
+        handle = await dir.getFileHandle(name);
+      } catch (error) {
+        if (error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'TypeMismatchError')) return null;
+        throw error;
+      }
+      const file = await handle.getFile();
+      // larger than a file of the schema may be: read only past the limit, the core refuses it by its length
+      return file.size > MAX_BYTES ? 'x'.repeat(MAX_BYTES + 1) : file.text();
+    },
+    async write(name, text) {
+      const handle = await dir.getFileHandle(name, { create: true });
+      const writable = await handle.createWritable();
+      try {
+        await writable.write(text);
+        await writable.close();
+      } catch (error) {
+        await writable.abort().catch(() => undefined);
+        throw error;
+      }
+    },
+    async remove(name) {
+      await dir.removeEntry(name);
+    },
+  };
+}
+
+/** The folder of the cases in the folder the person chose: its `TESTS/cases` when it has one (a repository), else the
+ * folder itself. */
+export async function casesDirOf(root: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle> {
+  try {
+    return await (await root.getDirectoryHandle('TESTS')).getDirectoryHandle('cases');
+  } catch (error) {
+    if (error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'TypeMismatchError')) return root;
+    throw error;
+  }
+}
+
+/** The digest of a text, as the hub gives one: SHA-256 of its UTF-8 bytes, in hex. */
+export async function digestOf(text: string): Promise<string> {
+  const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const record = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** The words of a problem of the core as the hub says it: `file: at: message`. */
+function said(problem: unknown): string {
+  const p = record(problem);
+  const at = typeof p['at'] === 'string' && p['at'] !== '' ? `${p['at']}: ` : '';
+  return `${String(p['file'] ?? '')}: ${at}${String(p['message'] ?? '')}`;
+}
+
+const notFound = () => new ApiError(404, 'not_found', 'no such file');
+const changed = () => new ApiError(409, 'changed', 'the file changed since it was read');
+
+/** The routes of the editor over one folder; the key of a repository is not needed (there is one folder). */
+export class FolderCasesSource implements CasesSource {
+  constructor(
+    private readonly folder: CaseFolder,
+    private readonly core: Core,
+  ) {}
+
+  /** The texts of the files of the schema in the folder, by name. */
+  private async texts(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const name of (await this.folder.names()).filter((n) => kindOf(n) !== null).sort()) {
+      const text = await this.folder.read(name);
+      if (text !== null) out[name] = text;
+    }
+    return out;
+  }
+
+  /** The core's answer; an answer `{ error }` is a mistake of this page, not of the file. */
+  private ask(request: Record<string, unknown>): Record<string, unknown> {
+    const answer = this.core.call(request);
+    if (typeof answer['error'] === 'string') throw new Error(`the core: ${answer['error']}`);
+    return answer;
+  }
+
+  /** The text of a file and its digest; both null when there is no such file. */
+  private async current(file: string): Promise<{ text: string | null; digest: string | null }> {
+    const text = await this.folder.read(file);
+    return { text, digest: text === null ? null : await digestOf(text) };
+  }
+
+  /** The text of a file that is there and still the one read (`digest`): else 404, or 409. */
+  private async unchanged(file: string, digest: string): Promise<string> {
+    const now = await this.current(file);
+    if (now.text === null) throw notFound();
+    if (now.digest !== digest) throw changed();
+    return now.text;
+  }
+
+  async cases(_key: string): Promise<unknown> {
+    const files = await this.texts();
+    const rows = Object.entries(files).map(([file, text]) => {
+      const a = this.ask({ op: 'read', file, text, files });
+      if (a['refused'] !== null) return { file, refused: record(a['refused'])['message'] };
+      const doc = record(a['doc']);
+      const str = (k: string) => (typeof doc[k] === 'string' ? doc[k] : null);
+      return {
+        file,
+        kind: kindOf(file)?.kind ?? null,
+        id: str('id'),
+        title: str('title'),
+        engine: str('engine'),
+        problems: Array.isArray(a['problems']) ? a['problems'].length : 0,
+        canonical: a['canonical'] === true,
+      };
+    });
+    return { schema: 1, kind: 'hub.cases', files: rows };
+  }
+
+  // no git in the page: no row says whether it differs from the last commit
+  casesChanged(_key: string): Promise<unknown> {
+    return Promise.resolve({ schema: 1, kind: 'hub.cases-changed', files: null });
+  }
+
+  async caseFile(_key: string, file: string): Promise<unknown> {
+    const { text, digest } = await this.current(file);
+    if (text === null) throw notFound();
+    const a = this.ask({ op: 'read', file, text, files: await this.texts() });
+    return { schema: 1, kind: 'hub.case-file', file, digest, doc: a['doc'], refused: a['refused'], problems: a['problems'], canonical: a['canonical'] };
+  }
+
+  async caseWrite(_key: string, file: string, digest: string | null, doc: unknown): Promise<unknown> {
+    const a = this.ask({ op: 'check', file, doc, files: await this.texts() });
+    if (a['refused'] !== null || typeof a['text'] !== 'string') throw new ApiError(422, 'refused', said(a['refused']));
+    // a new file is written on no digest; a file that came or changed since is not written over
+    if ((await this.current(file)).digest !== digest) throw changed();
+    await this.folder.write(file, a['text']);
+    return { schema: 1, kind: 'hub.case-written', file, digest: await digestOf(a['text']), problems: a['problems'] };
+  }
+
+  async caseCheck(_key: string, file: string, doc: unknown): Promise<unknown> {
+    const a = this.ask({ op: 'check', file, doc, files: await this.texts() });
+    return { schema: 1, kind: 'hub.case-check', file, refused: a['refused'], problems: a['problems'] };
+  }
+
+  caseCatalog(engine: string): Promise<unknown> {
+    const a = this.core.call({ op: 'catalog', engine });
+    if (typeof a['error'] === 'string') return Promise.reject(new ApiError(404, 'not_found', 'no such engine'));
+    return Promise.resolve({ ...a, schema: 1, kind: 'hub.case-catalog' });
+  }
+
+  async caseRename(_key: string, file: string, digest: string, to: string): Promise<unknown> {
+    await this.unchanged(file, digest);
+    const names = await this.folder.names();
+    const a = this.ask({ op: 'rename', from: file, to, files: await this.texts() });
+    const refused = record(a['refused']);
+    if (typeof refused['code'] === 'string') {
+      throw new ApiError(refused['code'] === 'taken' ? 409 : 422, refused['code'], String(refused['message']));
+    }
+    const changes = (Array.isArray(a['changes']) ? a['changes'] : []).map(record);
+    const [first, ...rest] = changes;
+    if (!first || typeof first['name'] !== 'string' || typeof first['text'] !== 'string') {
+      return { schema: 1, kind: 'hub.case-moved', file, to: file, digest, along: [] };
+    }
+    // a name that differs only in case is the same file where the file system does not tell them apart
+    const caseOnly = first['name'].toLowerCase() === file.toLowerCase();
+    if (caseOnly ? names.includes(first['name']) : names.some((n) => n.toLowerCase() === (first['name'] as string).toLowerCase())) {
+      throw new ApiError(409, 'taken', 'a file of that name is there already');
+    }
+    await this.folder.write(first['name'], first['text']);
+    const along: string[] = [];
+    for (const c of rest) {
+      const name = String(c['name']);
+      if (typeof c['text'] === 'string') {
+        await this.folder.write(name, c['text']);
+        along.push(name);
+      } else if (!caseOnly) {
+        await this.folder.remove(name);
+      }
+    }
+    return { schema: 1, kind: 'hub.case-moved', file, to: first['name'], digest: await digestOf(first['text']), along };
+  }
+
+  async caseDelete(_key: string, file: string, digest: string): Promise<unknown> {
+    await this.unchanged(file, digest);
+    await this.folder.remove(file);
+    return { schema: 1, kind: 'hub.case-moved', file, to: null, digest: null, along: [] };
+  }
+}

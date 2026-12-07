@@ -14,12 +14,26 @@
   import { shown } from '../lib/model';
   import CaseFile from './CaseFile.svelte';
 
-  let { app, editor, t }: { app: App; editor: Editor; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
+  // `app`: the hub's page. The web variant has none: it names the folder (`name`) and says where the way back goes (`leave`).
+  let {
+    app,
+    editor,
+    t,
+    name = null,
+    leave = null,
+  }: {
+    app: App | null;
+    editor: Editor;
+    t: (key: Key, params?: Record<string, string | number>) => string;
+    name?: string | null;
+    leave?: { label: string; go: () => void } | null;
+  } = $props();
 
   const ENGINES = ['browser', 'webview', 'desktop', 'rpc', 'manual'] as const;
   const MODULE_ENGINES = ['browser', 'webview', 'desktop'] as const;
 
-  const repoName = $derived(app.fleet?.repos.find((r) => r.key === editor.key)?.name ?? editor.key);
+  const repoName = $derived(name ?? app?.fleet?.repos.find((r) => r.key === editor.key)?.name ?? editor.key);
+  const way = $derived(leave ?? (app ? { label: t('step.back_repo'), go: () => app.hideEditor() } : null));
 
   // Which groups and lists are open; the groups are open at the start.
   let closed = $state<Record<string, boolean>>({});
@@ -302,7 +316,7 @@
 />
 
 <section class="editor" aria-labelledby="editor-heading">
-  <button type="button" class="back" onclick={() => app.hideEditor()}>← {t('step.back_repo')}</button>
+  {#if way}<button type="button" class="back" onclick={way.go}>← {way.label}</button>{/if}
   <h1 id="editor-heading">{t('editor.title', { repo: shown(repoName) ?? '' })}</h1>
   <p class={editor.error ? 'bad' : 'muted'} role="status">{status}</p>
 

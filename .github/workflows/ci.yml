@@ -415,7 +415,9 @@ jobs:
           # raising it.
           # 2026-12-07, 560 -> 675 kB: 613 kB with the core of the test case editor as WebAssembly (196 kB, packed
           # 96 kB: the check of the cases as the hub runs it, crates/testcase-wasm), a tenth of room.
-          python ../tools/check-dist-size.py dist-web/testing.html --budget 675
+          # 2026-12-07, 675 -> 775 kB: 703 kB with the editor of the test cases itself on the page (its views +74 kB of
+          # script, +13 kB of style; the core +11 kB for the rename), a tenth of room.
+          python ../tools/check-dist-size.py dist-web/testing.html --budget 775
           # The page of testing mobil is tested in a phone's window, served from this folder.
           pnpm mobile:build
           pnpm web:e2e

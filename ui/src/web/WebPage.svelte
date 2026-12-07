@@ -1,7 +1,8 @@
 <script lang="ts">
   // The page of the web variant: the way in until a folder is open, then the same views as on the hub, with how old the
   // export is. It looks at the folder when the window gets the focus back and every 30 seconds (the kit's watch). A
-  // folder that is the recording of a stepped run is played back instead (Replay.svelte).
+  // folder that is the recording of a stepped run is played back instead (Replay.svelte). The test cases of a folder open
+  // in the hub's editor (views/Editor.svelte), over the folder and the core the file carries (cases-source.ts, core.ts).
   import type { MenuItem } from 'appkit-ui/MenuBar.svelte';
   import { watchFolder, type Watcher } from 'appkit-web/watch';
   import { untrack } from 'svelte';
@@ -10,7 +11,12 @@
   import { formatsOf, setFormats } from '../lib/format';
   import { langOf, textsOf, type Key } from '../lib/i18n';
   import { ageOf, shown } from '../lib/model';
+  import { messageOf } from '../lib/reader.svelte';
+  import { Editor as CasesEditor } from '../lib/editor.svelte';
   import Detail from '../views/Detail.svelte';
+  import EditorView from '../views/Editor.svelte';
+  import { casesDirOf, FolderCasesSource, handleFolder } from './cases-source';
+  import { embeddedCore } from './core';
   import Frame from '../views/Frame.svelte';
   import Overview from '../views/Overview.svelte';
   import type { Entry, EntryState } from './entry';
@@ -30,6 +36,46 @@
   let replay = $state<Recording | null>(null);
   let now = $state(Date.now());
   let watcher: Watcher | null = null;
+
+  // The editor of the test cases of a folder, and what the way to it says meanwhile.
+  let cases = $state<{ editor: CasesEditor; name: string } | null>(null);
+  let casesNote = $state<string | null>(null);
+  type DirectoryWindow = { showDirectoryPicker(options: { id: string; mode: 'readwrite' }): Promise<FileSystemDirectoryHandle> };
+  const canWrite = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+
+  async function openCases(): Promise<void> {
+    let root: FileSystemDirectoryHandle;
+    try {
+      root = await (window as unknown as DirectoryWindow).showDirectoryPicker({ id: 'testing-web-cases', mode: 'readwrite' });
+    } catch (error) {
+      // cancelled: the way in stays as it was
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      casesNote = t('web.cases.failed', { message: messageOf(error) });
+      return;
+    }
+    casesNote = t('web.cases.opening', { name: root.name });
+    try {
+      const core = await embeddedCore();
+      if (core === null) {
+        casesNote = t('web.cases.no_core');
+        return;
+      }
+      const editor = new CasesEditor(new FolderCasesSource(handleFolder(await casesDirOf(root)), core), 'web');
+      await editor.load();
+      leave();
+      reader = null;
+      replay = null;
+      casesNote = null;
+      cases = { editor, name: root.name };
+    } catch (error) {
+      casesNote = t('web.cases.failed', { message: messageOf(error) });
+    }
+  }
+
+  function closeCases(): void {
+    cases = null;
+    void entry.start();
+  }
 
   /** The way in is left when a folder is open: the reader takes over, and the folder is watched when it can be. */
   async function enter(state: Extract<EntryState, { step: 'open' }>): Promise<void> {
@@ -141,12 +187,18 @@
       <Overview app={reader} {t} />
     {/if}
   </Frame>
+{:else if cases}
+  <header class="plain"><span class="brand" translate="no"><img src={logo} alt="" width="20" height="20" />{t('app.title')}</span></header>
+  <main class="cases"><EditorView app={null} editor={cases.editor} {t} name={cases.name} leave={{ label: t('web.cases.back'), go: closeCases }} /></main>
 {:else if replay}
   <header class="plain"><span class="brand" translate="no"><img src={logo} alt="" width="20" height="20" />{t('app.title')}</span></header>
   <main class="replay"><Replay recording={replay} name={folderName} {t} onOther={otherFolder} /></main>
 {:else}
   <header class="plain"><span class="brand" translate="no"><img src={logo} alt="" width="20" height="20" />{t('app.title')}</span></header>
-  <main><WebEntry {entry} {t} /></main>
+  <main>
+    <WebEntry {entry} {t} oncases={canWrite ? () => void openCases() : null} />
+    {#if casesNote}<p class="cases-note" role="status">{casesNote}</p>{/if}
+  </main>
 {/if}
 
 <style>
@@ -163,9 +215,15 @@
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
-  .replay {
+  .replay,
+  .cases {
     padding: 1rem;
     max-width: 80rem;
+  }
+  .cases-note {
+    max-width: 38rem;
+    margin: 0 auto;
+    overflow-wrap: anywhere;
   }
   .brand {
     display: inline-flex;

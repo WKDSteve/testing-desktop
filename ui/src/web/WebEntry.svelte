@@ -6,7 +6,12 @@
   import { shown } from '../lib/model';
   import type { Entry, EntryState } from './entry';
 
-  let { entry, t }: { entry: Entry; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
+  // `oncases`: the way to the editor of the test cases of a folder; only where the browser can write a folder
+  let {
+    entry,
+    t,
+    oncases = null,
+  }: { entry: Entry; t: (key: Key, params?: Record<string, string | number>) => string; oncases?: (() => void) | null } = $props();
 
   // The state at the start comes from the machine, once; later states come through the subscription.
   let view = $state<EntryState>(untrack(() => entry.state));
@@ -36,6 +41,11 @@
         <p class="muted">{t('web.entry.readonly')}</p>
       {/if}
       <p><button type="button" class="primary" onclick={() => void entry.pick()}>{t('web.entry.pick')}</button></p>
+      {#if oncases}
+        <h2>{t('web.entry.cases')}</h2>
+        <p class="muted">{t('web.entry.cases_lead')}</p>
+        <p><button type="button" class="cases" onclick={oncases}>{t('web.entry.cases_pick')}</button></p>
+      {/if}
 
       {#if view.recent.length > 0}
         <h2>{t('web.entry.recent')}</h2>

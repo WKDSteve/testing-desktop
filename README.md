@@ -52,7 +52,7 @@ releases a commit. See [docs/MOBILE.md](docs/MOBILE.md).
 | engine | the engine seam to testing.nvim and the routes of the fleet, a repository and its findings |
 | ui-read | the read-only interface: overview, filter "red", detail with the red cases, link to the CI run |
 | release | CI, the rolling build, releases and the install scripts |
-| web | the same interface as `testing.html` for `file://`, reading an export folder: built (`pnpm web:build`), not published yet. It also plays back the recording of a stepped run (`events.jsonl` of `testing sheets step`), step by step, from a folder: no live stream, by decision |
+| web | the same interface as `testing.html` for `file://`, reading an export folder: built (`pnpm web:build`), not published yet. It edits the test cases of a folder too (Chrome, Edge), checked by the core as WebAssembly. It also plays back the recording of a stepped run (`events.jsonl` of `testing sheets step`), step by step, from a folder: no live stream, by decision |
 | sheets | a test sheet step by step from the page (`/api/testing/sheet-step`): the engine's `testing sheets step` as a child of the hub, its events on the stream, the page as its client (the same as the panel in the editor) |
 | run | a run through the engine from the page and the hub (`/api/testing/run`): the suite of a repository, its spec files of one name, or the test sheets bound to a task (the one a phone may start) |
 | release-assistant | the steps of `testing ci release` on the page (`/api/testing/release/*`): repository, commit, what changed, the release and the runs started again; the web variant names the command |

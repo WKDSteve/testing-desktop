@@ -190,3 +190,56 @@ fn a_request_that_is_none_is_answered_with_an_error() {
         "{got}"
     );
 }
+
+#[test]
+fn a_rename_gives_the_files_to_write_in_order_as_the_hub_writes_them() {
+    let files = folder();
+    let got = call(
+        &json!({ "op": "rename", "from": "sign-in.case.json", "to": "log-in", "files": files }),
+    );
+    let changes = got["changes"].as_array().unwrap();
+    let names: Vec<&str> = changes
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    // the new file first, the list that names it, the old file last (no text: taken away)
+    assert_eq!(names.first(), Some(&"log-in.case.json"), "{got}");
+    assert!(names.contains(&"smoke.list.json"), "{got}");
+    assert_eq!(names.last(), Some(&"sign-in.case.json"), "{got}");
+    assert!(changes.last().unwrap()["text"].is_null());
+    let new_text = changes[0]["text"].as_str().unwrap();
+    assert!(
+        new_text.contains("\"id\": \"log-in\"") || new_text.contains("\"id\":\"log-in\""),
+        "{new_text}"
+    );
+    // each text is what the core writes: canonical, and clean in the folder after the rename
+    let mut after = files.clone();
+    after.remove("sign-in.case.json");
+    for c in &changes[..changes.len() - 1] {
+        after.insert(
+            c["name"].as_str().unwrap().to_owned(),
+            c["text"].as_str().unwrap().to_owned(),
+        );
+    }
+    for c in &changes[..changes.len() - 1] {
+        let name = c["name"].as_str().unwrap();
+        let read =
+            call(&json!({ "op": "read", "file": name, "text": after[name], "files": after }));
+        assert_eq!(read["problems"], json!([]), "{name}: {read}");
+        assert_eq!(read["canonical"], json!(true), "{name}");
+    }
+    let refused = |to: &str, from: &str| {
+        call(&json!({ "op": "rename", "from": from, "to": to, "files": files }))["refused"]["code"]
+            .clone()
+    };
+    assert_eq!(refused("no way", "sign-in.case.json"), "bad_id");
+    assert_eq!(refused("Float", "sign-in.case.json"), "taken");
+    assert_eq!(refused("x", "gone.case.json"), "refused");
+    // the same name: nothing to do
+    assert_eq!(
+        call(
+            &json!({ "op": "rename", "from": "sign-in.case.json", "to": "sign-in", "files": files })
+        ),
+        json!({ "changes": [] })
+    );
+}

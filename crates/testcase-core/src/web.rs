@@ -11,6 +11,10 @@
 //! - `{ "op": "read", "file": name, "text": t, "files": {..} }` -> `{ "doc", "refused", "problems", "canonical" }`
 //! - `{ "op": "check", "file": name, "doc": {..}, "files": {..} }` -> `{ "text", "refused", "problems" }`: `text` is the
 //!   canonical form, what a save writes
+//! - `{ "op": "rename", "from": name, "to": id, "files": {..} }` -> `{ "changes": [{ "name", "text" }] }` in the order
+//!   to make them ([`edit::rename`]): the file under its new name, the files that name it, the old file last (`text`
+//!   null: take it away); or `{ "refused": { "code", "message" } }` with the hub's codes `bad_id`, `taken`, `refused`.
+//!   A file of `files` that is no file of the schema is left out, as the hub leaves it out.
 //!
 //! Anything else is answered `{ "error": <why> }`.
 
@@ -31,7 +35,6 @@ pub fn call(request: &str) -> String {
 }
 
 fn answer(request: &str) -> Result<Value, String> {
-    // the files of a folder and a case, each at most MAX_BYTES: far below what a request may carry
     let Ok(Value::Object(req)) = serde_json::from_str::<Value>(request) else {
         return Err("the request must be a JSON object".to_owned());
     };
@@ -79,6 +82,41 @@ fn answer(request: &str) -> Result<Value, String> {
                     Err(p) => json!({ "text": null, "refused": p.json(), "problems": [] }),
                 },
             )
+        }
+        "rename" => {
+            let from = string(&req, "from")?;
+            let to = string(&req, "to")?;
+            let decoded: Vec<(String, Map<String, Value>)> = {
+                let mut v: Vec<_> = files(&req)?
+                    .into_iter()
+                    .filter(|(name, text)| {
+                        text.len() <= MAX_BYTES && check::Kind::of_file(name).is_some()
+                    })
+                    .filter_map(|(name, text)| {
+                        check::decode(&text, &name).ok().map(|(_, doc)| (name, doc))
+                    })
+                    .collect();
+                v.sort_by(|a, b| a.0.cmp(&b.0));
+                v
+            };
+            let refused = |code: &str, message: &str| json!({ "refused": { "code": code, "message": message } });
+            Ok(match edit::rename(&decoded, from, to) {
+                Ok(changes) => json!({
+                    "changes": changes.iter().map(|c| json!({
+                        "name": c.name,
+                        "text": c.doc.as_ref().map(|d| canonical::encode(d, &catalog)),
+                    })).collect::<Vec<_>>(),
+                }),
+                Err(edit::RenameError::BadId) => {
+                    refused("bad_id", "the new id takes letters, digits, '_', '-', '.'")
+                }
+                Err(edit::RenameError::Taken) => {
+                    refused("taken", "a file of that name is there already")
+                }
+                Err(edit::RenameError::NoSuchFile) => {
+                    refused("refused", "the file is no file of the schema")
+                }
+            })
         }
         _ => Err(format!("unknown op \"{op}\"")),
     }

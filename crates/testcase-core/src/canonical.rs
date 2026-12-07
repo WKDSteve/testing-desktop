@@ -36,6 +36,7 @@ pub const CASE_ORDER: &[&str] = &[
     "files",
     "setup",
     "live",
+    "perf",
     "steps",
     "judge",
     "manual",

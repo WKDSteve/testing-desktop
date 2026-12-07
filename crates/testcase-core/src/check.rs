@@ -514,6 +514,8 @@ impl Checker<'_> {
         self.choice(doc, "config", &["user"]);
         self.choice(doc, "prompts", &["cancel", "real"]);
         self.choice(doc, "ui", &["after-start", "before-enter"]);
+        // a case of a headless way (a CLI): `testing perf` counts its starts apart
+        self.choice(doc, "perf", &["cli"]);
         let pixels = engine.is_some_and(|e| PIXEL_ENGINES.contains(&e));
         if let Some(sizes) = doc.get("sizes") {
             let max = if pixels { MAX_PIXELS } else { MAX_CELLS };

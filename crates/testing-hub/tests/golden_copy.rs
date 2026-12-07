@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Each copy (relative to this repository) and the file of testing.nvim it is a copy of.
-const COPIES: [(&str, &str); 17] = [
+const COPIES: [(&str, &str); 18] = [
     (
         "crates/testing-hub/tests/fixtures/golden/findings.json",
         "TESTS/golden/testing-export-1-findings/findings.json",
@@ -24,6 +24,11 @@ const COPIES: [(&str, &str); 17] = [
     (
         "crates/testing-hub/tests/fixtures/golden/hello.json",
         "TESTS/golden/testing-export-1-hello/hello.json",
+    ),
+    // The answer of `testing call cases` the hub reads (`cases::changed`): what differs, and the last result of each case.
+    (
+        "crates/testing-hub/tests/fixtures/golden/cases.json",
+        "TESTS/golden/testing-export-1-cases/cases.json",
     ),
     (
         "ui/src/lib/contract.d.ts",
@@ -219,4 +224,60 @@ fn every_lib_nvim_the_ci_checks_out_is_the_lib_of_engine_lock() {
         }
     }
     assert!(seen >= 1, "ci.yml checks out no lib.nvim by ref");
+}
+
+/// The words in double quotes of the Lua table `<kind> = { ... }` inside `M.ORDER = { ... }` of `lua/testing/case.lua`.
+fn order_of(lua: &str, kind: &str) -> Vec<String> {
+    let start = lua.find("M.ORDER = {").expect("case.lua has M.ORDER");
+    let rest = &lua[start..];
+    let at = rest
+        .find(&format!("{kind} = {{"))
+        .unwrap_or_else(|| panic!("M.ORDER has {kind}"));
+    let body = &rest[at..];
+    let body = &body[body.find('{').unwrap() + 1..body.find('}').unwrap()];
+    body.split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The core writes the fields of a case, a module and a list in the order of the pinned engine
+/// (`testing.case.ORDER`): a field the engine places that the core does not know would land at the end, and the
+/// editor would call a file of the engine not canonical (the field `perf` of testing.nvim@47f2a71 did).
+#[test]
+fn the_order_of_the_fields_is_the_one_of_the_pinned_engine() {
+    let Some(dir) = checkout() else {
+        assert!(
+            std::env::var_os("TESTING_HUB_REQUIRE_ENGINE").is_none_or(|v| v != "1"),
+            "TESTING_HUB_REQUIRE_ENGINE=1 and no testing.nvim checkout"
+        );
+        eprintln!("skipped: no testing.nvim checkout");
+        return;
+    };
+    let commit = pinned();
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(&dir)
+        .args(["show", &format!("{commit}:lua/testing/case.lua")])
+        .output()
+        .expect("git runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lua = String::from_utf8(out.stdout).unwrap();
+    use testcase_core::canonical::{CASE_ORDER, LIST_ORDER, MODULE_ORDER};
+    for (kind, ours) in [
+        ("case", CASE_ORDER),
+        ("module", MODULE_ORDER),
+        ("list", LIST_ORDER),
+    ] {
+        assert_eq!(
+            order_of(&lua, kind),
+            ours,
+            "the order of a {kind} at {commit}"
+        );
+    }
 }

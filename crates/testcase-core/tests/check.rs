@@ -213,7 +213,7 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
     assert_eq!(
         head_problems(
             "rpc",
-            r#""minit":"TESTS/minimal_init.lua","args":["-n"],"prompts":"real","ui":"before-enter","fakes":["xdg-open"],"sizes":[{"rows":24,"cols":80}],"#
+            r#""minit":"TESTS/minimal_init.lua","args":["-n"],"prompts":"real","ui":"before-enter","fakes":["xdg-open"],"sizes":[{"rows":24,"cols":80}],"perf":"cli","#
         ),
         Vec::<String>::new()
     );
@@ -221,7 +221,7 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
     assert_eq!(
         head_problems(
             "rpc",
-            r#""task":"","minit":3,"notes":7,"config":"mine","prompts":"yes","ui":"late","#
+            r#""task":"","minit":3,"notes":7,"config":"mine","prompts":"yes","ui":"late","perf":"gui","#
         ),
         [
             "task: a text",
@@ -230,6 +230,7 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
             "config: must be \"user\"",
             "prompts: must be \"cancel\" or \"real\"",
             "ui: must be \"after-start\" or \"before-enter\"",
+            "perf: must be \"cli\"",
             "minit: config \"user\" runs the user's init: no minit",
         ]
     );

@@ -84,6 +84,10 @@ async function standIn(page: Page, options: { refuse?: boolean; rerunFails?: boo
       );
     }
     stand.asked.push(`${url.pathname.slice(API.length)}${url.search}`);
+    // as the kit of the hub (`parse_query` of appkit-hub): a query value is plain text, an escape is refused
+    if (url.search.includes('%')) {
+      return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'bad_query', message: 'a query value is not plain text' } }) });
+    }
     if (url.pathname === `${API}/repos`) {
       return route.fulfill(
         json({
@@ -252,7 +256,7 @@ test('the way to a release leads through the repository, the commit, its review 
   await expect(page.getByText('released', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Runs started again' }).locator('+ ul')).toContainText('71 ci (was failure) started again');
   expect(stand.released).toEqual([{ repo: RED, sha: S2 }]);
-  expect(stand.asked).toEqual(['/repos', `/commits?repo=${encodeURIComponent(RED)}`, `/show?repo=${encodeURIComponent(RED)}&sha=${S2}`]);
+  expect(stand.asked).toEqual(['/repos', `/commits?repo=${RED}`, `/show?repo=${RED}&sha=${S2}`]);
   await expectAccessible(page, 'step 5');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page, 'step 5 (dark)');

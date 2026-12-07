@@ -57,6 +57,15 @@ export type StepCommand =
   | { command: 'note'; text: string }
   | { command: 'explain'; n: number; kind: 'what' | 'watch' | 'result' };
 
+/**
+ * A value of a query as the hub takes it: the kit refuses an escape (`parse_query` of appkit-hub: letters, digits, `.`,
+ * `_`, `-` and `/` only), so the `/` of `owner/name` goes as it is; anything else is escaped and refused there, never
+ * sent as something it is not.
+ */
+export function queryValue(value: string): string {
+  return encodeURIComponent(value).replaceAll('%2F', '/');
+}
+
 /** Where the routes of this app live (`IDENTITY.route` of testing-hub). */
 export const API = '/api/testing';
 
@@ -150,12 +159,12 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
 
   /** The last commits of the default branch of a repository, each with whether it is released. */
   releaseCommits(repo: string): Promise<unknown> {
-    return this.json<unknown>(`${this.route('release/commits')}?repo=${encodeURIComponent(repo)}`);
+    return this.json<unknown>(`${this.route('release/commits')}?repo=${queryValue(repo)}`);
   }
 
   /** The review aid of one commit: reading it is what allows its release, for a while. */
   releaseShow(repo: string, sha: string): Promise<unknown> {
-    return this.json<unknown>(`${this.route('release/show')}?repo=${encodeURIComponent(repo)}&sha=${encodeURIComponent(sha)}`);
+    return this.json<unknown>(`${this.route('release/show')}?repo=${queryValue(repo)}&sha=${queryValue(sha)}`);
   }
 
   /**

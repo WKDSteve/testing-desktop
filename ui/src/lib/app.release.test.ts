@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fleetJson from '../../../crates/testing-hub/tests/fixtures/golden/fleet.json';
 import { App, TOKEN_KEY, type StorageLike } from './app.svelte';
-import { HubSource } from './source';
+import { HubSource, queryValue } from './source';
 
 // The release assistant on the page: its steps are requests to the hub with exactly the repository and the full
 // commit id a person chose, the way to the release leads through the review aid and the question, and what the hub
@@ -181,8 +181,9 @@ describe('the release assistant on the page', () => {
     // The hub answers the start at once: the page asks what became of it until it is not pending any more.
     expect(releaseAsked()).toEqual([
       '/api/testing/release/repos',
-      `/api/testing/release/commits?repo=${encodeURIComponent(RED)}`,
-      `/api/testing/release/show?repo=${encodeURIComponent(RED)}&sha=${S2}`,
+      // the `/` of `owner/name` as it is: the hub refuses an escape in a query (`queryValue`)
+      `/api/testing/release/commits?repo=${RED}`,
+      `/api/testing/release/show?repo=${RED}&sha=${S2}`,
       '/api/testing/release/outcome',
       '/api/testing/release/outcome',
     ]);
@@ -367,5 +368,13 @@ describe('the release assistant on the page', () => {
     app.hideRelease();
     expect(app.releaseView).toBe(false);
     app.stop();
+  });
+});
+
+describe('a value of a query to the hub', () => {
+  it('keeps the slash of owner/name, which the kit takes as it is, and escapes the rest, which it refuses', () => {
+    expect(queryValue('fixture-owner/alpha.nvim')).toBe('fixture-owner/alpha.nvim');
+    expect(queryValue(S2)).toBe(S2);
+    expect(queryValue('a b&c=d')).toBe('a%20b%26c%3Dd');
   });
 });

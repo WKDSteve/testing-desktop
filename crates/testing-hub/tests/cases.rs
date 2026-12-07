@@ -745,6 +745,12 @@ async fn a_scan_takes_an_app_or_an_address_and_nothing_else_and_needs_an_engine(
         json!({ "key": KEY, "app": "demo", "root": "/elsewhere" }),
         json!({ "key": KEY, "open": 7 }),
         json!({ "key": "../alpha", "open": "http://localhost/" }),
+        // an engine the engine has not, and a window that is not the window of an app
+        json!({ "key": KEY, "app": "demo", "engine": "rpc" }),
+        json!({ "key": KEY, "app": "demo", "engine": 7 }),
+        json!({ "key": KEY, "engine": "desktop" }),
+        json!({ "key": KEY, "open": "http://localhost/", "engine": "desktop" }),
+        json!({ "key": KEY, "app": "demo", "open": "${link}settings", "engine": "webview" }),
     ] {
         let r = hub.send("cases/scan", body.clone()).await;
         assert_eq!(r.status, 400, "{body}: {r:?}");
@@ -754,6 +760,9 @@ async fn a_scan_takes_an_app_or_an_address_and_nothing_else_and_needs_an_engine(
     for body in [
         json!({ "key": KEY, "open": "http://localhost:5173/" }),
         json!({ "key": KEY, "app": "demo", "open": "${link}settings" }),
+        json!({ "key": KEY, "open": "http://localhost:5173/", "engine": "browser" }),
+        json!({ "key": KEY, "app": "demo", "engine": "desktop" }),
+        json!({ "key": KEY, "app": "demo", "engine": "webview" }),
     ] {
         let r = hub.send("cases/scan", body.clone()).await;
         assert_eq!(r.status, 503, "{body}: {r:?}");

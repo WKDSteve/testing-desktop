@@ -653,6 +653,53 @@ test('targets of a module are picked from a scan: filtered, named, checked by th
   expect(seen.foreign).toEqual([]);
 });
 
+test('a module of the engine desktop scans the window of an app: an app and no address, its targets the names of the window', async ({ page }) => {
+  const seen = await watch(page);
+  // The scan of a window needs the app and sheet-driver of appkit, which this machine does not run for the tests: the
+  // hub's answer is stood in for, and what the page asks of it is kept.
+  const asked: unknown[] = [];
+  await page.route('**/api/testing/cases/scan', async (route) => {
+    asked.push(route.request().postDataJSON());
+    const elements = [
+      { id: 1, parent: null, depth: 0, role: 'window', name: 'Demo', testid: null, target: 'Demo', unique: true, matches: 1, suggested: 'demo' },
+      { id: 2, parent: 1, depth: 1, role: 'button', name: 'Save', testid: 'SaveButton', target: 'Save', unique: true, matches: 1, suggested: 'save' },
+      { id: 3, parent: 1, depth: 1, role: 'button', name: 'OK', testid: null, target: 'OK', unique: false, matches: 2, suggested: 'ok' },
+    ];
+    const scan = { schema: 'testing-scan/1', engine: 'desktop', app: 'demo', url: null, size: { cols: 1280, rows: 800 }, scanned_at: '2026-12-07T10:00:00Z', elements, problems: [] };
+    await route.fulfill({ json: { schema: 1, kind: 'hub.case-scan', key: 'beta.nvim', scan } });
+  });
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New module' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('demo-window');
+  await page.getByRole('combobox', { name: 'Engine' }).selectOption('desktop');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('demo-window.module.json created.', ENGINE);
+
+  await page.getByText('Take targets from a scan').click();
+  // a window is read through an app: no address to give, and the app is needed
+  await expect(page.getByRole('textbox', { name: /^Address/ })).toHaveCount(0);
+  const app = page.getByRole('textbox', { name: 'App of .testing.lua', exact: true });
+  await expect(app).toHaveAttribute('required', '');
+  await expect(app).toHaveAccessibleDescription(/reads its window/);
+  await expect(page.getByRole('button', { name: 'Scan', exact: true })).toBeDisabled();
+  await expectAccessible(page, 'the scan of a window');
+  await app.fill('demo');
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByText('Scan of demo (desktop), 3 elements.')).toBeVisible();
+  expect(asked).toEqual([{ key: expect.any(String), app: 'demo', engine: 'desktop' }]);
+  await page.getByRole('checkbox', { name: 'button Save' }).check();
+  await expect(page.getByRole('checkbox', { name: 'button OK' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Add 1 targets to the module' }).click();
+  // the target of a desktop step is the whole name of the element, as the scan gives it
+  await expect(page.getByRole('textbox', { name: 'Target save' })).toHaveValue('Save');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('demo-window.module.json saved.', ENGINE);
+  expect(read('demo-window.module.json')['targets']).toEqual({ save: 'Save' });
+  rmSync(join(casesDir(), 'demo-window.module.json'));
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+});
+
 test('the engine scans a page for a module; a case on the picked target runs green with testing sheets run', async ({ page }) => {
   const seen = await watch(page);
   await openEditor(page);

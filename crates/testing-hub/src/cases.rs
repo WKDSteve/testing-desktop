@@ -640,10 +640,11 @@ pub(crate) async fn catalog(RawQuery(query): RawQuery) -> Response {
     }
 }
 
-/// `POST /api/testing/cases/scan` `{ "key", "app"?, "open"? }`: the accessibility tree of a page as the engine reads
-/// it (`testing sheets scan`, `testing-scan/1`), for the targets of a module. `app` is an app of the repository's
-/// `.testing.lua` (started as a sheet starts it), `open` an `http(s)://` address or, with an app, a page of its link
-/// (`${link}settings`). Nothing is written.
+/// `POST /api/testing/cases/scan` `{ "key", "app"?, "open"?, "engine"? }`: the accessibility tree of a page or a
+/// window as the engine reads it (`testing sheets scan`, `testing-scan/1`), for the targets of a module. `app` is an
+/// app of the repository's `.testing.lua` (started as a sheet starts it), `open` an `http(s)://` address or, with an
+/// app, a page of its link (`${link}settings`); `engine` is `browser`, `desktop` or `webview` (the last two read the
+/// window of an app: an app and no address). Nothing is written.
 pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
     let bad = |why: &str| error_body(StatusCode::BAD_REQUEST, "bad_body", why);
     if body.len() > MAX_BODY {
@@ -658,7 +659,7 @@ pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response
     };
     if let Some(other) = map
         .keys()
-        .find(|k| !["key", "app", "open"].contains(&k.as_str()))
+        .find(|k| !["key", "app", "open", "engine"].contains(&k.as_str()))
     {
         return bad(&format!("unknown field {other}"));
     }
@@ -672,11 +673,14 @@ pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response
     };
     let text = |k: &str| map.get(k).and_then(Value::as_str);
     let plain = |k: &str| map.get(k).is_none_or(|v| v.is_string());
-    let Some(of) = (plain("app") && plain("open"))
-        .then(|| ScanOf::checked(text("app"), text("open")))
+    let Some(of) = (plain("app") && plain("open") && plain("engine"))
+        .then(|| ScanOf::checked(text("app"), text("open"), text("engine")))
         .flatten()
     else {
-        return bad("app is a name of .testing.lua, open an http(s) address (or ${link}... with an app); one of them");
+        return bad(
+            "app is a name of .testing.lua, open an http(s) address (or ${link}... with an app); one of them; \
+             engine is browser, desktop or webview, and desktop and webview take an app and no address",
+        );
     };
     let root = match root_of(&st, &key).await {
         Ok(root) => root,

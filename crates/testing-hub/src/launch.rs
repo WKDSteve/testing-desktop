@@ -344,18 +344,32 @@ pub const MAX_SCAN_OPEN: usize = 2000;
 /// The schema of a scan (`testing-scan/1` of testing.nvim).
 pub const SCAN_SCHEMA: &str = "testing-scan/1";
 
-/// What a scan is of: an app of `.testing.lua` (and a page of it, `${link}...`), or an address.
+/// The engines of `testing sheets scan`: `browser` reads a page (Playwright), `desktop` the window of an app
+/// through UI Automation (`sheet-driver` of appkit), `webview` the page inside the window of an app.
+pub const SCAN_ENGINES: [&str; 3] = ["browser", "desktop", "webview"];
+
+/// What a scan is of: an app of `.testing.lua` (and a page of it, `${link}...`), or an address; and the engine that
+/// reads it (`None`: the engine's own choice).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanOf {
     pub app: Option<String>,
     pub open: Option<String>,
+    pub engine: Option<&'static str>,
 }
 
 impl ScanOf {
     /// The request, checked: an app is a plain name, an address an `http(s)://` URL, or with an app a page of its
-    /// link (`${link}...`); nothing starts with `-`, and there is at least one of them.
+    /// link (`${link}...`); nothing starts with `-`, and there is at least one of them. An engine is one of
+    /// [`SCAN_ENGINES`]; `desktop` and `webview` read the window of an app, so they take an app and no address.
     #[must_use]
-    pub fn checked(app: Option<&str>, open: Option<&str>) -> Option<Self> {
+    pub fn checked(app: Option<&str>, open: Option<&str>, engine: Option<&str>) -> Option<Self> {
+        let engine = match engine {
+            None => None,
+            Some(e) => Some(*SCAN_ENGINES.iter().find(|known| **known == e)?),
+        };
+        if matches!(engine, Some("desktop" | "webview")) && (app.is_none() || open.is_some()) {
+            return None;
+        }
         let app_ok = |a: &str| {
             (1..=100).contains(&a.len())
                 && a.as_bytes()[0].is_ascii_alphanumeric()
@@ -376,6 +390,7 @@ impl ScanOf {
             _ => Some(Self {
                 app: app.map(str::to_owned),
                 open: open.map(str::to_owned),
+                engine,
             }),
         }
     }
@@ -384,6 +399,9 @@ impl ScanOf {
     #[must_use]
     pub fn args(&self, root: &Path) -> Vec<OsString> {
         let mut args: Vec<OsString> = vec!["sheets".into(), "scan".into()];
+        if let Some(engine) = self.engine {
+            args.extend(["--engine".into(), engine.into()]);
+        }
         if let Some(app) = &self.app {
             args.extend(["--app".into(), app.into()]);
         }
@@ -925,7 +943,7 @@ mod tests {
 
     #[test]
     fn a_scan_is_of_an_app_or_an_address_and_nothing_else() {
-        let ok = |app: Option<&str>, open: Option<&str>| ScanOf::checked(app, open).is_some();
+        let ok = |app: Option<&str>, open: Option<&str>| ScanOf::checked(app, open, None).is_some();
         assert!(ok(None, Some("http://127.0.0.1:5173/")));
         assert!(ok(None, Some("https://example.org/a?b=c")));
         assert!(ok(Some("hub-fixture"), None));
@@ -947,6 +965,46 @@ mod tests {
     }
 
     #[test]
+    fn a_scan_names_its_engine_and_a_window_is_the_window_of_an_app() {
+        let ok = |app: Option<&str>, open: Option<&str>, engine: &str| {
+            ScanOf::checked(app, open, Some(engine)).is_some()
+        };
+        assert!(ok(None, Some("http://h/"), "browser"));
+        assert!(ok(Some("app"), Some("${link}x"), "browser"));
+        assert!(ok(Some("app"), None, "desktop"));
+        assert!(ok(Some("app"), None, "webview"));
+        // a window is read through an app: no address, and not without an app; an engine the engine has not
+        assert!(!ok(None, Some("http://h/"), "desktop"));
+        assert!(!ok(Some("app"), Some("${link}x"), "desktop"));
+        assert!(!ok(Some("app"), Some("${link}x"), "webview"));
+        assert!(!ok(None, None, "webview"));
+        assert!(!ok(Some("app"), None, "rpc"));
+        assert!(!ok(Some("app"), None, "--trust"));
+        assert!(!ok(Some("app"), None, ""));
+        let words: Vec<String> = ScanOf::checked(Some("app"), None, Some("desktop"))
+            .unwrap()
+            .args(Path::new("/repos/alpha.nvim"))
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            words,
+            [
+                "sheets",
+                "scan",
+                "--engine",
+                "desktop",
+                "--app",
+                "app",
+                "--max",
+                "5000",
+                "--root",
+                "/repos/alpha.nvim"
+            ]
+        );
+    }
+
+    #[test]
     fn a_scan_is_the_engine_s_scan_of_the_root_with_its_document_on_stdout() {
         let root = Path::new("/repos/alpha.nvim");
         let words = |of: ScanOf| -> Vec<String> {
@@ -956,7 +1014,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            words(ScanOf::checked(None, Some("http://h/")).unwrap()),
+            words(ScanOf::checked(None, Some("http://h/"), None).unwrap()),
             [
                 "sheets",
                 "scan",
@@ -969,7 +1027,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            words(ScanOf::checked(Some("app"), Some("${link}x")).unwrap()),
+            words(ScanOf::checked(Some("app"), Some("${link}x"), None).unwrap()),
             [
                 "sheets",
                 "scan",

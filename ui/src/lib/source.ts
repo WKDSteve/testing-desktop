@@ -220,9 +220,12 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.postJson<unknown>(this.route('cases/delete'), { key, file, digest });
   }
 
-  /** The accessibility tree of a page as the engine scans it (`testing-scan/1`): an app of `.testing.lua`, an address. */
-  caseScan(key: string, app: string | null, open: string | null): Promise<unknown> {
-    return this.postJson<unknown>(this.route('cases/scan'), { key, ...(app ? { app } : {}), ...(open ? { open } : {}) });
+  /**
+   * The accessibility tree of a page or a window as the engine scans it (`testing-scan/1`): an app of `.testing.lua`, an
+   * address; `engine` the engine that reads it (`browser`, or `desktop` / `webview` for the window of an app).
+   */
+  caseScan(key: string, app: string | null, open: string | null, engine: string | null): Promise<unknown> {
+    return this.postJson<unknown>(this.route('cases/scan'), { key, ...(app ? { app } : {}), ...(open ? { open } : {}), ...(engine ? { engine } : {}) });
   }
 
   /** The picture of a step of the run (`image`: the target after the step, `shot`: the file of a `shot` step). */

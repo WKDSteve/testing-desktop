@@ -275,10 +275,13 @@ above the tree.
 
 *Scan with the engine* asks the hub for the scan instead of a file: give an address (`http(s)://…`), an app of
 `sheets.apps` in the repository's `.testing.lua`, or both (with an app, the address may be a page of its link, such as
-`${link}settings`). The hub runs `testing sheets scan` in the repository, with the browser of its `.testing.lua`, as a
-sheet would, and shows the tree when the engine is done (one scan at a time, at most 5 minutes, at most 5000 elements).
-Only the browser engine scans today; for an app of another engine the hub says that the engine cannot scan it. A scan
-file has this shape:
+`${link}settings`). The hub runs `testing sheets scan` in the repository with the engine of the module, as a sheet
+of that engine would, and shows the tree when the engine is done (one scan at a time, at most 5 minutes, at most 5000
+elements). A module of the engine `browser` scans a page with the browser of `.testing.lua`; one of `desktop` or
+`webview` scans the window of an app, so the form asks for the app alone: `desktop` reads the window through UI
+Automation (`sheet-driver` of appkit, with the command `scan`), and its targets are the whole names of the elements, as a
+desktop step takes them; `webview` reads the page in the window. When the engine cannot scan there (an older
+`sheet-driver`, no such app), the hub says so with the engine's reason. A scan file has this shape:
 
 ```json
 { "schema": "testing-scan/1", "engine": "browser", "app": null, "url": "http://localhost:5173/",
@@ -346,7 +349,7 @@ line. The PC only.
 | `GET /api/testing/cases/catalog` | `?engine=<rpc\|browser\|webview\|desktop\|manual>` | `{ "schema": 1, "kind": "hub.case-catalog", "engine", "engines", "steps": [{ "action", "fields": [{ "name", "type", "summary", "required", "min", "max", "values" }] }] }`: the actions a case of that engine takes, each field with its type in that engine; `404` an unknown engine |
 | `POST /api/testing/cases/check` | `{ "key", "file", "doc": { ... } }` | `{ "schema": 1, "kind": "hub.case-check", "key", "file", "refused", "problems": [...] }`: what a write of the document would say, nothing written |
 | `POST /api/testing/cases/rename` | `{ "key", "file", "digest", "to": "<new id>" }` | `{ "schema": 1, "kind": "hub.case-moved", "key", "file", "to": "<new file>", "digest", "along": ["<files changed along>"] }`: the file under the new id, the run lists that run the case and the cases that use the module changed along. `409 changed` (the file changed since it was read) or `409 taken` (a file of the new name is there), `422 bad_id`, `404` no such file: nothing written |
-| `POST /api/testing/cases/scan` | `{ "key", "app"?, "open"? }` (one of them at least: `app` a name of `.testing.lua`, `open` an `http(s)://` address, or `${link}...` with an app) | `{ "schema": 1, "kind": "hub.case-scan", "key", "scan": { testing-scan/1 } }`: `testing sheets scan` run in the repository. `422 skip` (the engine cannot scan there, such as an app of another engine than the browser), `422 refused` (the engine refused it: an unknown app, a repository it does not trust) or `422 scan_failed`, each with the engine's reason; `409 busy` another scan is under way, `504 timed_out` after 5 minutes, `502 unreadable` no scan on its output, `503 unavailable` no engine |
+| `POST /api/testing/cases/scan` | `{ "key", "app"?, "open"?, "engine"? }` (one of `app` and `open` at least: `app` a name of `.testing.lua`, `open` an `http(s)://` address, or `${link}...` with an app; `engine` is `browser`, `desktop` or `webview`, and the last two take an app and no address) | `{ "schema": 1, "kind": "hub.case-scan", "key", "scan": { testing-scan/1 } }`: `testing sheets scan` run in the repository. `422 skip` (the engine cannot scan there, such as a `sheet-driver` without the command `scan`), `422 refused` (the engine refused it: an unknown app, a repository it does not trust) or `422 scan_failed`, each with the engine's reason; `409 busy` another scan is under way, `504 timed_out` after 5 minutes, `502 unreadable` no scan on its output, `503 unavailable` no engine |
 | `POST /api/testing/cases/delete` | `{ "key", "file", "digest" }` | `{ "schema": 1, "kind": "hub.case-moved", ..., "to": null }`: the file is gone. `409 changed`, `404` no such file |
 
 ### Releasing a commit for the runner

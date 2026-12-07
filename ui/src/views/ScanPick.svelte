@@ -27,6 +27,10 @@
   const canScan = $derived(typeof editor.source.caseScan === 'function');
 
   const engine = $derived(typeof editor.draft?.['engine'] === 'string' ? editor.draft['engine'] : '');
+  // The scan reads with the engine of the module, so its targets find the elements in a run of that engine; desktop and
+  // webview read the window of an app (the hub refuses an address for them).
+  const scanEngine = $derived(['browser', 'desktop', 'webview'].includes(engine) ? engine : null);
+  const ofWindow = $derived(scanEngine === 'desktop' || scanEngine === 'webview');
   const existing = $derived(new Set(targetsOf(editor.draft).map(([n]) => n)));
   const shownList = $derived(scan ? shownElements(scan.elements, filter) : []);
   const pickMap = $derived(new Map(Object.entries(picks).map(([i, n]) => [Number(i), n])));
@@ -54,7 +58,7 @@
     scanning = true;
     said = t('editor.scan.scanning');
     try {
-      const answer = await editor.source.caseScan(editor.key, app.trim() || null, open.trim() || null);
+      const answer = await editor.source.caseScan(editor.key, app.trim() || null, ofWindow ? null : open.trim() || null, scanEngine);
       const doc = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['scan'] : null;
       take(JSON.stringify(doc ?? null));
       said = scan ? t('editor.scan.scanned', { n: scan.elements.length }) : '';
@@ -99,15 +103,18 @@
     <form class="engine" onsubmit={scanNow} aria-labelledby="{id}-engine">
       <fieldset>
         <legend id="{id}-engine">{t('editor.scan.by_engine')}</legend>
+        {#if ofWindow}<p class="muted" id="{id}-window">{t('editor.scan.window', { engine })}</p>{/if}
         <label data-hint={t('hint.form.editor.scan_app')}>
-          {t('editor.scan.app')}
-          <input bind:value={app} autocomplete="off" spellcheck="false" />
+          {ofWindow ? t('editor.scan.app_window') : t('editor.scan.app')}
+          <input bind:value={app} required={ofWindow} aria-describedby={ofWindow ? `${id}-window` : undefined} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" />
         </label>
-        <label data-hint={t('hint.form.editor.scan_address')}>
-          {t('editor.scan.address')}
-          <input bind:value={open} autocomplete="off" spellcheck="false" inputmode="url" />
-        </label>
-        <button type="submit" disabled={scanning || (app.trim() === '' && open.trim() === '')}>{t('editor.scan.run')}</button>
+        {#if !ofWindow}
+          <label data-hint={t('hint.form.editor.scan_address')}>
+            {t('editor.scan.address')}
+            <input bind:value={open} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="url" />
+          </label>
+        {/if}
+        <button type="submit" disabled={scanning || (app.trim() === '' && (ofWindow || open.trim() === ''))}>{t('editor.scan.run')}</button>
       </fieldset>
     </form>
   {/if}

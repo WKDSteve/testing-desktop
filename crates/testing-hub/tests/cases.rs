@@ -731,3 +731,32 @@ async fn a_rename_does_not_write_over_a_file_of_the_new_name_that_does_not_decod
         SIGN_IN
     );
 }
+
+#[tokio::test]
+async fn a_scan_takes_an_app_or_an_address_and_nothing_else_and_needs_an_engine() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    for body in [
+        json!({ "key": KEY }),
+        json!({ "key": KEY, "open": "file:///etc/passwd" }),
+        json!({ "key": KEY, "open": "--root=/" }),
+        json!({ "key": KEY, "open": "${link}settings" }),
+        json!({ "key": KEY, "app": "-x" }),
+        json!({ "key": KEY, "app": "demo", "root": "/elsewhere" }),
+        json!({ "key": KEY, "open": 7 }),
+        json!({ "key": "../alpha", "open": "http://localhost/" }),
+    ] {
+        let r = hub.send("cases/scan", body.clone()).await;
+        assert_eq!(r.status, 400, "{body}: {r:?}");
+        no_path(&fx, &r.body);
+    }
+    // a request of the right shape, and a hub without the program of the engine: nothing to scan with
+    for body in [
+        json!({ "key": KEY, "open": "http://localhost:5173/" }),
+        json!({ "key": KEY, "app": "demo", "open": "${link}settings" }),
+    ] {
+        let r = hub.send("cases/scan", body.clone()).await;
+        assert_eq!(r.status, 503, "{body}: {r:?}");
+        assert_eq!(r.json()["error"]["code"], "unavailable", "{r:?}");
+    }
+}

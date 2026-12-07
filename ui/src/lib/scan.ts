@@ -1,7 +1,6 @@
 // A scan of a page or a window: its accessibility tree as data, each element with the target a step takes to find
 // it. The editor makes targets of a module from it. The document is testing.nvim's `testing sheets scan`
-// (`testing-scan/1`, agreed with testing.nvim: testing.nvim/testing-sheets-scan-accessibility-baum-einer-seite-oder);
-// until the engine writes it, it is read from a file of that shape.
+// (`testing-scan/1`, schemas/testing-scan/1 of testing.nvim), asked of the hub (`cases/scan`) or read from a file.
 //
 //   { "schema": "testing-scan/1", "engine": "browser", "app": null, "url": "http://localhost:5173/",
 //     "size": { "cols": 1280, "rows": 800 }, "scanned_at": "2026-12-07T10:00:00Z",
@@ -31,6 +30,8 @@ export interface ScanElement {
   role: string;
   /** The accessible name; empty when it has none. */
   name: string;
+  /** Its own text when it has no name, or `null`. */
+  text: string | null;
   /** `data-testid` (browser) or the automation id (desktop), or `null`. */
   testid: string | null;
   /** The best target a step takes for it (`{ role, name }`, a CSS selector, `{ text }`), or `null` when it has none. */
@@ -110,6 +111,7 @@ export function scanFrom(text: string): ScanRead {
       depth,
       role: text('role') ?? '',
       name: text('name') ?? '',
+      text: text('text') || null,
       testid: text('testid') || null,
       target,
       unique: target !== null && e['unique'] === true,
@@ -129,7 +131,7 @@ export function pickable(e: ScanElement): boolean {
 }
 
 /**
- * The elements shown for a filter: those whose role, name or test id holds the words (case ignored), with their
+ * The elements shown for a filter: those whose role, name, text or test id holds the words (case ignored), with their
  * ancestors, so that each stays in its place in the tree. All of them for an empty filter.
  */
 export function shownElements(elements: readonly ScanElement[], filter: string): ScanElement[] {
@@ -140,7 +142,7 @@ export function shownElements(elements: readonly ScanElement[], filter: string):
   const path: ScanElement[] = [];
   for (const e of elements) {
     path.length = e.depth;
-    const hay = `${e.role} ${e.name} ${e.testid ?? ''}`.toLowerCase();
+    const hay = `${e.role} ${e.name} ${e.text ?? ''} ${e.testid ?? ''}`.toLowerCase();
     if (words.every((w) => hay.includes(w))) {
       for (const a of path) keep.add(a.index);
       keep.add(e.index);
@@ -160,7 +162,7 @@ export function suggestName(e: ScanElement, taken: ReadonlySet<string>): string 
       .slice(0, 40)
       .replace(/-+$/, '');
   const own = e.suggested !== null && isId(e.suggested) ? [e.suggested] : [];
-  const base = [...own, ...[e.testid ?? '', e.name, e.role].map(plain)].find((s) => isId(s)) ?? 'target';
+  const base = [...own, ...[e.testid ?? '', e.name, e.text ?? '', e.role].map(plain)].find((s) => isId(s)) ?? 'target';
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }

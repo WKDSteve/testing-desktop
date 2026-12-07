@@ -1,10 +1,12 @@
 <script lang="ts">
-  // Targets of the open module from a scan: the accessibility tree of a page or a window, read from a file the engine
-  // wrote (a stand-in of that file until it does). A person filters the tree, picks elements and names them; the
-  // picked ones join the draft's targets, which the core checks and Save writes, as a target typed by hand.
+  // Targets of the open module from a scan: the accessibility tree of a page or a window (`testing-scan/1`), scanned by
+  // the engine through the hub (an app of `.testing.lua`, an address) or read from a file the engine wrote. A person
+  // filters the tree, picks elements and names them; the picked ones join the draft's targets, which the core checks
+  // and Save writes, as a target typed by hand.
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
   import { shown as visible } from '../lib/model';
+  import { messageOf } from '../lib/reader.svelte';
   import { pickable, pickProblems, scanFrom, shownElements, suggestName, withPicked, type Scan, type ScanElement } from '../lib/scan';
   import { targetsOf } from '../lib/steps';
 
@@ -18,6 +20,11 @@
   let picks = $state<Record<number, string>>({});
   let tried = $state(false);
   let said = $state('');
+  let app = $state('');
+  let open = $state('');
+  let scanning = $state(false);
+  // the web page has no engine: there a scan is only a file
+  const canScan = $derived(typeof editor.source.caseScan === 'function');
 
   const engine = $derived(typeof editor.draft?.['engine'] === 'string' ? editor.draft['engine'] : '');
   const existing = $derived(new Set(targetsOf(editor.draft).map(([n]) => n)));
@@ -26,15 +33,38 @@
   const problems = $derived(pickProblems(pickMap, existing));
   const otherEngine = $derived(scan !== null && scan.engine !== engine);
 
-  async function read(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
-    const file = event.currentTarget.files?.[0];
-    if (!file) return;
-    const got = scanFrom(await file.text());
+  function take(text: string): void {
+    const got = scanFrom(text);
     scan = 'scan' in got ? got.scan : null;
     problem = 'problem' in got ? got.problem : null;
     picks = {};
     tried = false;
+  }
+
+  async function read(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
     said = '';
+    take(await file.text());
+  }
+
+  async function scanNow(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (!editor.source.caseScan || scanning) return;
+    scanning = true;
+    said = t('editor.scan.scanning');
+    try {
+      const answer = await editor.source.caseScan(editor.key, app.trim() || null, open.trim() || null);
+      const doc = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['scan'] : null;
+      take(JSON.stringify(doc ?? null));
+      said = scan ? t('editor.scan.scanned', { n: scan.elements.length }) : '';
+    } catch (error) {
+      scan = null;
+      problem = messageOf(error);
+      said = '';
+    } finally {
+      scanning = false;
+    }
   }
 
   function toggle(e: ScanElement, on: boolean): void {
@@ -58,12 +88,29 @@
   }
 
   const targetText = (target: ScanElement['target']): string => (typeof target === 'string' ? target : JSON.stringify(target));
-  const elementText = (e: ScanElement): string => (e.name === '' ? e.role : `${e.role} “${e.name}”`);
+  const label = (e: ScanElement): string => e.name || e.text || '';
+  const elementText = (e: ScanElement): string => (label(e) === '' ? e.role : `${e.role} “${label(e)}”`);
 </script>
 
 <details class="scan">
   <summary>{t('editor.scan.open')}</summary>
   <p class="muted">{t('editor.scan.about')}</p>
+  {#if canScan}
+    <form class="engine" onsubmit={scanNow} aria-labelledby="{id}-engine">
+      <fieldset>
+        <legend id="{id}-engine">{t('editor.scan.by_engine')}</legend>
+        <label data-hint={t('hint.form.editor.scan_app')}>
+          {t('editor.scan.app')}
+          <input bind:value={app} autocomplete="off" spellcheck="false" />
+        </label>
+        <label data-hint={t('hint.form.editor.scan_address')}>
+          {t('editor.scan.address')}
+          <input bind:value={open} autocomplete="off" spellcheck="false" inputmode="url" />
+        </label>
+        <button type="submit" disabled={scanning || (app.trim() === '' && open.trim() === '')}>{t('editor.scan.run')}</button>
+      </fieldset>
+    </form>
+  {/if}
   <label data-hint={t('hint.form.editor.scan_file')}>
     {t('editor.scan.file')}
     <input type="file" accept=".json,application/json" onchange={read} />
@@ -101,7 +148,7 @@
                   aria-describedby={pickable(e) ? undefined : `${id}-w${e.index}`}
                   onchange={(ev) => toggle(e, ev.currentTarget.checked)}
                 />
-                <label for="{id}-e{e.index}"><span class="role" translate="no">{e.role}</span> <span translate="no">{visible(e.name)}</span></label>
+                <label for="{id}-e{e.index}"><span class="role" translate="no">{e.role}</span> <span translate="no">{visible(label(e))}</span></label>
               </span>
               {#if e.target !== null}<code translate="no">{visible(targetText(e.target))}</code>{/if}
               {#if !pickable(e)}
@@ -227,6 +274,18 @@
   }
   .bad {
     color: var(--bad);
+  }
+  .engine fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: end;
+  }
+  .engine legend {
+    flex-basis: 100%;
+  }
+  .engine label {
+    flex: 1 1 14rem;
   }
   .engine-problems {
     color: var(--bad);

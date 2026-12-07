@@ -39,6 +39,7 @@ use testcase_core::check::{self, Kind, Problem, MAX_BYTES};
 use testcase_core::{canonical, edit, Catalog};
 
 use crate::engine::{Ask, Calls};
+use crate::launch::{ScanError, ScanOf};
 use crate::routes::Shared;
 use crate::stepping::root_of;
 
@@ -636,6 +637,98 @@ pub(crate) async fn catalog(RawQuery(query): RawQuery) -> Response {
             json_response(StatusCode::OK, Value::Object(doc).to_string(), None)
         }
         _ => error_body(StatusCode::NOT_FOUND, "not_found", "no such engine"),
+    }
+}
+
+/// `POST /api/testing/cases/scan` `{ "key", "app"?, "open"? }`: the accessibility tree of a page as the engine reads
+/// it (`testing sheets scan`, `testing-scan/1`), for the targets of a module. `app` is an app of the repository's
+/// `.testing.lua` (started as a sheet starts it), `open` an `http(s)://` address or, with an app, a page of its link
+/// (`${link}settings`). Nothing is written.
+pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let bad = |why: &str| error_body(StatusCode::BAD_REQUEST, "bad_body", why);
+    if body.len() > MAX_BODY {
+        return error_body(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "the body is larger than this route takes",
+        );
+    }
+    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&body) else {
+        return bad("the body must be a JSON object");
+    };
+    if let Some(other) = map
+        .keys()
+        .find(|k| !["key", "app", "open"].contains(&k.as_str()))
+    {
+        return bad(&format!("unknown field {other}"));
+    }
+    let Some(key) = map
+        .get("key")
+        .and_then(Value::as_str)
+        .filter(|k| crate::engine::is_repo_key(k))
+        .map(str::to_owned)
+    else {
+        return bad("key is not a key of the fleet");
+    };
+    let text = |k: &str| map.get(k).and_then(Value::as_str);
+    let plain = |k: &str| map.get(k).is_none_or(|v| v.is_string());
+    let Some(of) = (plain("app") && plain("open"))
+        .then(|| ScanOf::checked(text("app"), text("open")))
+        .flatten()
+    else {
+        return bad("app is a name of .testing.lua, open an http(s) address (or ${link}... with an app); one of them");
+    };
+    let root = match root_of(&st, &key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    let launch = Arc::clone(&st.rt().launch);
+    match launch.scan(&root, &of).await {
+        Ok(doc) => json_response(
+            StatusCode::OK,
+            json!({ "schema": 1, "kind": "hub.case-scan", "key": key, "scan": doc }).to_string(),
+            None,
+        ),
+        Err(ScanError::Unavailable) => error_body(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+            "this hub has no engine to scan with",
+        ),
+        Err(ScanError::Busy) => {
+            error_body(StatusCode::CONFLICT, "busy", "another scan is under way")
+        }
+        Err(ScanError::Spawn(why)) => error_body(StatusCode::INTERNAL_SERVER_ERROR, "spawn", &why),
+        Err(ScanError::TimedOut) => error_body(
+            StatusCode::GATEWAY_TIMEOUT,
+            "timed_out",
+            "the scan took longer than the hub waits",
+        ),
+        Err(ScanError::Unreadable) => error_body(
+            StatusCode::BAD_GATEWAY,
+            "unreadable",
+            "the engine wrote no scan the hub reads",
+        ),
+        Err(ScanError::Ended { exit, why }) => {
+            let (code, what) = match exit {
+                Some(3) => ("skip", "the engine cannot scan here"),
+                Some(2) => ("refused", "the engine refused the scan"),
+                _ => ("scan_failed", "the scan failed"),
+            };
+            let mut why = why;
+            if why.len() > 2000 {
+                let mut end = 2000;
+                while !why.is_char_boundary(end) {
+                    end -= 1;
+                }
+                why.truncate(end);
+            }
+            let message = if why.is_empty() {
+                what.to_owned()
+            } else {
+                format!("{what}: {why}")
+            };
+            error_body(StatusCode::UNPROCESSABLE_ENTITY, code, &message)
+        }
     }
 }
 

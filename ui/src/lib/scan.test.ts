@@ -25,7 +25,7 @@ const DOC = {
     el(2, 1, 1, { role: 'form', name: 'Sign in', target: { role: 'form', name: 'Sign in' }, unique: true, matches: 1 }),
     el(3, 2, 2, { role: 'textbox', name: 'User', testid: 'user', target: '[data-testid="user"]', unique: true, matches: 1, suggested: 'user' }),
     el(4, 2, 2, { role: 'button', name: 'Sign in', target: { role: 'button', name: 'Sign in' }, unique: true, matches: 1, suggested: 'sign-in' }),
-    el(5, 1, 1, { role: 'link', name: 'More', target: { role: 'link', name: 'More' }, unique: false, matches: 2 }),
+    el(5, 1, 1, { role: 'link', name: null, text: 'More', target: { role: 'link', name: 'More' }, unique: false, matches: 2 }),
   ],
   problems: ['the frame at #ads did not load'],
 };
@@ -51,7 +51,7 @@ describe('a scan', () => {
     ]);
     expect(scan.elements[2]).toMatchObject({ testid: 'user', target: '[data-testid="user"]', unique: true, matches: 1, suggested: 'user' });
     expect(scan.elements.map(pickable)).toEqual([false, true, true, true, false]);
-    expect(scan.elements[4]).toMatchObject({ unique: false, matches: 2 });
+    expect(scan.elements[4]).toMatchObject({ name: '', text: 'More', unique: false, matches: 2 });
     // the app of a window, where there is no address
     expect(read({ ...DOC, url: null, app: 'demo-hub' }).source).toBe('demo-hub');
   });
@@ -110,6 +110,7 @@ describe('the targets picked from a scan', () => {
     depth: 0,
     role: 'button',
     name: '',
+    text: null,
     testid: null,
     target: '#x',
     unique: true,
@@ -123,6 +124,7 @@ describe('the targets picked from a scan', () => {
     expect(suggestName(one({ suggested: 'not a name', testid: 'submit-btn' }), new Set())).toBe('submit-btn');
     expect(suggestName(one({ testid: 'submit-btn', name: 'Sign in' }), new Set())).toBe('submit-btn');
     expect(suggestName(one({ name: 'Sign in now!' }), new Set())).toBe('sign-in-now');
+    expect(suggestName(one({ name: '', text: 'Read more' }), new Set())).toBe('read-more');
     expect(suggestName(one({ name: '  ' }), new Set())).toBe('button');
     expect(suggestName(one({ name: '—', role: '' }), new Set())).toBe('target');
     expect(suggestName(one({ name: 'Sign in' }), new Set(['sign-in', 'sign-in-2']))).toBe('sign-in-3');

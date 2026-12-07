@@ -18,6 +18,8 @@ export interface CasesSource {
   caseCatalog(engine: string): Promise<unknown>;
   caseRename(key: string, file: string, digest: string, to: string): Promise<unknown>;
   caseDelete(key: string, file: string, digest: string): Promise<unknown>;
+  /** A scan of a page by the engine (`testing-scan/1`); a source without an engine (the web page) has none. */
+  caseScan?(key: string, app: string | null, open: string | null): Promise<unknown>;
 }
 
 /** What went wrong with the last change, in words of the page (`i18n` keys `editor.error.*`) and the hub's message. */

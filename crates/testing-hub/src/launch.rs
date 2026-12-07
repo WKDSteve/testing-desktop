@@ -329,6 +329,95 @@ pub fn verdict(code: Option<i32>) -> &'static str {
 /// The schema of the document `testing sheets run --result` prints as its last line.
 pub const SHEET_RUN_SCHEMA: &str = "testing-sheet-run/1";
 
+/// How long a scan may take (`testing sheets scan`): an app of `.testing.lua` is built and started, the page loaded.
+pub const SCAN_LIMIT: Duration = Duration::from_secs(5 * 60);
+
+/// The largest document of a scan the hub takes from the engine (5000 elements of a few hundred bytes each).
+pub const MAX_SCAN_BYTES: usize = 8 * 1024 * 1024;
+
+/// The most elements a scan of the hub asks for (`--max`): what a person picks from by hand.
+pub const SCAN_MAX_ELEMENTS: usize = 5000;
+
+/// The longest address a scan opens.
+pub const MAX_SCAN_OPEN: usize = 2000;
+
+/// The schema of a scan (`testing-scan/1` of testing.nvim).
+pub const SCAN_SCHEMA: &str = "testing-scan/1";
+
+/// What a scan is of: an app of `.testing.lua` (and a page of it, `${link}...`), or an address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanOf {
+    pub app: Option<String>,
+    pub open: Option<String>,
+}
+
+impl ScanOf {
+    /// The request, checked: an app is a plain name, an address an `http(s)://` URL, or with an app a page of its
+    /// link (`${link}...`); nothing starts with `-`, and there is at least one of them.
+    #[must_use]
+    pub fn checked(app: Option<&str>, open: Option<&str>) -> Option<Self> {
+        let app_ok = |a: &str| {
+            (1..=100).contains(&a.len())
+                && a.as_bytes()[0].is_ascii_alphanumeric()
+                && a.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        };
+        let open_ok = |o: &str| {
+            (1..=MAX_SCAN_OPEN).contains(&o.len())
+                && !o.chars().any(char::is_control)
+                && (o.starts_with("http://")
+                    || o.starts_with("https://")
+                    || (app.is_some() && o.starts_with("${link}")))
+        };
+        match (app, open) {
+            (None, None) => None,
+            (Some(a), _) if !app_ok(a) => None,
+            (_, Some(o)) if !open_ok(o) => None,
+            _ => Some(Self {
+                app: app.map(str::to_owned),
+                open: open.map(str::to_owned),
+            }),
+        }
+    }
+
+    /// The arguments after the engine's script: `sheets scan` of the root, the document on stdout.
+    #[must_use]
+    pub fn args(&self, root: &Path) -> Vec<OsString> {
+        let mut args: Vec<OsString> = vec!["sheets".into(), "scan".into()];
+        if let Some(app) = &self.app {
+            args.extend(["--app".into(), app.into()]);
+        }
+        if let Some(open) = &self.open {
+            args.extend(["--open".into(), open.into()]);
+        }
+        args.extend([
+            "--max".into(),
+            SCAN_MAX_ELEMENTS.to_string().into(),
+            "--root".into(),
+            root.into(),
+        ]);
+        args
+    }
+}
+
+/// Why a scan gave no document.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ScanError {
+    /// No engine to run.
+    Unavailable,
+    /// Another scan is under way.
+    Busy,
+    /// The child could not be started.
+    Spawn(String),
+    /// The engine ended without a document: its exit code (`1` the scan failed, `2` refused, `3` a skip) and what
+    /// it wrote to stderr (its first 16 kB: the engine says why in a line or two).
+    Ended { exit: Option<i32>, why: String },
+    /// It took longer than [`SCAN_LIMIT`].
+    TimedOut,
+    /// The document was larger than [`MAX_SCAN_BYTES`], or no scan.
+    Unreadable,
+}
+
 /// What the engine said of a run of sheets: the document of [`SHEET_RUN_SCHEMA`] in the last line of its kind of the
 /// output. `None`: it printed none (the run was refused or did not start, an engine that does not know `--result`),
 /// or a higher schema this hub does not read.
@@ -451,6 +540,26 @@ pub struct Launch {
     tasks_vault: Option<PathBuf>,
     run: Mutex<Option<Run>>,
     counter: AtomicU64,
+    /// One scan at a time: a scan starts a browser and perhaps an app.
+    scanning: tokio::sync::Mutex<()>,
+}
+
+/// Everything a stream gives, up to `cap` bytes (the rest is read and dropped, so the child is not held up).
+async fn read_capped<R: AsyncRead + Unpin>(stream: Option<R>, cap: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let Some(mut stream) = stream else {
+        return out;
+    };
+    let mut buf = vec![0u8; 8192];
+    loop {
+        match stream.read(&mut buf).await {
+            Ok(0) | Err(_) => return out,
+            Ok(n) => {
+                let room = cap.saturating_sub(out.len());
+                out.extend_from_slice(&buf[..n.min(room)]);
+            }
+        }
+    }
 }
 
 fn now() -> u64 {
@@ -477,6 +586,7 @@ impl Launch {
             tasks_vault,
             run: Mutex::new(None),
             counter: AtomicU64::new(0),
+            scanning: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -485,6 +595,69 @@ impl Launch {
     #[must_use]
     pub fn state_dir(&self) -> Option<&Path> {
         self.state_dir.as_deref()
+    }
+
+    /// Scan a page or an app of the repository at `root` (`testing sheets scan`), as a run is started: the program and
+    /// the environment of the runs, in the root. One at a time, beside a run; it ends with the hub or after
+    /// [`SCAN_LIMIT`]. The document as the engine wrote it, once it is checked to be a scan.
+    ///
+    /// # Errors
+    /// [`ScanError`]: no engine, another scan, no start, an end without a document, too long, no scan.
+    pub async fn scan(&self, root: &Path, of: &ScanOf) -> Result<Value, ScanError> {
+        let program = self.program.as_ref().ok_or(ScanError::Unavailable)?;
+        let _one = self.scanning.try_lock().map_err(|_| ScanError::Busy)?;
+        let start = Start::as_given("testing-hub scan", &program.program)
+            .args(&program.args)
+            .args(of.args(root))
+            .env(Environment::Only(program.env.clone()))
+            .cwd(root);
+        let mut child =
+            child::spawn(&start).map_err(|e| ScanError::Spawn(scrub(&e.to_string(), &[root])))?;
+        drop(child.take_stdin());
+        let stdout = child.take_stdout();
+        let stderr = child.take_stderr();
+        let out = tokio::spawn(read_capped(stdout, MAX_SCAN_BYTES + 1));
+        let err = tokio::spawn(read_capped(stderr, TAIL_BYTES));
+        let code = tokio::select! {
+            status = child.wait() => status.ok().and_then(|s| s.code()),
+            () = tokio::time::sleep(SCAN_LIMIT) => {
+                child.end().await;
+                return Err(ScanError::TimedOut);
+            }
+        };
+        let out = tokio::time::timeout(DRAIN, out)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        let err = tokio::time::timeout(DRAIN, err)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        if code != Some(0) {
+            return Err(ScanError::Ended {
+                exit: code,
+                why: scrub(&String::from_utf8_lossy(&err), &[root])
+                    .trim()
+                    .to_owned(),
+            });
+        }
+        if out.len() > MAX_SCAN_BYTES {
+            return Err(ScanError::Unreadable);
+        }
+        // the document is the last line of stdout
+        let text = String::from_utf8_lossy(&out);
+        let doc: Value = text
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .and_then(|l| serde_json::from_str(l).ok())
+            .ok_or(ScanError::Unreadable)?;
+        if doc["schema"] != SCAN_SCHEMA {
+            return Err(ScanError::Unreadable);
+        }
+        Ok(doc)
     }
 
     /// Can this hub start a run?
@@ -749,6 +922,68 @@ fn scrub_tail(output: &[u8], root: &Path, vault: Option<&Path>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scan_is_of_an_app_or_an_address_and_nothing_else() {
+        let ok = |app: Option<&str>, open: Option<&str>| ScanOf::checked(app, open).is_some();
+        assert!(ok(None, Some("http://127.0.0.1:5173/")));
+        assert!(ok(None, Some("https://example.org/a?b=c")));
+        assert!(ok(Some("hub-fixture"), None));
+        assert!(ok(Some("hub-fixture"), Some("${link}settings")));
+        // nothing at all, a page of a link without its app, another scheme, an option, a name that is no name
+        assert!(!ok(None, None));
+        assert!(!ok(None, Some("${link}settings")));
+        assert!(!ok(None, Some("file:///etc/passwd")));
+        assert!(!ok(None, Some("--trust")));
+        assert!(!ok(None, Some("http://a/\nb")));
+        assert!(!ok(
+            None,
+            Some(&format!("http://{}", "a".repeat(MAX_SCAN_OPEN)))
+        ));
+        assert!(!ok(Some("-x"), None));
+        assert!(!ok(Some("a b"), None));
+        assert!(!ok(Some(""), None));
+        assert!(!ok(Some(&"a".repeat(101)), None));
+    }
+
+    #[test]
+    fn a_scan_is_the_engine_s_scan_of_the_root_with_its_document_on_stdout() {
+        let root = Path::new("/repos/alpha.nvim");
+        let words = |of: ScanOf| -> Vec<String> {
+            of.args(root)
+                .into_iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(
+            words(ScanOf::checked(None, Some("http://h/")).unwrap()),
+            [
+                "sheets",
+                "scan",
+                "--open",
+                "http://h/",
+                "--max",
+                "5000",
+                "--root",
+                "/repos/alpha.nvim"
+            ]
+        );
+        assert_eq!(
+            words(ScanOf::checked(Some("app"), Some("${link}x")).unwrap()),
+            [
+                "sheets",
+                "scan",
+                "--app",
+                "app",
+                "--open",
+                "${link}x",
+                "--max",
+                "5000",
+                "--root",
+                "/repos/alpha.nvim"
+            ]
+        );
+    }
 
     #[test]
     fn the_argv_is_a_fixed_command_the_root_and_one_checked_value() {

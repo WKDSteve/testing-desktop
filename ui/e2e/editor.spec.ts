@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
@@ -579,7 +579,7 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   expect(seen.errors).toEqual([]);
 });
 
-/** A scan of a sign-in page in the shape of `testing sheets scan` (testing-scan/1), until the engine writes it. */
+/** A scan of a sign-in page as `testing sheets scan` writes it (testing-scan/1), read from a file. */
 const SCAN = {
   schema: 'testing-scan/1',
   engine: 'browser',
@@ -651,6 +651,52 @@ test('targets of a module are picked from a scan: filtered, named, checked by th
   });
   expect(seen.errors).toEqual([]);
   expect(seen.foreign).toEqual([]);
+});
+
+test('the engine scans a page for a module; a case on the picked target runs green with testing sheets run', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New module' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('hub-page');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('hub-page.module.json created.', ENGINE);
+
+  // the hub's own page, as a browser without a session sees it: the engine opens it and writes its tree
+  await page.getByText('Take targets from a scan').click();
+  await page.getByRole('textbox', { name: /^Address/ }).fill(`${origin()}/`);
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByText(`Scan of ${origin()}/ (browser)`)).toBeVisible(ENGINE);
+  await page.getByRole('searchbox', { name: 'Filter by role, name or test id' }).fill('status');
+  const status = page.getByRole('checkbox', { name: /^status/ });
+  await expect(status).toHaveCount(1);
+  await status.check();
+  // the engine suggests a name from the text of the element (in the language of its browser): given here
+  const name = page.getByRole('textbox', { name: /^Name of the target for status/ });
+  await expect(name).not.toHaveValue('');
+  await name.fill('status');
+  await page.getByRole('button', { name: 'Add 1 targets to the module' }).click();
+  await expect(page.getByText('1 targets added to the draft. Save to keep them.')).toBeVisible();
+  await expect(page.getByText('The core finds no problem.')).toBeVisible(ENGINE);
+  await expectAccessible(page, 'a scan by the engine');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('hub-page.module.json saved.', ENGINE);
+  // the target the scan found for the element, whichever it is (a role, a test id, a text)
+  expect((read('hub-page.module.json')['targets'] as Record<string, unknown>)['status']).toBeTruthy();
+
+  // a case that waits for the picked element of the page: its target finds it in a run as in the scan
+  const steps = [{ open: `${origin()}/` }, { wait: { module: 'hub-page', target: 'status' } }];
+  const made = { schema: 'testing-case/1', kind: 'case', id: 'scanned-hub', title: 'The scanned status', engine: 'browser', steps };
+  writeFileSync(join(casesDir(), 'scanned-hub.case.json'), `${JSON.stringify(made, null, 2)}\n`);
+  const run = runSheet(join(state().root, 'repos', 'beta.nvim'), 'scanned-hub');
+  expect(run.status, run.output).toBe(0);
+  const sheets = run.result?.['sheets'] as { status?: string }[] | undefined;
+  expect(sheets?.map((s) => s.status), run.output).toEqual(['pass']);
+  // gone again, for the tests after this one
+  rmSync(join(casesDir(), 'scanned-hub.case.json'));
+  rmSync(join(casesDir(), 'hub-page.module.json'));
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 test('a case with a step that is no object shows what the core says, and the page stays whole', async ({ page }) => {

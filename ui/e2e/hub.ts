@@ -288,6 +288,8 @@ export function env(config: string): NodeJS.ProcessEnv {
     TESTING_RUNNER_ROOT: join(dirname(config), 'runners'),
     // what `testing sheets run` keeps (the last result of each case) is read from the tests' own folder
     XDG_STATE_HOME: xdgStateOf(dirname(config)),
+    // the browser of `testing sheets scan` (cases/scan): the Playwright of this package
+    TESTING_PLAYWRIGHT_DIR: resolve(here, '..'),
   };
   // The places of the settings file, not those of whoever runs the tests.
   delete out['TESTING_DESKTOP_STATE_DIR'];

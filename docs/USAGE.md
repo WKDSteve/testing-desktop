@@ -294,8 +294,9 @@ ended (passed, failed, skipped, not run), as testing.nvim's document of the run 
 says how it ended in the last run of a list. A list runs the files as they are saved.
 
 **The last result of each case.** testing.nvim keeps how each case ended the last time `testing sheets run` ran it
-(from this hub or from a terminal: a list, a sheet, all of them), in the state folder of Neovim on this machine, not
-in the repository. The editor shows it after the run and after a restart of the hub: an open case says *Last run:
+(from this hub or from a terminal: a list, a sheet, all of them), in the state folder of testing.nvim (above), not in
+the repository: a run the hub starts is told that folder (`--state-dir`), and a run from a terminal keeps them in the
+state folder of Neovim, the default of that setting (with another `state_dir`, give the run `--state-dir` too). The editor shows it after the run and after a restart of the hub: an open case says *Last run:
 passed* (or failed, skipped) with when and how long, and on a failure the first line of it; a run list without a run
 of its own in the hub shows the last result of each of its cases, with when. A case that never ran says nothing.
 

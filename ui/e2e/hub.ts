@@ -162,9 +162,8 @@ export function writeRun(root: string, name: string, spec: string): void {
 }
 
 /**
- * The state folder of Neovim for the engine of the tests (`XDG_STATE_HOME`), below their root: `testing sheets run`
- * keeps the last result of each case in `stdpath('state')` (it takes no `--state-dir`), and the hub's engine reads it
- * there (`testing call cases`). Both get this folder, never the one of whoever runs the tests.
+ * The state folder of Neovim for the engine of the tests (`XDG_STATE_HOME`), below their root: what a run given no
+ * `--state-dir` keeps stays there, never in the state folder of whoever runs the tests.
  */
 export function xdgStateOf(root: string): string {
   return join(root, 'xdg-state');
@@ -173,11 +172,13 @@ export function xdgStateOf(root: string): string {
 /**
  * Run one test case (or sheet) of a repository below `<root>/repos` with the real engine, as a person does in a
  * terminal, and strict as the hosted CI (`testing sheets run --sheet <id> --strict --result`: a skip is red): the
- * exit code and the document of the run (`testing-sheet-run/1`, its last line). Its results go to the state folder the hub reads ([`xdgStateOf`]).
+ * exit code and the document of the run (`testing-sheet-run/1`, its last line). Its results go to the state folder the
+ * hub reads (`--state-dir`, its `state_dir`): the hub of the tests has a folder of its own, where a person's hub reads
+ * `stdpath('state')`, which a run from a terminal takes without being told.
  */
 export function runSheet(dir: string, id: string): { status: number; result: Record<string, unknown> | null; output: string } {
   const script = join(engineDir(), 'scripts', 'testing.lua');
-  const args = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'sheets', 'run', '--sheet', id, '--root', dir, '--strict', '--result'];
+  const args = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'sheets', 'run', '--sheet', id, '--root', dir, '--state-dir', join(dirname(dirname(dir)), 'state'), '--strict', '--result'];
   // the repositories of the tests have no node_modules: without the playwright-core of the UI a browser case would be a
   // skip (a missing prerequisite), never a run
   const env = {

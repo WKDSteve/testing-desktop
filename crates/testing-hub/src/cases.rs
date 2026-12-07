@@ -190,15 +190,15 @@ fn list(dir: &Path) -> std::io::Result<Vec<Value>> {
 /// the last result of each case that `testing sheets run` ran. `None` when it cannot say (an engine without the call,
 /// git that ran out of time): then no row says anything, rather than every row "committed".
 ///
-/// `sheets run` keeps its results in `stdpath('state')` of the Neovim the hub starts it in (it takes no
-/// `--state-dir`), so the engine is told that folder ([`crate::launch::Launch::nvim_state_dir`]), not the state folder
-/// of the hub's settings, and not its own: the engine of the hub's questions has a smaller environment.
+/// The results are read in the state folder of the hub's settings, where the runs the hub starts keep them
+/// (`--state-dir`, [`crate::launch::What::args`]); by default it is `stdpath('state')` of the hub's environment, where
+/// a run from a terminal keeps them too. Not the engine's own: the engine of the hub's questions has a smaller
+/// environment.
 async fn cases_of(st: &Shared, key: &str) -> Option<Value> {
     let rt = st.rt();
     let engine = rt.engine.as_ref()?;
-    let state = rt.launch.nvim_state_dir();
     let reply = engine
-        .call(Calls::Cases, Some(&Ask::cases(key, state.as_deref())))
+        .call(Calls::Cases, Some(&Ask::cases(key, rt.launch.state_dir())))
         .await
         .ok()?;
     let doc: Value = serde_json::from_str(&reply.text).ok()?;

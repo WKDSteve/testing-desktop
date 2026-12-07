@@ -164,10 +164,11 @@ impl What {
     }
 
     /// The arguments after the engine's script: a fixed command of the engine, the root, and the one value of the
-    /// request (checked by [`is_file_text`] or [`is_task_id`]). A run of specs records its result in `state_dir`, the
-    /// state folder the hub reads (a setting of the person, never of a request); without one, in the state folder of
-    /// the engine's editor. A run of sheets keeps its results where `testing sheets report` reads them; with
-    /// `tasks_vault` (a setting of the person too) the engine also writes them into the task's block.
+    /// request (checked by [`is_file_text`] or [`is_task_id`]). Every run keeps what it leaves in `state_dir`, the
+    /// state folder the hub reads (a setting of the person, never of a request): a run of specs its result, a run of
+    /// sheets the last result of each case (`testing call cases` reads it there); without one, in the state folder of
+    /// the engine's editor. A run of sheets keeps the state of its run where `testing sheets report` reads it; with
+    /// `tasks_vault` (a setting of the person too) the engine also writes its results into the task's block.
     #[must_use]
     pub fn args(
         &self,
@@ -205,7 +206,7 @@ impl What {
                 "--result".into(),
             ]),
         }
-        if let (Self::Suite | Self::File(_), Some(dir)) = (self, state_dir) {
+        if let Some(dir) = state_dir {
             args.extend(["--state-dir".into(), dir.into()]);
         }
         if let (Self::Task(_), Some(vault)) = (self, tasks_vault) {
@@ -479,20 +480,11 @@ impl Launch {
         }
     }
 
-    /// `stdpath('state')` of the Neovim a run starts in ([`crate::places::nvim_state_dir`] of the environment the run is
-    /// given, not of the hub's): where `testing sheets run` keeps the last result of each case, which `testing call
-    /// cases` reads. The engine of the hub's questions has a smaller environment (no `XDG_STATE_HOME`, no
-    /// `LOCALAPPDATA`), so it is told this folder. `None` without a program, or when its environment names none.
+    /// The state folder the hub reads and its runs keep what they leave in (a setting of the person; `None`: the
+    /// engine's own `stdpath('state')`).
     #[must_use]
-    pub fn nvim_state_dir(&self) -> Option<PathBuf> {
-        let program = self.program.as_ref()?;
-        let env = appkit_hub::env::Env::from_pairs(
-            program
-                .env
-                .iter()
-                .filter_map(|(k, v)| k.to_str().map(|k| (k.to_owned(), v.clone()))),
-        );
-        crate::places::nvim_state_dir(&env)
+    pub fn state_dir(&self) -> Option<&Path> {
+        self.state_dir.as_deref()
     }
 
     /// Can this hub start a run?
@@ -758,33 +750,6 @@ fn scrub_tail(output: &[u8], root: &Path, vault: Option<&Path>) -> String {
 mod tests {
     use super::*;
 
-    /// The state folder of a run is that of the environment the run gets, not the hub's: what `sheets run` keeps is
-    /// read there.
-    #[test]
-    fn the_state_folder_of_neovim_is_the_one_of_the_environment_of_a_run() {
-        let launch = |env: &[(&str, &str)]| {
-            let program = StepProgram {
-                program: PathBuf::from("nvim"),
-                args: Vec::new(),
-                env: env
-                    .iter()
-                    .map(|(k, v)| (OsString::from(k), OsString::from(v)))
-                    .collect(),
-                cwd: None,
-            };
-            Launch::new(Some(program), None, None, None)
-        };
-        let xdg = launch(&[("XDG_STATE_HOME", "/xdg/state"), ("LOCALAPPDATA", "/local")]);
-        let want = if cfg!(windows) {
-            Path::new("/xdg/state").join("nvim-data")
-        } else {
-            Path::new("/xdg/state").join("nvim")
-        };
-        assert_eq!(xdg.nvim_state_dir(), Some(want));
-        assert_eq!(launch(&[]).nvim_state_dir(), None);
-        assert_eq!(Launch::new(None, None, None, None).nvim_state_dir(), None);
-    }
-
     #[test]
     fn the_argv_is_a_fixed_command_the_root_and_one_checked_value() {
         let root = Path::new("/repos/alpha.nvim");
@@ -811,7 +776,7 @@ mod tests {
                 "--result"
             ]
         );
-        // The result of specs goes where the hub reads; sheets keep theirs where `sheets report` reads them.
+        // What a run leaves goes where the hub reads: the result of specs, the last result of each case of sheets.
         let state = Path::new("/state/nvim");
         let with_state = |what: What| -> Vec<String> {
             what.args(root, Some(state), None)
@@ -824,7 +789,14 @@ mod tests {
             ["--state-dir", "/state/nvim"]
         );
         assert_eq!(with_state(What::Suite)[3..], ["--state-dir", "/state/nvim"]);
-        assert!(!with_state(What::Task("a/b".into())).contains(&"--state-dir".to_owned()));
+        assert_eq!(
+            with_state(What::Task("a/b".into()))[7..],
+            ["--state-dir", "/state/nvim"]
+        );
+        assert_eq!(
+            with_state(What::List("smoke.list.json".into()))[7..],
+            ["--state-dir", "/state/nvim"]
+        );
         // The vault of the tasks goes to the run of a task's sheets and to no other; without one, no `--tasks`.
         let vault = Path::new("/vaults/tasks");
         let with_vault = |what: What| -> Vec<String> {
@@ -835,7 +807,7 @@ mod tests {
         };
         assert_eq!(
             with_vault(What::Task("a/b".into()))[7..],
-            ["--tasks", "/vaults/tasks"]
+            ["--state-dir", "/state/nvim", "--tasks", "/vaults/tasks"]
         );
         for what in [What::Suite, What::File("x".into())] {
             assert!(!with_vault(what).contains(&"--tasks".to_owned()));

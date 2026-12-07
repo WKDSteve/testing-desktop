@@ -548,8 +548,8 @@ async fn hub_with_children(
                 && !shell.iter().any(|(s, _)| s == k)
         })
         .collect();
-    // `testing sheets run` keeps the last result of each case in Neovim's state folder (it takes no `--state-dir`), and
-    // the engine of the hub reads it there: the fixture's own folder for both, never the one of whoever runs the tests.
+    // Neovim's state folder of the runs is the fixture's own, never the one of whoever runs the tests: whatever a run
+    // keeps there (a run given no `--state-dir`) stays in the fixture.
     if !shell.iter().any(|(k, _)| k == "XDG_STATE_HOME") {
         pairs.push((
             "XDG_STATE_HOME".to_owned(),
@@ -1261,7 +1261,7 @@ async fn the_real_engine_keeps_the_last_result_of_each_case_of_a_list_the_hub_ra
             .all(|r| r["duration_ms"].is_u64() && r["ts"].is_string()),
         "{doc}"
     );
-    // kept where the fixture said, never in the state folder of whoever runs the tests
+    // kept in the hub's state folder (`--state-dir`), not in Neovim's state folder of the run's environment
     fn results_file_below(dir: &Path) -> bool {
         std::fs::read_dir(dir)
             .into_iter()
@@ -1277,8 +1277,12 @@ async fn the_real_engine_keeps_the_last_result_of_each_case_of_a_list_the_hub_ra
             })
     }
     assert!(
-        results_file_below(&fx.dir.join("xdg-state")),
-        "the results are not below the fixture's state folder"
+        results_file_below(&fx.dir.join("state")),
+        "the results are not below the hub's state folder"
+    );
+    assert!(
+        !results_file_below(&fx.dir.join("xdg-state")),
+        "the results are below Neovim's state folder of the run"
     );
     server.shutdown().await;
     drop(fx);

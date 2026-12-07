@@ -44,6 +44,8 @@ interface Post {
 /** A hub with a stepped run: its state document is what the tests make it; every POST is kept. */
 function hub() {
   const posts: Post[] = [];
+  // a start the hub answers only once this is resolved, as it answers with the first event of the run
+  let holdStart: Promise<void> | null = null;
   let state: Record<string, unknown> = { schema: 1, kind: 'hub.sheet_step', available: true, session: null, running: false, seq: 0, key: null, sheet: null, events: [] };
   let stateReads = 0;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -62,6 +64,7 @@ function hub() {
     if (init?.method === 'POST') {
       posts.push({ path, body: JSON.parse(String(init.body)) });
       if (path === '/api/testing/sheet-step/start') {
+        if (holdStart) await holdStart;
         const body = JSON.parse(String(init.body)) as { sheet?: string; case?: string };
         if (body.sheet === 'refused' || body.case === 'refused.case.json') return json({ error: { code: 'refused', message: 'refused on the workstation', exit: 2 } }, 422);
         state = { ...state, session: 7, running: true, seq: 2, key: 'alpha.nvim-356bf237c7fc', sheet: body.sheet ?? body.case, events: [START, ev('size', { size: '80x24', state: 'open' })] };
@@ -71,7 +74,13 @@ function hub() {
     }
     return json({ error: { code: 'nope', message: 'nope' } }, 404);
   }) as typeof fetch;
-  return { fetchFn, posts, stateReads: () => stateReads, setState: (s: Record<string, unknown>) => (state = s) };
+  return {
+    fetchFn,
+    posts,
+    stateReads: () => stateReads,
+    setState: (s: Record<string, unknown>) => (state = s),
+    holdStart: (p: Promise<void> | null) => (holdStart = p),
+  };
 }
 
 async function started() {
@@ -125,6 +134,28 @@ describe('the stepped run on the page', () => {
     expect(await app.stepCase('refused.case.json', [1], true)).toBe(false);
     expect(app.stepFailure).toBe('refused: refused on the workstation');
     expect(posts.map((p) => p.path)).toEqual(['/api/testing/sheet-step/start']);
+    app.stop();
+  });
+
+  it('says which sheet starts until the hub answers the start, and nothing starts any more once it did', async () => {
+    const { app, holdStart } = await started();
+    await app.open(app.fleet!.repos[0]!.key);
+    let answer = (): void => {};
+    holdStart(new Promise<void>((resolve) => (answer = resolve)));
+    const going = app.stepSheet('float');
+    // the view is open before the hub answered: it says the sheet starts, not that there is no run
+    expect(app.stepView).toBe(true);
+    expect(app.stepStarting).toBe('float');
+    expect(app.step.session).toBeNull();
+    answer();
+    await going;
+    expect(app.stepStarting).toBeNull();
+    expect(app.step.session).toBe(7);
+    // a refused start ends the starting too, with the reason
+    holdStart(null);
+    await app.stepSheet('refused');
+    expect(app.stepStarting).toBeNull();
+    expect(app.stepFailure).toBe('refused: refused on the workstation');
     app.stop();
   });
 

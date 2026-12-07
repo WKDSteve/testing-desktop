@@ -159,6 +159,29 @@ test('a run can be aborted, and a sheet the engine does not know is refused with
   expect(await violations(page)).toEqual([]);
 });
 
+test('until the hub answers the start, the view says which sheet starts; a refused start says why in the same line', async ({ page }) => {
+  const seen = await watch(page);
+  // the hub answers a start with the first event of the run, seconds later for a browser sheet: held here until the
+  // page was looked at, then answered as the hub refuses a start (422)
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/testing/sheet-step/start', async (route) => {
+    await held;
+    await route.fulfill({ status: 422, json: { error: { code: 'refused', message: 'the engine refused the sheet' } } });
+  });
+  await openRepository(page);
+  await page.getByRole('button', { name: 'Step through smoke' }).click();
+  await expect(page.getByRole('heading', { name: 'smoke' })).toBeVisible();
+  await expect(page.getByRole('status').first()).toHaveText('smoke starts …');
+  await expect(page.getByText('No run yet')).toHaveCount(0);
+  await expectAccessible(page, 'a sheet that starts');
+  release();
+  await expect(page.getByRole('status').first()).toContainText('the engine refused the sheet');
+  await expect(page.getByText('smoke starts …')).toHaveCount(0);
+  expect(seen.errors.filter((e) => !e.includes('422'))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`a step whose status the page does not know reads as unknown, never as passed or skipped (${scheme})`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: scheme });

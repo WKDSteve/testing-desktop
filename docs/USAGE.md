@@ -197,7 +197,8 @@ ended.
 A repository lists its test sheets (the files below its `TESTS/sheets`; see `docs/SHEETS.md` of testing.nvim). **Step
 through** runs one the way a debugger runs a program: the hub starts testing.nvim's `testing sheets step` as a child
 and the page is its client, the same as `:Testing sheet step` in the editor, with the same words. One run at a time per
-hub.
+hub. Until the run sends its first event (a browser sheet starts Neovim, node and Chrome first, which takes seconds),
+the view says that the sheet starts; a start the hub refuses says why in the same line.
 
 - Left: the steps of the size that runs, each with its state (not yet, next, runs, pass, fail, skipped here: a step that could not be done on this
   machine, such as a `shot` without a browser; unknown status: a word of a newer testing.nvim the page does not know,

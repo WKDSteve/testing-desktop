@@ -70,6 +70,11 @@ export class App extends Reader {
   step = $state<StepState>(emptyStep());
   /** Why the last start or command of the run was refused; `null` once one went through. */
   stepFailure = $state<string | null>(null);
+  /**
+   * The sheet whose start the hub is still working on (it answers with the first event of the run: a browser sheet
+   * starts Neovim, node and Chrome first); `null` when no start is under way.
+   */
+  stepStarting = $state<string | null>(null);
   /** The step whose tile is shown, chosen in the list; `null`: the last one that did something. */
   stepChosen = $state<number | null>(null);
   /**
@@ -327,11 +332,14 @@ export class App extends Reader {
     this.stepView = true;
     this.stepFailure = null;
     this.stepChosen = null;
+    this.stepStarting = name;
     try {
       const doc = await this.env.hub.stepStart(key, name);
       if (this.live) this.takeStep(doc);
     } catch (error) {
       if (this.live) this.stepFailure = messageOf(error);
+    } finally {
+      if (this.stepStarting === name) this.stepStarting = null;
     }
   }
 

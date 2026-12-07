@@ -53,6 +53,15 @@
   }
 
   const statusText = (): string => statusTextOf(run, t, (n, digits) => formats().number(n, digits));
+  // A start the hub is still working on, and one it refused before there was a run, are said in the one status line
+  // (its text changes, so a screen reader reads it), not as the empty state of the view.
+  const refusedStart = $derived(app.stepFailure !== null && run.session === null);
+  const statusLine = (): string =>
+    app.stepStarting !== null
+      ? t('step.starting', { sheet: shown(app.stepStarting) ?? '' })
+      : refusedStart
+        ? t('step.failed', { message: shown(app.stepFailure) ?? '' })
+        : statusText();
 
   function onYes(): void {
     void app.stepAnswer(true, answer);
@@ -109,10 +118,10 @@
 
 <section aria-labelledby="step-heading">
   <button type="button" class="back" onclick={() => app.hideStep()}>← {app.openKey ? t('step.back_repo') : t('detail.back')}</button>
-  <h1 id="step-heading">{sheetTitle(doc) ?? shown(run.sheet) ?? t('step.heading')}</h1>
-  <p class="status" role="status">{statusText()}</p>
+  <h1 id="step-heading">{app.stepStarting !== null ? shown(app.stepStarting) : (sheetTitle(doc) ?? shown(run.sheet) ?? t('step.heading'))}</h1>
+  <p class="status" class:bad={refusedStart && app.stepStarting === null} role="status">{statusLine()}</p>
 
-  {#if app.stepFailure}
+  {#if app.stepFailure && !refusedStart}
     <p class="bad" role="alert">{t('step.failed', { message: shown(app.stepFailure) ?? '' })}</p>
   {/if}
   {#if run.error}

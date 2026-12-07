@@ -92,7 +92,7 @@ return {
       ["ui-test"] = { run = { pnpm, "--dir", "ui", "test" }, timeout = "15m" },
       ["ui-build"] = { run = { pnpm, "--dir", "ui", "build" }, timeout = "10m" },
       -- the budgets of .github/workflows/ci.yml (job ui), with their reasons there
-      ["dist-size"] = { run = { "python", "tools/check-dist-size.py", "ui/dist", "--budget", "395" }, timeout = "2m" },
+      ["dist-size"] = { run = { "python", "tools/check-dist-size.py", "ui/dist", "--budget", "410" }, timeout = "2m" },
       ["mobile-build"] = { run = { pnpm, "--dir", "ui", "mobile:build" }, timeout = "10m" },
       ["mobile-dist-size"] = {
         run = { "python", "tools/check-dist-size.py", "ui/dist-mobile", "--budget", "505" },

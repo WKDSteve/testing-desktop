@@ -109,23 +109,33 @@ same page removes the program (`sh uninstall.sh [--purge-settings]`). Linux is b
 macOS build is required like the others: the CI builds, installs and uninstalls it, but it has not been started on a
 real Mac.
 
-**Windows:** in PowerShell (not elevated, not from inside a program that sandboxes AppData):
+**Windows:** for one user, without administrator rights, in PowerShell (not elevated, not from inside a program that
+sandboxes AppData). Download, check, install; nothing runs a script from the internet:
 
-```
-irm https://github.com/WKDSteve/testing-desktop/releases/download/latest/install.ps1 -OutFile install.ps1
-.\install.ps1
-```
+1. Download the program and `SHA256SUMS` in the browser: on the
+   [rolling build](https://github.com/WKDSteve/testing-desktop/releases/tag/latest) `testing-hub-windows-x86_64.exe`,
+   in a [release](https://github.com/WKDSteve/testing-desktop/releases)
+   `testing-hub-<version>-x86_64-pc-windows-msvc.zip` (the browser marks both as coming from the internet, so Windows
+   checks them as any download).
+2. Check it in the download folder (`$f` is the file you downloaded; a wrong or missing checksum says WRONG):
 
-The script downloads the program itself and checks it against `SHA256SUMS`, so SmartScreen does not stop it. If you
-save `install.ps1` with the browser instead, run `Unblock-File .\install.ps1` first. `uninstall.ps1` of the same page
-removes the program (`-PurgeSettings` also the settings). From a checkout: `scripts\build-install.ps1`.
+   ```powershell
+   $f = 'testing-hub-windows-x86_64.exe'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
+
+3. Install it from there: `& .\testing-hub-windows-x86_64.exe install` (a release: unpack the zip in the Explorer,
+   then `& .\testing-hub.exe install`).
+
+With the GitHub CLI, check the attestation of the file too: `gh attestation verify <file> -R WKDSteve/testing-desktop`.
+`testing-desktop uninstall` removes the program (`--purge-settings` also the settings). From a checkout:
+`scripts\build-install.ps1`.
 
 On every system the hub needs Neovim 0.12 or newer and checkouts of `testing.nvim` and `lib.nvim` (the engine is not
 part of the archive); see below.
 
 ## Running the hub
 
-`install` (every way: the install line, `scripts\build-install.ps1`) makes the program a command named after the
+`install` (every way: the downloaded program, `scripts\build-install.ps1`) makes the program a command named after the
 app, `testing-desktop`, in every new terminal (PowerShell, cmd, Git Bash): a starter in
 `%LOCALAPPDATA%\appkit-family\bin`, which goes on the PATH of your user once; `uninstall` takes it away. It is the
 same program as `testing-hub` below, so every command works under both names, and the verbs are those of the other

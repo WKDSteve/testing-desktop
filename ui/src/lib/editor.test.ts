@@ -451,6 +451,30 @@ describe('the draft of an open case', () => {
     expect(await editor.resolveConflict('overwrite')).toBe(false);
   });
 
+  it('keeps the file opened while a save was under way: the answer of the save does not take it back', async () => {
+    const { source, editor } = await opened();
+    editor.setHead('title', 'Mine');
+    // the write of a.case.json waits until it is let go
+    let letGo: () => void = () => undefined;
+    const write = source.caseWrite.bind(source);
+    source.caseWrite = (key, file, digest, doc) =>
+      new Promise((resolve, reject) => {
+        letGo = () => void write(key, file, digest, doc).then(resolve, reject);
+      });
+    const saving = editor.save();
+    await editor.openFile('b.case.json', true);
+    letGo();
+    expect(await saving).toBe(true);
+    expect(source.docs.get('a.case.json')?.doc['title']).toBe('Mine');
+    expect(editor.open?.file).toBe('b.case.json');
+    source.caseWrite = write;
+    // the draft of b is written to b, never over a
+    editor.setHead('title', 'B mine');
+    expect(await editor.save()).toBe(true);
+    expect(source.docs.get('b.case.json')?.doc['title']).toBe('B mine');
+    expect(source.docs.get('a.case.json')?.doc['title']).toBe('Mine');
+  });
+
   it('asks before the page is closed or reloaded with changes in the draft, and not without', async () => {
     const { editor } = await opened();
     const event = () => ({ preventDefault: vi.fn<() => void>() });

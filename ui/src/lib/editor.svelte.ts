@@ -371,6 +371,12 @@ export class Editor {
     try {
       const answer = await this.source.caseWrite(this.key, open.file, open.digest, doc);
       const problems = problemsFrom(typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['problems'] : null);
+      // another file opened while it was written: the file is saved, but the open file and its draft are the other's
+      if (this.open?.file !== open.file) {
+        this.done = { what: 'saved', file: open.file };
+        await this.load();
+        return true;
+      }
       this.open = { ...open, digest: text(answer, 'digest'), doc, problems, refused: null };
       if (this.draft === doc) {
         this.dirty = false;

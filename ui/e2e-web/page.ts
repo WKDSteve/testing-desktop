@@ -145,3 +145,79 @@ export async function openExport(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Choose folder' }).click();
   await page.getByRole('heading', { name: 'Repositories' }).waitFor();
 }
+
+/** The test cases of testcase-core's fixtures as a repository folder: `TESTS/cases/<name>` -> text, and a README. */
+export function caseFiles(): Record<string, string> {
+  const dir = resolve(here, '..', '..', 'crates', 'testcase-core', 'tests', 'fixtures');
+  const files: Record<string, string> = { 'README.md': '# a repository' };
+  for (const name of readdirSync(dir)) if (name.endsWith('.json')) files[`TESTS/cases/${name}`] = readFileSync(join(dir, name), 'utf8');
+  return files;
+}
+
+/**
+ * A folder the page may write, as the File System Access API gives one: `showDirectoryPicker` answers it, and the page
+ * lists, reads, writes and takes away its files. `window.__cases` is its content (path -> text), for the test to read and
+ * change behind the page's back.
+ */
+export async function fakeWritablePicker(page: Page, files: Record<string, string>, name = 'my-repo'): Promise<void> {
+  await page.addInitScript(
+    ({ tree, rootName }: { tree: Record<string, string>; rootName: string }) => {
+      const disk = new Map<string, string>(Object.entries(tree));
+      const notFound = () => new DOMException('no such entry', 'NotFoundError');
+      const fileHandle = (path: string, fileName: string): unknown => ({
+        kind: 'file',
+        name: fileName,
+        getFile: () => {
+          const text = disk.get(path);
+          if (text === undefined) return Promise.reject(notFound());
+          const blob = new Blob([text]);
+          return Promise.resolve({ size: blob.size, text: () => blob.text() });
+        },
+        createWritable: () => {
+          let written = '';
+          return Promise.resolve({
+            write: (chunk: string) => Promise.resolve(void (written += chunk)),
+            close: () => Promise.resolve(void disk.set(path, written)),
+            abort: () => Promise.resolve(),
+          });
+        },
+      });
+      const dir = (prefix: string, dirName: string): unknown => ({
+        kind: 'directory',
+        name: dirName,
+        async *entries() {
+          const seen = new Set<string>();
+          for (const path of [...disk.keys()]) {
+            if (!path.startsWith(prefix)) continue;
+            const rest = path.slice(prefix.length);
+            const head = rest.split('/')[0] as string;
+            if (seen.has(head)) continue;
+            seen.add(head);
+            yield [head, rest.includes('/') ? dir(`${prefix}${head}/`, head) : fileHandle(path, head)];
+          }
+        },
+        getDirectoryHandle: (sub: string) =>
+          [...disk.keys()].some((p) => p.startsWith(`${prefix}${sub}/`)) ? Promise.resolve(dir(`${prefix}${sub}/`, sub)) : Promise.reject(notFound()),
+        getFileHandle: (fileName: string, options?: { create?: boolean }) => {
+          const path = `${prefix}${fileName}`;
+          if (!disk.has(path) && !options?.create) return Promise.reject(notFound());
+          if (!disk.has(path)) disk.set(path, '');
+          return Promise.resolve(fileHandle(path, fileName));
+        },
+        removeEntry: (fileName: string) => (disk.delete(`${prefix}${fileName}`) ? Promise.resolve() : Promise.reject(notFound())),
+      });
+      const win = window as unknown as Record<string, unknown>;
+      win['__pickerOptions'] = [] as unknown[];
+      win['showDirectoryPicker'] = (options: unknown) => {
+        (win['__pickerOptions'] as unknown[]).push(options);
+        return Promise.resolve(dir('', rootName));
+      };
+      win['__cases'] = {
+        get: (path: string) => disk.get(path) ?? null,
+        set: (path: string, text: string) => void disk.set(path, text),
+        paths: () => [...disk.keys()].sort(),
+      };
+    },
+    { tree: files, rootName: name },
+  );
+}

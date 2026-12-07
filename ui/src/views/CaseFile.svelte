@@ -1,8 +1,9 @@
 <script lang="ts">
   // The file that is open in the editor: a test case as the table of its steps, a run list as the cases it runs. What
   // the core says is wrong with the draft is marked before it is saved; Save writes it through the core.
-  import { casesOf, kindOf, type Loaded } from '../lib/editor';
+  import { casesOf, kindOf, type LastResult, type Loaded } from '../lib/editor';
   import type { Editor } from '../lib/editor.svelte';
+  import { getFormats } from '../lib/format';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
   import type { App } from '../lib/app.svelte';
@@ -43,7 +44,23 @@
   // why the last start of this view was refused, until the next start
   let refusedStart = $state<{ file: string; message: string } | null>(null);
   const listRefused = $derived(refusedStart?.file === loaded?.file ? refusedStart.message : null);
-  const resultOf = (id: string): CaseResult | null => ownRun?.cases?.find((c) => c.id === id)?.status ?? null;
+  const formats = getFormats();
+  // The result of a case in the list: from this list's run the hub holds, else the last one the engine kept (any run
+  // of the case, kept over a restart of the hub); `kept` says which, for the time shown with it.
+  const resultOf = (id: string): { status: CaseResult; kept: LastResult | null } | null => {
+    if (ownRun?.cases) {
+      const status = ownRun.cases.find((c) => c.id === id)?.status;
+      return status ? { status, kept: null } : null;
+    }
+    const kept = editor.lastById(id);
+    return kept ? { status: kept.status, kept } : null;
+  };
+  // a column of results: with this list's run, or when the engine kept a result of one of its cases
+  const showResults = $derived(ownRun?.cases != null || casesOf(doc).some((id) => editor.lastById(id) !== null));
+  // the last result the engine kept of the open case, when the hub holds no run of a list with it
+  const kept = $derived(loaded ? editor.lastOf(loaded.file) : null);
+  const durationText = (ms: number): string =>
+    ms < 1000 ? t('editor.duration.ms', { n: formats().number(ms, 0) }) : t('editor.duration.s', { n: formats().number(ms / 1000, 1) });
   // a case of the open file in the last run of a list: how it ended there
   const caseInList = $derived.by((): { list: string; status: CaseResult } | null => {
     const id = typeof doc?.['id'] === 'string' ? doc['id'] : null;
@@ -104,6 +121,17 @@
         <p class="muted">
           {t('editor.case.last_in_list', { list: caseInList.list, result: t(`editor.list.result.${caseInList.status}` as Key) })}
         </p>
+      {:else if kept}
+        <p class="kept">
+          <span class={['result', kept.status]}>
+            {t('editor.case.last_run', {
+              result: t(`editor.list.result.${kept.status}` as Key),
+              when: formats().moment(kept.ts),
+              duration: durationText(kept.durationMs),
+            })}
+          </span>
+          {#if kept.message}<span class="message" translate="no">{shown(kept.message)}</span>{/if}
+        </p>
       {/if}
       <StepTable {editor} run={runOf} onbreak={onBreak} {t} />
     {:else if kind === 'module'}
@@ -131,8 +159,9 @@
             {@const result = resultOf(id)}
             <li>
               <span translate="no">{id}</span>
-              {#if ownRun?.cases}
-                <span class={['result', result ?? 'none']}>{t(`editor.list.result.${result ?? 'none'}` as Key)}</span>
+              {#if showResults}
+                <span class={['result', result?.status ?? 'none']}>{t(`editor.list.result.${result?.status ?? 'none'}` as Key)}</span>
+                {#if result?.kept}<span class="muted when">{formats().moment(result.kept.ts)}</span>{/if}
               {/if}
             </li>
           {/each}
@@ -221,6 +250,23 @@
   .result.skip,
   .result.none {
     color: var(--muted);
+  }
+  .kept {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin: 0.25rem 0;
+  }
+  .kept .result {
+    margin-inline-start: 0;
+    font-size: inherit;
+  }
+  .kept .message {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .when {
+    font-size: 0.85em;
   }
   .warn {
     color: var(--warn);

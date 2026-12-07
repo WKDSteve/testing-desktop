@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from 'appkit-ui/client';
-import { changedFrom, DIFF_MAX_LINES, diffLines, docLines, fileName, type DiffLine, isId, kindOf, loadedFrom, moved, newDoc, rowsFrom, treeKey, treeOf, visibleNodes, withChanged } from './editor';
+import { changedFrom, DIFF_MAX_LINES, diffLines, docLines, fileName, type DiffLine, isId, kindOf, loadedFrom, moved, newDoc, resultsFrom, rowsFrom, treeKey, treeOf, visibleNodes, withChanged } from './editor';
 import { Editor, type CasesSource } from './editor.svelte';
 
 const ROWS = {
@@ -287,6 +287,61 @@ describe('the files that differ from the last commit', () => {
     // an engine that fails: nothing is said
     answers[2]?.(Promise.reject(new Error('busy')));
     await vi.waitFor(() => expect(editor.rows?.map((r) => r.changed)).toEqual([null, null]));
+  });
+});
+
+describe('the last result of each case', () => {
+  const r = (over: Record<string, unknown>) => ({ file: 'a.case.json', id: 'a', status: 'pass', ts: '2026-12-07T10:00:00Z', duration_ms: 5, ...over });
+
+  it('takes what is of the contract and leaves out the rest', () => {
+    expect(resultsFrom({ files: [] })).toBeNull();
+    expect(resultsFrom(null)).toBeNull();
+    expect(resultsFrom({ results: [] })).toEqual([]);
+    const got = resultsFrom({
+      results: [
+        r({}),
+        r({ file: 'b.case.json', id: 'b', status: 'fail', message: 'red at 2', duration_ms: 1840 }),
+        r({ status: 'green' }),
+        r({ id: 7 }),
+        r({ ts: null }),
+        r({ duration_ms: -1 }),
+        r({ duration_ms: '5' }),
+        'x',
+      ],
+    });
+    expect(got).toEqual([
+      { file: 'a.case.json', id: 'a', status: 'pass', ts: '2026-12-07T10:00:00Z', message: null, durationMs: 5 },
+      { file: 'b.case.json', id: 'b', status: 'fail', ts: '2026-12-07T10:00:00Z', message: 'red at 2', durationMs: 1840 },
+    ]);
+  });
+
+  it('come with what differs, are found by file and by id, and stay when the engine fails to answer', async () => {
+    const source = new FakeCases();
+    source.put('a.case.json', newDoc('case', 'a', 'A', 'browser'));
+    let answer: () => Promise<unknown> = () =>
+      Promise.resolve({
+        files: [],
+        results: [r({}), r({ file: 'flows/a.case.json', ts: '2026-12-07T11:00:00Z', status: 'skip' })],
+      });
+    source.changed = () => answer();
+    const editor = new Editor(source, 'k');
+    expect(editor.results).toBeNull();
+    await editor.load();
+    await vi.waitFor(() => expect(editor.results).toHaveLength(2));
+    expect(editor.lastOf('a.case.json')?.status).toBe('pass');
+    expect(editor.lastOf('b.case.json')).toBeNull();
+    // the same id twice: the newer one
+    expect(editor.lastById('a')?.status).toBe('skip');
+    expect(editor.lastById('z')).toBeNull();
+    // a question that fails: what differs is unknown again, the results of runs that ended stay
+    answer = () => Promise.reject(new Error('busy'));
+    await editor.readChanged();
+    expect(editor.rows?.map((x) => x.changed)).toEqual([null]);
+    expect(editor.results).toHaveLength(2);
+    // an engine before the results: nothing is said of past runs
+    answer = () => Promise.resolve({ files: [] });
+    await editor.readChanged();
+    expect(editor.results).toBeNull();
   });
 });
 

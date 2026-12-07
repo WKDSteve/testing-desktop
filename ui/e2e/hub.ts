@@ -162,13 +162,24 @@ export function writeRun(root: string, name: string, spec: string): void {
 }
 
 /**
- * Run one test case (or sheet) of a repository with the real engine, as a person does in a terminal (`testing sheets
- * run --sheet <id> --result`): the exit code and the document of the run (`testing-sheet-run/1`, its last line).
+ * The state folder of Neovim for the engine of the tests (`XDG_STATE_HOME`), below their root: `testing sheets run`
+ * keeps the last result of each case in `stdpath('state')` (it takes no `--state-dir`), and the hub's engine reads it
+ * there (`testing call cases`). Both get this folder, never the one of whoever runs the tests.
+ */
+export function xdgStateOf(root: string): string {
+  return join(root, 'xdg-state');
+}
+
+/**
+ * Run one test case (or sheet) of a repository below `<root>/repos` with the real engine, as a person does in a
+ * terminal (`testing sheets run --sheet <id> --result`): the exit code and the document of the run
+ * (`testing-sheet-run/1`, its last line). Its results go to the state folder the hub reads ([`xdgStateOf`]).
  */
 export function runSheet(dir: string, id: string): { status: number; result: Record<string, unknown> | null; output: string } {
   const script = join(engineDir(), 'scripts', 'testing.lua');
   const args = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'sheets', 'run', '--sheet', id, '--root', dir, '--result'];
-  const done = spawnSync('nvim', args, { cwd: dir, env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off' }, encoding: 'utf8', timeout: 180_000 });
+  const env = { ...process.env, CI: 'true', TESTING_QUEUE: 'off', XDG_STATE_HOME: xdgStateOf(dirname(dirname(dir))) };
+  const done = spawnSync('nvim', args, { cwd: dir, env, encoding: 'utf8', timeout: 180_000 });
   const output = `${done.stdout ?? ''}${done.stderr ?? ''}`;
   const last = (done.stdout ?? '').trim().split(/\r?\n/).pop() ?? '';
   let result: Record<string, unknown> | null = null;
@@ -263,6 +274,8 @@ export function env(config: string): NodeJS.ProcessEnv {
     // The list of reviewed commits of the runner guard, for the release assistant: a folder of the tests (it is not
     // there, so the list is empty), never the list of whoever runs them.
     TESTING_RUNNER_ROOT: join(dirname(config), 'runners'),
+    // what `testing sheets run` keeps (the last result of each case) is read from the tests' own folder
+    XDG_STATE_HOME: xdgStateOf(dirname(config)),
   };
   // The places of the settings file, not those of whoever runs the tests.
   delete out['TESTING_DESKTOP_STATE_DIR'];

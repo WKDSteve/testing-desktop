@@ -542,11 +542,20 @@ async fn hub_with_children(
                 "TESTING_TRUST",
                 "CI",
                 "TASKS_NVIM_DIR",
+                "XDG_STATE_HOME",
             ]
             .contains(&k.as_str())
                 && !shell.iter().any(|(s, _)| s == k)
         })
         .collect();
+    // `testing sheets run` keeps the last result of each case in Neovim's state folder (it takes no `--state-dir`), and
+    // the engine of the hub reads it there: the fixture's own folder for both, never the one of whoever runs the tests.
+    if !shell.iter().any(|(k, _)| k == "XDG_STATE_HOME") {
+        pairs.push((
+            "XDG_STATE_HOME".to_owned(),
+            fx.dir.join("xdg-state").display().to_string(),
+        ));
+    }
     pairs.extend(shell);
     if trust {
         pairs.push((
@@ -614,6 +623,18 @@ async fn key_of(server: &appkit_hub::RunningServer, token: &str, name: &str) -> 
         .and_then(|r| r["key"].as_str())
         .unwrap()
         .to_owned()
+}
+
+/// The whole answer of `GET cases/changed` for the repository with this key.
+async fn cases_changed(server: &appkit_hub::RunningServer, token: &str, key: &str) -> Value {
+    let r = get(
+        server,
+        &format!("{}?key={key}", route_of("cases/changed")),
+        Some(token),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    r.json()
 }
 
 /// The files that differ from the last commit for the repository with this key (`GET cases/changed`).
@@ -1151,6 +1172,114 @@ async fn with_a_vault_the_real_engine_writes_the_sheets_of_a_task_through_tasks_
     let output = r["output"].as_str().unwrap();
     assert!(output.contains("'tasks.nvim' not found"), "{output}");
     assert_eq!(std::fs::read(&task_file).unwrap(), written);
+    server.shutdown().await;
+    drop(fx);
+}
+
+/// A case that holds and one that breaks, of the engine rpc: they run in the child editor of the fixture.
+fn rpc_case(id: &str, holds: bool) -> String {
+    let want = if holds { "1" } else { "2" };
+    serde_json::json!({
+        "schema": "testing-case/1",
+        "kind": "case",
+        "id": id,
+        "title": id,
+        "engine": "rpc",
+        "steps": [
+            { "lua": "vim.g.alpha_case = 1" },
+            { "expect": format!("vim.g.alpha_case == {want}") },
+        ],
+    })
+    .to_string()
+}
+
+/// The last result of each case of a list the hub ran through the real `testing sheets run --list`: the engine keeps
+/// it in its state folder, and the hub reads it with what differs (`cases/changed`, field `results`), so it outlives
+/// the run the hub holds. A case that never ran is not named.
+#[tokio::test]
+async fn the_real_engine_keeps_the_last_result_of_each_case_of_a_list_the_hub_ran() {
+    let fx = Fixture::new();
+    let _one_at_a_time = STEPPING.lock().await;
+    let Some((server, token)) = hub_stepping(&fx, true).await else {
+        return;
+    };
+    let cases = fx.root().join("alpha.nvim").join("TESTS").join("cases");
+    std::fs::create_dir_all(&cases).unwrap();
+    std::fs::write(cases.join("holds.case.json"), rpc_case("holds", true)).unwrap();
+    std::fs::write(cases.join("breaks.case.json"), rpc_case("breaks", false)).unwrap();
+    std::fs::write(cases.join("idle.case.json"), rpc_case("idle", true)).unwrap();
+    std::fs::write(
+        cases.join("smoke.list.json"),
+        serde_json::json!({
+            "schema": "testing-case/1", "kind": "list", "id": "smoke", "title": "smoke",
+            "cases": ["holds", "breaks"],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let key = alpha_key(&server, &token).await;
+    // before any run: the engine says it keeps none
+    assert_eq!(
+        cases_changed(&server, &token, &key).await["results"],
+        serde_json::json!([])
+    );
+    let body = serde_json::json!({ "key": key, "list": "smoke.list.json" }).to_string();
+    let r = post(&server, &route_of("run/list"), Some(&token), &body).await;
+    assert_eq!(r.status, 202, "{r:?}");
+    let state = launch_ended(&server, &token).await;
+    assert_eq!(state["run"]["verdict"], "red", "{state}");
+    let doc = cases_changed(&server, &token, &key).await;
+    let results = doc["results"].as_array().expect("results").clone();
+    let seen: Vec<(&str, &str, &str)> = results
+        .iter()
+        .map(|r| {
+            (
+                r["file"].as_str().unwrap(),
+                r["id"].as_str().unwrap(),
+                r["status"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("breaks.case.json", "breaks", "fail"),
+            ("holds.case.json", "holds", "pass"),
+        ],
+        "{doc} {state}"
+    );
+    assert!(
+        results[0]["message"]
+            .as_str()
+            .is_some_and(|m| !m.is_empty()),
+        "{doc}"
+    );
+    assert!(results[1].get("message").is_none(), "{doc}");
+    assert!(
+        results
+            .iter()
+            .all(|r| r["duration_ms"].is_u64() && r["ts"].is_string()),
+        "{doc}"
+    );
+    // kept where the fixture said, never in the state folder of whoever runs the tests
+    fn results_file_below(dir: &Path) -> bool {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| {
+                let path = e.path();
+                if path.is_dir() {
+                    results_file_below(&path)
+                } else {
+                    path.file_name().is_some_and(|n| n == "sheet-results.json")
+                }
+            })
+    }
+    assert!(
+        results_file_below(&fx.dir.join("xdg-state")),
+        "the results are not below the fixture's state folder"
+    );
     server.shutdown().await;
     drop(fx);
 }

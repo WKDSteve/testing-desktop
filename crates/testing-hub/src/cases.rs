@@ -186,17 +186,23 @@ fn list(dir: &Path) -> std::io::Result<Vec<Value>> {
     Ok(names.iter().map(|n| row(dir, n, &catalog)).collect())
 }
 
-/// What the engine says of the files of `TESTS/cases` against the last commit (`testing call cases`): the names
-/// that differ and are there (`modified`, `new`). `None` when it cannot say (an engine without the call, git that
-/// ran out of time): then no row says anything, rather than every row "committed".
-async fn changed_of(st: &Shared, key: &str) -> Option<HashSet<String>> {
+/// The engine's answer on the files of `TESTS/cases` (`testing call cases`): what differs from the last commit, and
+/// the last result of each case that `testing sheets run` ran. `None` when it cannot say (an engine without the call,
+/// git that ran out of time): then no row says anything, rather than every row "committed".
+///
+/// `sheets run` keeps its results in `stdpath('state')` of the Neovim the hub starts it in (it takes no
+/// `--state-dir`), so the engine is told that folder ([`crate::launch::Launch::nvim_state_dir`]), not the state folder
+/// of the hub's settings, and not its own: the engine of the hub's questions has a smaller environment.
+async fn cases_of(st: &Shared, key: &str) -> Option<Value> {
     let rt = st.rt();
     let engine = rt.engine.as_ref()?;
+    let state = rt.launch.nvim_state_dir();
     let reply = engine
-        .call(Calls::Cases, Some(&Ask::cases(key)))
+        .call(Calls::Cases, Some(&Ask::cases(key, state.as_deref())))
         .await
         .ok()?;
-    changed_in(&serde_json::from_str(&reply.text).ok()?)
+    let doc: Value = serde_json::from_str(&reply.text).ok()?;
+    (doc["kind"] == "cases").then_some(doc)
 }
 
 /// The names of a `cases` document of the engine that differ and are there.
@@ -210,6 +216,60 @@ fn changed_in(doc: &Value) -> Option<HashSet<String>> {
             .iter()
             .filter(|f| matches!(f["state"].as_str(), Some("modified" | "new")))
             .filter_map(|f| f["file"].as_str().map(str::to_owned))
+            .collect(),
+    )
+}
+
+/// The longest message of a result the hub passes on (the engine gives the first line of a failure).
+const MAX_MESSAGE: usize = 500;
+
+/// A file below `TESTS/cases` as the engine names it: a relative path with `/`, no part that leaves the folder.
+fn is_case_path(file: &str) -> bool {
+    (1..=500).contains(&file.len())
+        && !file.contains(['\\', ':'])
+        && file
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// The last result of each case from a `cases` document of the engine (`results`): `file`, `id`, `status`, `ts`,
+/// `duration_ms` and, where there is one, `message` (cut at [`MAX_MESSAGE`] bytes). An entry that is not of the
+/// contract is left out. `None` for a document without `results` (an engine before them): the page then says nothing
+/// of past runs, rather than "never ran".
+fn results_in(doc: &Value) -> Option<Vec<Value>> {
+    if doc["kind"] != "cases" {
+        return None;
+    }
+    let plain = |id: &str| {
+        (1..=200).contains(&id.len())
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    };
+    Some(
+        doc["results"]
+            .as_array()?
+            .iter()
+            .filter_map(|r| {
+                let file = r["file"].as_str().filter(|f| is_case_path(f))?;
+                let id = r["id"].as_str().filter(|id| plain(id))?;
+                let status = r["status"]
+                    .as_str()
+                    .filter(|w| matches!(*w, "pass" | "fail" | "skip"))?;
+                let ts = r["ts"].as_str().filter(|t| (1..=40).contains(&t.len()))?;
+                let duration = r["duration_ms"].as_u64()?;
+                let mut out = json!({
+                    "file": file, "id": id, "status": status, "ts": ts, "duration_ms": duration,
+                });
+                if let Some(message) = r["message"].as_str() {
+                    let mut end = message.len().min(MAX_MESSAGE);
+                    while !message.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    out["message"] = json!(&message[..end]);
+                }
+                Some(out)
+            })
             .collect(),
     )
 }
@@ -241,7 +301,8 @@ pub(crate) async fn cases(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
 }
 
 /// `GET /api/testing/cases/changed?key=<key>`: the files of `TESTS/cases` that differ from the last commit (changed
-/// or new), as the engine says (`testing call cases`); `files` is `null` when the engine could not tell.
+/// or new), as the engine says (`testing call cases`), and the last result of each case that ran ([`results_in`]);
+/// `files` and `results` are `null` when the engine could not tell.
 pub(crate) async fn changed(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
     let (key, _) = match query_of(query.as_deref(), false) {
         Ok(q) => q,
@@ -250,14 +311,17 @@ pub(crate) async fn changed(State(st): State<Arc<Shared>>, RawQuery(query): RawQ
     if let Err(r) = root_of(&st, &key).await {
         return *r;
     }
-    let files = changed_of(&st, &key).await.map(|set| {
+    let doc = cases_of(&st, &key).await;
+    let files = doc.as_ref().and_then(changed_in).map(|set| {
         let mut names: Vec<String> = set.into_iter().collect();
         names.sort();
         names
     });
+    let results = doc.as_ref().and_then(results_in);
     json_response(
         StatusCode::OK,
-        json!({ "schema": 1, "kind": "hub.cases-changed", "key": key, "files": files }).to_string(),
+        json!({ "schema": 1, "kind": "hub.cases-changed", "key": key, "files": files, "results": results })
+            .to_string(),
         None,
     )
 }
@@ -843,6 +907,65 @@ pub(crate) async fn rename(State(st): State<Arc<Shared>>, body: Bytes) -> Respon
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The golden answer of `testing call cases` (a copy of testing.nvim's, `tests/golden_copy.rs`).
+    fn golden_cases() -> Value {
+        serde_json::from_str(include_str!("../tests/fixtures/golden/cases.json")).unwrap()
+    }
+
+    #[test]
+    fn the_results_of_the_golden_answer_are_passed_on_as_the_engine_gave_them() {
+        let doc = golden_cases();
+        assert_eq!(results_in(&doc).as_ref(), doc["results"].as_array());
+        let changed = changed_in(&doc).unwrap();
+        let mut changed: Vec<&str> = changed.iter().map(String::as_str).collect();
+        changed.sort_unstable();
+        assert_eq!(changed, ["flows/checkout.case.json", "sign-in.case.json"]);
+    }
+
+    #[test]
+    fn a_result_that_is_not_of_the_contract_is_left_out_and_a_long_message_is_cut() {
+        let good = json!({ "file": "a.case.json", "id": "a", "status": "pass", "ts": "2026-12-07T10:00:00Z", "duration_ms": 5 });
+        let with = |k: &str, v: Value| {
+            let mut r = good.clone();
+            r[k] = v;
+            r
+        };
+        let mut no_duration = good.clone();
+        no_duration.as_object_mut().unwrap().remove("duration_ms");
+        let bad = [
+            with("file", json!("../a.case.json")),
+            with("file", json!("/a.case.json")),
+            with("file", json!("a\\b.case.json")),
+            with("file", json!("C:a.case.json")),
+            with("file", json!("flows//a.case.json")),
+            with("id", json!("a b")),
+            with("status", json!("green")),
+            with("ts", json!(7)),
+            with("duration_ms", json!(-1)),
+            no_duration,
+        ];
+        let long = format!("{}ä", "x".repeat(MAX_MESSAGE - 1));
+        let mut all: Vec<Value> = bad.to_vec();
+        all.push(good.clone());
+        all.push(with("message", json!(long)));
+        let doc = json!({ "kind": "cases", "files": [], "results": all });
+        let got = results_in(&doc).unwrap();
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert_eq!(got[0], good);
+        // cut on a character, never inside one
+        assert_eq!(got[1]["message"], json!("x".repeat(MAX_MESSAGE - 1)));
+    }
+
+    #[test]
+    fn an_answer_without_results_says_nothing_of_past_runs() {
+        assert_eq!(results_in(&json!({ "kind": "cases", "files": [] })), None);
+        assert_eq!(results_in(&json!({ "kind": "repo", "results": [] })), None);
+        assert_eq!(
+            results_in(&json!({ "kind": "cases", "files": [], "results": [] })),
+            Some(vec![])
+        );
+    }
 
     #[test]
     fn the_query_is_one_key_and_one_plain_file_name() {

@@ -26,6 +26,9 @@ class Memory implements StorageLike {
 function hub() {
   const posts: { path: string; body: unknown }[] = [];
   let repoReads = 0;
+  // the answers of cases/changed: the results the engine kept grow by one with each run of a list that ended
+  let changedReads = 0;
+  let listsEnded = 0;
   let polls = 0;
   let run: Record<string, unknown> | null = null;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -40,10 +43,26 @@ function hub() {
     }
     if (path.startsWith('/api/testing/finding?key=')) return json({ schema: 'testing-export/1', kind: 'findings', findings: [] });
     if (path.startsWith('/api/testing/sheet-step/sheets?key=')) return json({ schema: 1, kind: 'hub.sheets', sheets: [] });
+    if (path.startsWith('/api/testing/cases?key=')) return json({ schema: 1, kind: 'hub.cases', files: [] });
+    if (path.startsWith('/api/testing/cases/changed?key=')) {
+      changedReads += 1;
+      const results = Array.from({ length: listsEnded }, (_, i) => ({
+        file: `c${i}.case.json`,
+        id: `c${i}`,
+        status: 'fail',
+        ts: '2026-12-07T10:00:00Z',
+        message: 'red',
+        duration_ms: 12,
+      }));
+      return json({ schema: 1, kind: 'hub.cases-changed', files: [], results });
+    }
     if (path === '/api/testing/run' && init?.method !== 'POST') {
       polls += 1;
       // The run ends at the second look.
-      if (run && polls >= 2) run = { ...run, running: false, exit: 1, verdict: 'red', output: '<path>/x_spec.lua:3: red' };
+      if (run?.['running'] && polls >= 2) {
+        if (run['what'] === 'list') listsEnded += 1;
+        run = { ...run, running: false, exit: 1, verdict: 'red', output: '<path>/x_spec.lua:3: red' };
+      }
       return json({ schema: 1, kind: 'hub.run', available: true, run });
     }
     if (path === '/api/testing/run/start' && init?.method === 'POST') {
@@ -74,7 +93,7 @@ function hub() {
     }
     return json({ error: { code: 'nope', message: 'nope' } }, 404);
   }) as typeof fetch;
-  return { fetchFn, posts, repoReads: () => repoReads, setRun: (r: Record<string, unknown> | null) => (run = r) };
+  return { fetchFn, posts, repoReads: () => repoReads, changedReads: () => changedReads, setRun: (r: Record<string, unknown> | null) => (run = r) };
 }
 
 async function opened() {
@@ -138,6 +157,29 @@ describe('a run through the engine on the page', () => {
     expect(app.run?.running).toBe(false);
     expect(await app.runList('gone.list.json')).toBe(false);
     expect(app.runFailure).toBe('no_list: no such execution list');
+  });
+
+  it('has the open editor read the results the engine kept once a run of a list ended', async () => {
+    const { app, changedReads } = await opened();
+    await app.showEditor();
+    const editor = app.editor;
+    expect(editor).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(editor?.results).toEqual([]);
+    const before = changedReads();
+    expect(await app.runList('smoke.list.json')).toBe(true);
+    for (let i = 0; i < 5 && app.run?.running; i++) await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(app.run?.running).toBe(false);
+    expect(changedReads()).toBe(before + 1);
+    expect(editor?.lastOf('c0.case.json')).toEqual({
+      file: 'c0.case.json',
+      id: 'c0',
+      status: 'fail',
+      ts: '2026-12-07T10:00:00Z',
+      message: 'red',
+      durationMs: 12,
+    });
   });
 
   it('aborts the run under way with a body that names nothing, and follows it to stopped', async () => {

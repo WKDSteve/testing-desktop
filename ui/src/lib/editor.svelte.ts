@@ -3,7 +3,7 @@
 // through its core. The page never writes a file itself and never checks one: the hub's answers say what is wrong.
 
 import { ApiError } from 'appkit-ui/client';
-import { casesOf, changedFrom, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, rowsFrom, withChanged, type FileKind, type FileRow, type Loaded, type Problem } from './editor';
+import { casesOf, changedFrom, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, resultsFrom, rowsFrom, withChanged, type FileKind, type FileRow, type LastResult, type Loaded, type Problem } from './editor';
 import { stepsForModule } from './modules';
 import { catalogFrom, targetsOf, type Catalog } from './steps';
 import { messageOf } from './reader.svelte';
@@ -49,6 +49,11 @@ export class Editor {
   private changedFiles: Set<string> | null = null;
   /** The last question on them: an older answer is not taken. */
   private changedAsk = 0;
+  /**
+   * The last result of each case that ran, as the engine keeps them (asked with what differs: `cases/changed`);
+   * `null` while it has not said. They outlive a run and a restart of the hub.
+   */
+  results = $state<LastResult[] | null>(null);
   /** Why the folder could not be read. */
   failure = $state<string | null>(null);
   /** The lists as read (their cases are the children in the tree), by file. */
@@ -420,18 +425,37 @@ export class Editor {
     return this.save();
   }
 
-  /** Ask the engine which files differ from the last commit, and mark the rows (a newer question wins). */
+  /**
+   * Ask the engine which files differ from the last commit, and mark the rows; the same answer carries the last
+   * result of each case (a newer question wins). A failed question keeps the results already known: a run that ended
+   * is no less over because the engine was busy.
+   */
   async readChanged(): Promise<void> {
     const ask = ++this.changedAsk;
-    let files: Set<string> | null;
+    let answer: unknown = null;
+    let failed = false;
     try {
-      files = changedFrom(await this.source.casesChanged(this.key));
+      answer = await this.source.casesChanged(this.key);
     } catch {
-      files = null;
+      failed = true;
     }
     if (ask !== this.changedAsk) return;
+    const files = failed ? null : changedFrom(answer);
     this.changedFiles = files;
     if (this.rows) this.rows = withChanged(this.rows, files);
+    if (!failed) this.results = resultsFrom(answer);
+  }
+
+  /** The last result of the case in this file (below `TESTS/cases`), or `null` when it never ran or none is known. */
+  lastOf(file: string): LastResult | null {
+    return this.results?.find((r) => r.file === file) ?? null;
+  }
+
+  /** The last result of the case with this id, or `null`; ids are unique in a folder, the newest wins if not. */
+  lastById(id: string): LastResult | null {
+    let best: LastResult | null = null;
+    for (const r of this.results ?? []) if (r.id === id && (best === null || r.ts > best.ts)) best = r;
+    return best;
   }
 
   /**

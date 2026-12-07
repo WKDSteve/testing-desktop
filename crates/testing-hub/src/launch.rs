@@ -479,6 +479,22 @@ impl Launch {
         }
     }
 
+    /// `stdpath('state')` of the Neovim a run starts in ([`crate::places::nvim_state_dir`] of the environment the run is
+    /// given, not of the hub's): where `testing sheets run` keeps the last result of each case, which `testing call
+    /// cases` reads. The engine of the hub's questions has a smaller environment (no `XDG_STATE_HOME`, no
+    /// `LOCALAPPDATA`), so it is told this folder. `None` without a program, or when its environment names none.
+    #[must_use]
+    pub fn nvim_state_dir(&self) -> Option<PathBuf> {
+        let program = self.program.as_ref()?;
+        let env = appkit_hub::env::Env::from_pairs(
+            program
+                .env
+                .iter()
+                .filter_map(|(k, v)| k.to_str().map(|k| (k.to_owned(), v.clone()))),
+        );
+        crate::places::nvim_state_dir(&env)
+    }
+
     /// Can this hub start a run?
     #[must_use]
     pub fn available(&self) -> bool {
@@ -741,6 +757,33 @@ fn scrub_tail(output: &[u8], root: &Path, vault: Option<&Path>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The state folder of a run is that of the environment the run gets, not the hub's: what `sheets run` keeps is
+    /// read there.
+    #[test]
+    fn the_state_folder_of_neovim_is_the_one_of_the_environment_of_a_run() {
+        let launch = |env: &[(&str, &str)]| {
+            let program = StepProgram {
+                program: PathBuf::from("nvim"),
+                args: Vec::new(),
+                env: env
+                    .iter()
+                    .map(|(k, v)| (OsString::from(k), OsString::from(v)))
+                    .collect(),
+                cwd: None,
+            };
+            Launch::new(Some(program), None, None, None)
+        };
+        let xdg = launch(&[("XDG_STATE_HOME", "/xdg/state"), ("LOCALAPPDATA", "/local")]);
+        let want = if cfg!(windows) {
+            Path::new("/xdg/state").join("nvim-data")
+        } else {
+            Path::new("/xdg/state").join("nvim")
+        };
+        assert_eq!(xdg.nvim_state_dir(), Some(want));
+        assert_eq!(launch(&[]).nvim_state_dir(), None);
+        assert_eq!(Launch::new(None, None, None, None).nvim_state_dir(), None);
+    }
 
     #[test]
     fn the_argv_is_a_fixed_command_the_root_and_one_checked_value() {

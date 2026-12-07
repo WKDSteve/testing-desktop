@@ -12,7 +12,7 @@
 
 pub use appkit_hub::engine::*;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use appkit_hub::discovery::{engine_script, DiscoverySpec, Setup};
 use appkit_hub::env::Env;
@@ -195,11 +195,17 @@ impl Ask {
         Value::Object(map)
     }
 
-    /// The request of `cases` for the repository with this key of `fleet`: the key alone (the engine takes nothing
-    /// else for it; the answer has file names below `TESTS/cases` only).
+    /// The request of `cases` for the repository with this key of `fleet` (the answer has file names below
+    /// `TESTS/cases` only), with the state folder of Neovim whose last results of the cases it reads (`state_dir`,
+    /// in place of the engine's own `stdpath('state')`): the one of the runs the hub starts.
     #[must_use]
-    pub fn cases(key: &str) -> Value {
-        json!({ "repo": key })
+    pub fn cases(key: &str, state_dir: Option<&Path>) -> Value {
+        let mut map = Map::new();
+        map.insert("repo".to_owned(), json!(key));
+        if let Some(dir) = state_dir {
+            map.insert("state_dir".to_owned(), json!(dir.display().to_string()));
+        }
+        Value::Object(map)
     }
 
     fn ask_metrics(&self, map: &mut Map<String, Value>) {
@@ -340,6 +346,15 @@ mod tests {
         assert_eq!(cfg.vault, Path::new("/repos"));
         assert_eq!(cfg.lib_dir.as_deref(), Some(Path::new("/src/lib.nvim")));
         assert!(cfg.extra_areas.is_empty(), "{:?}", cfg.extra_areas);
+    }
+
+    #[test]
+    fn the_request_of_cases_names_the_state_folder_of_the_runs_when_there_is_one() {
+        assert_eq!(Ask::cases("k", None), json!({ "repo": "k" }));
+        assert_eq!(
+            Ask::cases("k", Some(Path::new("/state/nvim-data"))),
+            json!({ "repo": "k", "state_dir": "/state/nvim-data" })
+        );
     }
 
     #[test]

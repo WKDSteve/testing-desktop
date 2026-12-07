@@ -31,6 +31,50 @@ export function changedFrom(v: unknown): Set<string> | null {
   return new Set(files.filter((f): f is string => typeof f === 'string'));
 }
 
+/** How a case ended: as the engine's documents of a run say it. */
+export type LastStatus = 'pass' | 'fail' | 'skip';
+
+/**
+ * The last result of a test case that `testing sheets run` ran (a list, a sheet, all of them), as the engine keeps it
+ * in its state folder: it outlives the run and a restart of the hub (`cases/changed`, field `results`).
+ */
+export interface LastResult {
+  /** The file below `TESTS/cases`, with `/`. */
+  file: string;
+  id: string;
+  status: LastStatus;
+  /** When its run ended (UTC). */
+  ts: string;
+  /** The first failure line, or why it did not run; `null` on a pass. */
+  message: string | null;
+  durationMs: number;
+}
+
+const LAST_STATUSES: readonly string[] = ['pass', 'fail', 'skip'];
+
+/**
+ * The last results of an answer of `cases/changed`; `null` when the engine did not say (an engine before them, or
+ * one that could not answer): the page then says nothing of past runs, rather than "never ran". An entry that is not
+ * of the contract is left out.
+ */
+export function resultsFrom(v: unknown): LastResult[] | null {
+  const results = isObject(v) ? v['results'] : null;
+  if (!Array.isArray(results)) return null;
+  const out: LastResult[] = [];
+  for (const r of results) {
+    if (!isObject(r)) continue;
+    const file = text(r['file']);
+    const id = text(r['id']);
+    const status = text(r['status']);
+    const ts = text(r['ts']);
+    const duration = r['duration_ms'];
+    if (file === null || id === null || ts === null || status === null || !LAST_STATUSES.includes(status)) continue;
+    if (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0) continue;
+    out.push({ file, id, status: status as LastStatus, ts, message: text(r['message']), durationMs: duration });
+  }
+  return out;
+}
+
 /** The rows with `changed` from what the engine said; without its word, `null`. */
 export function withChanged(rows: FileRow[], changed: Set<string> | null): FileRow[] {
   return rows.map((r) => ({ ...r, changed: changed === null ? null : changed.has(r.file) }));

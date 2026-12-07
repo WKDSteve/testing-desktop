@@ -564,6 +564,16 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   const run = runSheet(join(state().root, 'repos', 'beta.nvim'), 'made');
   expect(run.status, run.output).toBe(0);
   expect(run.result?.['red'], run.output).toBe(false);
+
+  // the engine kept the result of the run: the editor shows it at the case, read anew with the page (no run of the
+  // hub's own stands in for it)
+  await page.reload();
+  await openEditor(page);
+  await item(page, /^made/).click();
+  const kept = page.locator('p.kept');
+  await expect(kept.locator('.result')).toHaveText(/Last run: passed, .+ \(\d+(\.\d)? m?s\)\./, ENGINE);
+  await expectAccessible(page, 'the last result the engine kept of a case');
+  expect(seen.errors).toEqual([]);
 });
 
 test('a case with a step that is no object shows what the core says, and the page stays whole', async ({ page }) => {

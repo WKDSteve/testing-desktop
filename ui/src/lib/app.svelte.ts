@@ -479,6 +479,8 @@ export class App extends Reader {
         await this.readRun();
       }
       if (this.live) await this.readAgain();
+      // the engine kept the result of each case the run ran: the editor of the repository shows them
+      if (this.live && this.editor !== null && this.run?.key === this.editor.key) await this.editor.readChanged();
     } finally {
       this.following = false;
     }

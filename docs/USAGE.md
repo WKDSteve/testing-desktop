@@ -276,6 +276,12 @@ at a time, **Abort the run** ends it). When it has ended, the list says how the 
 ended (passed, failed, skipped, not run), as testing.nvim's document of the run says; a case opened from the tree
 says how it ended in the last run of a list. A list runs the files as they are saved.
 
+**The last result of each case.** testing.nvim keeps how each case ended the last time `testing sheets run` ran it
+(from this hub or from a terminal: a list, a sheet, all of them), in the state folder of Neovim on this machine, not
+in the repository. The editor shows it after the run and after a restart of the hub: an open case says *Last run:
+passed* (or failed, skipped) with when and how long, and on a failure the first line of it; a run list without a run
+of its own in the hub shows the last result of each of its cases, with when. A case that never ran says nothing.
+
 What the core finds wrong is marked at its cell while you edit, before anything is saved (a field the action needs, a
 value of the wrong type, a target of a module that is not there); a word in a number field is not taken at all.
 **More fields of the test case** below the title and engine sets the rest of the head: for a browser, desktop or
@@ -305,7 +311,7 @@ line. The PC only.
 | Route | Body or query | Answer |
 | --- | --- | --- |
 | `GET /api/testing/cases` | `?key=<key of the fleet>` | `{ "schema": 1, "kind": "hub.cases", "key", "files": [{ "file", "kind", "id", "title", "engine", "problems": <count>, "canonical" } \| { "file", "refused": "<why it is no file of the schema>" }] }`; no folder `TESTS/cases` is no file |
-| `GET /api/testing/cases/changed` | `?key=<key of the fleet>` | `{ "schema": 1, "kind": "hub.cases-changed", "key", "files": ["<file>"...] \| null }`: the files of `TESTS/cases` that differ from the last commit (changed or new), as testing.nvim says; `null` when it could not tell |
+| `GET /api/testing/cases/changed` | `?key=<key of the fleet>` | `{ "schema": 1, "kind": "hub.cases-changed", "key", "files": ["<file>"...] \| null, "results": [{ "file", "id", "status": "pass" \| "fail" \| "skip", "ts", "message"?, "duration_ms" }] \| null }`: the files of `TESTS/cases` that differ from the last commit (changed or new), and the last result of each case that `testing sheets run` ran (sorted by `file`; `message` on a failure or a skip, at most 500 bytes), as testing.nvim says (`testing call cases`); `null` when it could not tell, `results` also with an engine before them |
 | `GET /api/testing/cases/file` | `?key=<key of the fleet>&file=<id>.case.json` (or `.module.json`, `.list.json`) | `{ "schema": 1, "kind": "hub.case-file", "key", "file", "digest": "sha256:...", "doc", "refused", "problems": [{ "file", "step", "field", "at": "steps[2].keys", "message" }], "canonical" }`; `404` no such file |
 | `POST /api/testing/cases/file` | `{ "key", "file", "digest": "<digest read>" \| null, "doc": { ... } }` | `{ "schema": 1, "kind": "hub.case-written", "key", "file", "digest", "problems": [...] }`: written in the canonical form; problems in the steps are named, not refused (a case is saved while it is made). `409 changed` with the `digest` the file has now (it changed since it was read, or a new file is there already): nothing written. `422 refused`: the head does not fit (schema, kind, id and name), nothing written |
 | `GET /api/testing/cases/catalog` | `?engine=<rpc\|browser\|webview\|desktop\|manual>` | `{ "schema": 1, "kind": "hub.case-catalog", "engine", "engines", "steps": [{ "action", "fields": [{ "name", "type", "summary", "required", "min", "max", "values" }] }] }`: the actions a case of that engine takes, each field with its type in that engine; `404` an unknown engine |

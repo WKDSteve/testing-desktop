@@ -177,6 +177,14 @@ return {
         ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
         env = { NVIM_MACHINE_ROLE = "workstation" },
       },
+      -- The page of testing mobil (ui/dist-mobile) in the browser, with a stand-in for its Tauri shell put in before
+      -- it (tools/sheet-phone.mjs): the sheet picks the state of the stand-in (nobody paired, or paired over the
+      -- tailnet with push), no hub is reached.
+      ["phone-fixture"] = {
+        build = { "pnpm", "--dir", "ui", "mobile:build" },
+        run = { "node", "tools/sheet-phone.mjs", "47392" },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/$", as = "link" },
+      },
       -- The release build of testing-hub (a window program) started the way a link starts it (testing.nvim `start =
       -- "link"`: no standard handles, no console of a parent), against a config.json it cannot use in a folder of the
       -- run. The hub in the background ends at once on the config; the start sees that within about 2 s (appkit

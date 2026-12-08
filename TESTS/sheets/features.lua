@@ -85,6 +85,11 @@ return {
     docs = "docs/USAGE.md",
   },
   {
+    id = "testing-desktop.menu-bar",
+    title = "The menu bar: View holds the views (a submenu for the runs) and names the one shown, Options the rest",
+    docs = "docs/USAGE.md",
+  },
+  {
     id = "testing-desktop.runner-release",
     title = "Release a commit for the runner: repository, commit, its review aid, a question, the release and re-runs",
     docs = "docs/USAGE.md",

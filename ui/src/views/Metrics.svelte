@@ -22,6 +22,15 @@
 
   const sum = $derived(metricsSummary(metrics));
   const most = $derived(Math.max(1, ...metrics.days.map((d) => d.minutes)));
+  // green and red per day came with the engine of 2026-12-08; an older export has neither, and then no stripe
+  const judged = $derived(metrics.days.some((d) => d.green !== undefined || d.red !== undefined));
+
+  /** The tone of a day in the stripe: red as soon as one run was red, else green with a green run, else none. */
+  function tone(d: Metrics['days'][number]): 'red' | 'green' | 'none' {
+    if ((d.red ?? 0) > 0) return 'red';
+    if ((d.green ?? 0) > 0) return 'green';
+    return 'none';
+  }
 
   const formats = getFormats();
   const day = (iso: string): string => formats().day(iso);
@@ -72,12 +81,32 @@
     <h3>{t('metrics.per_day')}</h3>
     <ol class="bars">
       {#each metrics.days as d (d.day)}
-        {@const words = t('metrics.day', { day: d.day, n: d.runs, minutes: number(d.minutes) })}
+        {@const words = judged
+          ? t('metrics.day_verdicts', {
+              day: d.day,
+              n: d.runs,
+              minutes: number(d.minutes),
+              green: d.green ?? 0,
+              red: d.red ?? 0,
+            })
+          : t('metrics.day', { day: d.day, n: d.runs, minutes: number(d.minutes) })}
         <li title={words} aria-label={words}>
           <span class="bar" style:height={`${(d.minutes / most) * 100}%`}></span>
         </li>
       {/each}
     </ol>
+    {#if judged}
+      <!-- the verdict of each day below its bar; the words of the day above say the same for a screen reader -->
+      <ol class="stripe" aria-hidden="true" data-testid="metrics-stripe">
+        {#each metrics.days as d (d.day)}
+          <li class={tone(d)} data-day={d.day} data-tone={tone(d)}></li>
+        {/each}
+      </ol>
+      <div class="legend" aria-hidden="true">
+        <span><i class="key red"></i>{t('metrics.stripe_red')}</span>
+        <span><i class="key green"></i>{t('metrics.stripe_green')}</span>
+      </div>
+    {/if}
   {/if}
 
   <h3>{t('metrics.per_kind')}</h3>
@@ -177,6 +206,52 @@
     min-height: 4px;
     border-radius: 4px 4px 0 0;
     background: var(--accent);
+  }
+  .stripe {
+    display: flex;
+    gap: 2px;
+    list-style: none;
+    margin: 2px 0 0;
+    padding: 0;
+    max-width: 40rem;
+  }
+  .stripe li {
+    flex: 1 1 0;
+    max-width: 1.25rem;
+    height: 0.4rem;
+    border-radius: 0 0 2px 2px;
+  }
+  .stripe li,
+  .key {
+    /* the colour is the message here: forced colours keep it (the words of the day carry it for a screen reader) */
+    forced-color-adjust: none;
+  }
+  .red {
+    background: var(--bad);
+  }
+  .green {
+    background: var(--ok);
+  }
+  .none {
+    background: var(--line);
+  }
+  .legend {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 0.3rem;
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .key {
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 2px;
+    display: inline-block;
   }
   .scroll {
     overflow-x: auto;

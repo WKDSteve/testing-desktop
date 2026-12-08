@@ -227,6 +227,56 @@ test('the cost of the runs of the whole fleet, from the fleet document', async (
   await clean(page, seen);
 });
 
+type Day = { day: string; runs: number; minutes: number; green?: number; red?: number };
+
+test('the red days of the fleet show as a red stripe below the minutes, from green and red of the days', async ({ page }) => {
+  const seen = await watchPage(page);
+  // the engine's fleet document, with the middle day made red: one red run of one
+  const files = changed(exportFiles(), 'fleet.json', (doc) => {
+    const days = (doc['metrics'] as { days: Day[] }).days;
+    expect(days.map((d) => [d.day, d.green, d.red])).toEqual([
+      ['2026-10-29', 1, 0],
+      ['2026-10-30', 1, 0],
+      ['2026-10-31', 3, 0],
+    ]);
+    Object.assign(days[1] as Day, { green: 0, red: 1 });
+  });
+  await fakePicker(page, files);
+  await openExport(page);
+  const section = page.getByRole('region', { name: 'Cost of the runs of the whole fleet on this machine' });
+  const stripe = section.getByTestId('metrics-stripe');
+  await expect(stripe.locator('li')).toHaveCount(3);
+  expect(await stripe.locator('li').evaluateAll((els) => els.map((e) => [e.getAttribute('data-day'), e.getAttribute('data-tone')]))).toEqual([
+    ['2026-10-29', 'green'],
+    ['2026-10-30', 'red'],
+    ['2026-10-31', 'green'],
+  ]);
+  // the colour of the red day is the page's red, not the green one
+  const colour = (day: string) => stripe.locator(`li[data-day="${day}"]`).evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(await colour('2026-10-30')).not.toBe(await colour('2026-10-29'));
+  expect(await colour('2026-10-30')).toBe(await section.locator('.legend .key.red').evaluate((e) => getComputedStyle(e).backgroundColor));
+  // a screen reader hears the same in the words of the day
+  await expect(section.getByRole('listitem', { name: '2026-10-30: 1 runs, 2 minutes, 0 green, 1 red' })).toHaveCount(1);
+  await expect(section.getByText('a red run that day')).toBeVisible();
+  await clean(page, seen);
+});
+
+test('an export from before green and red of the days shows the minutes without a stripe', async ({ page }) => {
+  const seen = await watchPage(page);
+  const files = changed(exportFiles(), 'fleet.json', (doc) => {
+    for (const d of (doc['metrics'] as { days: Day[] }).days) {
+      delete d.green;
+      delete d.red;
+    }
+  });
+  await fakePicker(page, files);
+  await openExport(page);
+  const section = page.getByRole('region', { name: 'Cost of the runs of the whole fleet on this machine' });
+  await expect(section.getByRole('listitem', { name: '2026-10-30: 1 runs, 2 minutes' })).toHaveCount(1);
+  await expect(section.getByTestId('metrics-stripe')).toHaveCount(0);
+  await clean(page, seen);
+});
+
 test('hostile output of an export is shown as text, and a link is made only of a CI run of GitHub', async ({ page }) => {
   const seen = await watchPage(page);
   const files = changed(exportFiles(), BETA, (doc) => {

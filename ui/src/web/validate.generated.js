@@ -3,7 +3,7 @@
 "use strict";
 export const validate = validate20;
 export default validate20;
-const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://github.com/WKDSteve/testing.nvim/schemas/testing-export/1/testing-export.schema.json","title":"testing-export/1","description":"The documents testing.nvim writes for an app or a web page: the fleet, one repository, the manifest of an export folder. The engine writes them, never the app (docs/OUTPUT-FORMATS.md). This schema describes exactly what this version writes (a field nobody listed is refused here); a READER ignores unknown fields, refuses a higher schema and treats a missing or null value as unknown, never as 0.","oneOf":[{"$ref":"#/$defs/fleet"},{"$ref":"#/$defs/repo_doc"},{"$ref":"#/$defs/manifest"},{"$ref":"#/$defs/hello"},{"$ref":"#/$defs/findings_doc"},{"$ref":"#/$defs/cases_doc"}],"$defs":{"schema":{"const":"testing-export/1"},"plugin":{"const":"testing.nvim"},"form":{"description":"local: for a process on this machine (the hub), it carries the absolute `root`; export: for a folder, a web page or a panel, no absolute path anywhere.","enum":["local","export"]},"time":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},"time_or_null":{"anyOf":[{"$ref":"#/$defs/time"},{"type":"null"}]},"engine":{"type":"object","required":["version","git","nvim"],"properties":{"version":{"type":"string"},"git":{"type":"string"},"nvim":{"type":"string"}},"additionalProperties":false},"rev":{"type":"string","pattern":"^rev:[0-9a-f]{6}$"},"digest":{"type":"string","pattern":"^sha256:[0-9a-f]{16}$"},"capabilities":{"type":"array","items":{"type":"string","pattern":"^[a-z_]+$"}},"root":{"description":"Absolute path of this machine: only in the local form.","type":"string","minLength":1},"count":{"type":"integer","minimum":0},"local_read":{"description":"Whether the local results of this machine were read. false on the workstation (NVIM_MACHINE_ROLE=workstation), where nothing runs: local, last_green, ci_local and counts are then null (unknown); cases_red and cases_omitted stay integers of version 1 and are 0, which a client reads as unknown when local_read is false.","type":"boolean"},"text_or_null":{"type":["string","null"]},"key":{"description":"<basename>-<12 hex of sha256(basename, newline, root commit)>: the same for every clone of the repository wherever it lives; no path of this machine goes into it.","type":"string","pattern":"^[A-Za-z0-9_.-]+-[0-9a-f]{12}$"},"status":{"enum":["pass","fail","error","skip","xfail","xpass","timeout","crash"]},"summary":{"type":"object","required":["pass","fail","error","skip","xfail","xpass","timeout","crash"],"properties":{"pass":{"$ref":"#/$defs/count"},"fail":{"$ref":"#/$defs/count"},"error":{"$ref":"#/$defs/count"},"skip":{"$ref":"#/$defs/count"},"xfail":{"$ref":"#/$defs/count"},"xpass":{"$ref":"#/$defs/count"},"timeout":{"$ref":"#/$defs/count"},"crash":{"$ref":"#/$defs/count"}},"additionalProperties":false},"head":{"description":"The checkout now. null: not a git checkout, or git could not be asked.","anyOf":[{"type":"null"},{"type":"object","required":["sha","branch","dirty"],"properties":{"sha":{"type":["string","null"],"pattern":"^[0-9a-f]{40,64}$"},"branch":{"$ref":"#/$defs/text_or_null"},"dirty":{"type":["boolean","null"]}},"additionalProperties":false}]},"local":{"description":"The last local result (last.json, merged over partial runs). null: no result recorded.","anyOf":[{"type":"null"},{"type":"object","required":["run_id","ts","verdict","summary","cases","files","partial","stale","commit"],"properties":{"run_id":{"$ref":"#/$defs/text_or_null"},"ts":{"$ref":"#/$defs/time_or_null"},"verdict":{"enum":["green","green-partial","red"]},"summary":{"$ref":"#/$defs/summary"},"cases":{"$ref":"#/$defs/count"},"files":{"$ref":"#/$defs/count"},"partial":{"type":"boolean"},"stale":{"description":"Spec files whose result is outdated (changed, gone or without a result since).","$ref":"#/$defs/count"},"commit":{"description":"The commit of the run when the last green record is this run; null: unknown.","$ref":"#/$defs/text_or_null"}},"additionalProperties":false}]},"last_green":{"anyOf":[{"type":"null"},{"type":"object","required":["run_id","ts","sha"],"properties":{"run_id":{"type":"string"},"ts":{"$ref":"#/$defs/time"},"sha":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false}]},"ci_local":{"description":"The last local pipeline run (ci.json of `testing ci`). null: none recorded.","anyOf":[{"type":"null"},{"type":"object","required":["verdict","profile","partial","commit","tree","dirty","first_red","time"],"properties":{"verdict":{"enum":["green","green-partial","red","error","infra"]},"profile":{"$ref":"#/$defs/text_or_null"},"partial":{"type":["boolean","null"]},"commit":{"$ref":"#/$defs/text_or_null"},"tree":{"$ref":"#/$defs/text_or_null"},"dirty":{"type":["boolean","null"]},"first_red":{"$ref":"#/$defs/text_or_null"},"time":{"$ref":"#/$defs/time_or_null"}},"additionalProperties":false}]},"github_url":{"type":["string","null"],"pattern":"^https://github\\.com/"},"remote_state":{"enum":["failure","rejected","cancelled","no_runner","unknown","waiting_runner","queued","running","success","skipped","no_run","no_github"]},"cell":{"anyOf":[{"type":"null"},{"type":"object","required":["state","url","job"],"properties":{"state":{"$ref":"#/$defs/remote_state"},"url":{"$ref":"#/$defs/github_url"},"job":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false}]},"ci_remote":{"description":"The latest GitHub Actions run of the CI workflow for the head of origin (testing ci remote), as of the document's generated_at. null: not asked; asked without a record of the adapter: state unknown with a note.","anyOf":[{"type":"null"},{"type":"object","required":["state","repo","sha","branch","workflow","os","run","note"],"properties":{"state":{"$ref":"#/$defs/remote_state"},"repo":{"$ref":"#/$defs/text_or_null"},"sha":{"$ref":"#/$defs/text_or_null"},"branch":{"$ref":"#/$defs/text_or_null"},"workflow":{"$ref":"#/$defs/text_or_null"},"os":{"type":"object","required":["ubuntu","windows","macos"],"properties":{"ubuntu":{"$ref":"#/$defs/cell"},"windows":{"$ref":"#/$defs/cell"},"macos":{"$ref":"#/$defs/cell"}},"additionalProperties":false},"run":{"anyOf":[{"type":"null"},{"type":"object","required":["id","url","status","conclusion","created_at","updated_at","event","attempt"],"properties":{"id":{"type":["integer","null"]},"url":{"$ref":"#/$defs/github_url"},"status":{"$ref":"#/$defs/text_or_null"},"conclusion":{"$ref":"#/$defs/text_or_null"},"created_at":{"$ref":"#/$defs/text_or_null"},"updated_at":{"$ref":"#/$defs/text_or_null"},"event":{"$ref":"#/$defs/text_or_null"},"attempt":{"type":["integer","null"]}},"additionalProperties":false}]},"note":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false}]},"counts":{"anyOf":[{"type":"null"},{"type":"object","required":["fail","flaky"],"properties":{"fail":{"$ref":"#/$defs/count"},"flaky":{"$ref":"#/$defs/count"}},"additionalProperties":false}]},"row":{"type":"object","required":["key","name","head","local","last_green","ci_local","ci_remote","counts"],"properties":{"key":{"$ref":"#/$defs/key"},"name":{"type":"string","minLength":1},"root":{"$ref":"#/$defs/root"},"head":{"$ref":"#/$defs/head"},"local":{"$ref":"#/$defs/local"},"last_green":{"$ref":"#/$defs/last_green"},"ci_local":{"$ref":"#/$defs/ci_local"},"ci_remote":{"$ref":"#/$defs/ci_remote"},"counts":{"$ref":"#/$defs/counts"}},"additionalProperties":false},"remote_info":{"type":"object","required":["asked","error"],"properties":{"asked":{"type":"boolean"},"error":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false},"no_root":{"description":"The export form has no absolute path: no root in the head and none in a row.","type":"object","properties":{"root":false}},"classes_checked":{"description":"The export form of a fleet always asked the data classes: `classes.checked` is true. A fleet in the export form without it (an engine before testing.nvim@8e623df, whose `testing call --export` did not filter) is refused, so a reader never shows an unfiltered export fleet. A `repo` document carries no `classes`: this rule cannot tell an unfiltered one of such an engine apart.","type":"object","required":["classes"],"properties":{"classes":{"type":"object","required":["checked"],"properties":{"checked":{"const":true}}}}},"fleet":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repos","excluded","remote"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"fleet"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repos":{"type":"array","items":{"$ref":"#/$defs/row"}},"excluded":{"description":"How many repositories were left out (vaults, excludes); their names are not in the document.","$ref":"#/$defs/count"},"excluded_by":{"description":"The repositories left out by reason, never by name: selection (vaults, excludes), private and unclassified (the data classes of this device, fail-closed). null: the data classes were not asked (the local form, a document that stays on this machine; the export form always asks them). Capability data_classes.","type":"object","required":["selection","private","unclassified"],"properties":{"selection":{"$ref":"#/$defs/count"},"private":{"type":["integer","null"],"minimum":0},"unclassified":{"type":["integer","null"],"minimum":0}},"additionalProperties":false},"classes":{"description":"Whether the data classes were asked, and why nothing (or less) could be released: no areas.json on this device, an unusable one. Capability data_classes.","type":"object","required":["checked","problem"],"properties":{"checked":{"type":"boolean"},"problem":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false},"metrics":{"description":"What the heavy runs of the repositories of this document cost on this machine together: the part metrics of a repository, from the lines of all of them (a repository left out is not counted), the pushes summed over their checkouts. Capability fleet_metrics; an engine without it leaves the field out. null: no line of any of them, or the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"additionalProperties":false,"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repos":{"type":"array","items":{"$ref":"#/$defs/no_root"}}}},{"$ref":"#/$defs/classes_checked"}]}},"fail":{"type":"object","required":["line","msg"],"properties":{"line":{"type":["integer","null"],"minimum":1},"msg":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false},"case":{"type":"object","required":["id","file","line","status","name","describe","duration_ms","flaky","message","expected","actual","fails","fails_total"],"properties":{"id":{"type":"string"},"file":{"type":"string"},"line":{"type":["integer","null"],"minimum":1},"status":{"$ref":"#/$defs/status"},"name":{"$ref":"#/$defs/text_or_null"},"describe":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"number","minimum":0},"flaky":{"type":"boolean"},"message":{"$ref":"#/$defs/text_or_null"},"expected":{"$ref":"#/$defs/text_or_null"},"actual":{"$ref":"#/$defs/text_or_null"},"fails":{"type":"array","items":{"$ref":"#/$defs/fail"}},"fails_total":{"type":["integer","null"],"minimum":0}},"additionalProperties":false},"history":{"type":"object","required":["runs","runs_omitted","stats"],"properties":{"runs":{"type":"array","maxItems":100,"items":{"$ref":"#/$defs/history_run"}},"runs_omitted":{"description":"Runs in the log that are not listed.","$ref":"#/$defs/count"},"stats":{"$ref":"#/$defs/history_stats"}},"additionalProperties":false},"history_run":{"type":"object","required":["ts","run","kind","scope","verdict","ms","sha","dirty","profile","red","red_more"],"properties":{"ts":{"$ref":"#/$defs/time"},"run":{"type":"string"},"kind":{"description":"run: testing run, scripts/test.sh. ci: testing ci.","enum":["run","ci"]},"scope":{"description":"partial: a selection, no statement about the whole suite.","enum":["full","partial"]},"verdict":{"type":"string"},"ms":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"sha":{"$ref":"#/$defs/text_or_null"},"dirty":{"oneOf":[{"type":"null"},{"type":"boolean"}]},"profile":{"$ref":"#/$defs/text_or_null"},"red":{"description":"Ids of the red cases, at most 20.","type":"array","items":{"type":"string"}},"red_more":{"description":"Red cases not named.","$ref":"#/$defs/count"}},"additionalProperties":false},"history_stats":{"description":"The whole runs of the suite (scope full, kind run) of the period that ends at the last run, against the period before it. flaky: red in one whole run of a commit and not in another of the same commit.","type":"object","required":["period_days","n","green","red","previous","ms_median","ms_p90","days","flaky","red_top","red_since"],"properties":{"period_days":{"$ref":"#/$defs/count"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"previous":{"type":"object","required":["n","green","red"],"properties":{"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false},"ms_median":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"ms_p90":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"days":{"description":"The days of the period that have a run, oldest first; all runs, also partial ones.","type":"array","items":{"type":"object","required":["day","n","green","red"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"flaky":{"type":"array","items":{"type":"string"}},"red_top":{"type":"array","items":{"type":"object","required":["id","n"],"properties":{"id":{"type":"string"},"n":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"red_since":{"$ref":"#/$defs/time_or_null"}},"additionalProperties":false},"metrics":{"description":"What the heavy runs of this repository cost on this machine (`testing stats`, docs/CI.md \"Metrics\"), from the lines of metrics.jsonl whose repo is the directory name. The days end at the last run, not at the clock, and the pushes are counted from the day of the first run on, so an export without a new run or push stays the same. Capability metrics.","type":"object","required":["runs","minutes","first","last","backfilled","kinds","days","cache","pushes","runs_per_push"],"properties":{"runs":{"$ref":"#/$defs/count"},"minutes":{"description":"Machine minutes of all runs.","type":"number","minimum":0},"first":{"$ref":"#/$defs/time"},"last":{"$ref":"#/$defs/time"},"backfilled":{"description":"Lines entered afterwards (a measurement from before the metrics were written), part of runs.","$ref":"#/$defs/count"},"kinds":{"description":"Per kind of run, sorted by kind. other: a kind this version does not know.","type":"array","items":{"$ref":"#/$defs/metrics_kind"}},"days":{"description":"The days with a run of the 90 days that end at the last run, oldest first.","type":"array","items":{"type":"object","required":["day","runs","minutes"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0}},"additionalProperties":false}},"cache":{"description":"The spec files of the suite runs (suite, suite-partial): selected, taken from the cache, run. hit_rate in percent, null without a selected file.","type":"object","required":["selected","cached","ran","hit_rate"],"properties":{"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"},"hit_rate":{"oneOf":[{"type":"null"},{"type":"number","minimum":0,"maximum":100}]}},"additionalProperties":false},"pushes":{"description":"Pushes of main since the day of the first run (the reflog of origin/main of this checkout); null: not known.","oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]},"runs_per_push":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]}},"additionalProperties":false},"metrics_kind":{"type":"object","required":["kind","runs","minutes","median_s","wait_minutes","waited","verdicts"],"properties":{"kind":{"enum":["suite","suite-partial","ci","ci-commit","ci-commit-quick","land","other"]},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"median_s":{"type":"number","minimum":0},"wait_minutes":{"description":"Minutes waited in the queue of heavy runs.","type":"number","minimum":0},"waited":{"description":"Runs that waited.","$ref":"#/$defs/count"},"verdicts":{"description":"How often each verdict, sorted. other: a verdict that is no short word.","type":"array","items":{"type":"object","required":["verdict","n"],"properties":{"verdict":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,31}$"},"n":{"$ref":"#/$defs/count"}},"additionalProperties":false}}},"additionalProperties":false},"repo_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","cases","cases_red","cases_omitted","notes","remote","history"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"repo"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repo":{"$ref":"#/$defs/row"},"cases":{"description":"The red cases of the last result (fail, error, timeout, crash, xpass), by file and line, redacted.","type":"array","items":{"$ref":"#/$defs/case"}},"cases_red":{"description":"All red cases of the last result. An integer in every document of version 1: 0 when the local results were not read (local_read false, capability data_classes), which a client reads as unknown.","$ref":"#/$defs/count"},"cases_omitted":{"description":"Red cases not listed because of the size limit (0 when the local results were not read).","$ref":"#/$defs/count"},"history":{"description":"The log of the runs of this repository (`testing history`), newest first: what ran when with which result. The statistics end at the last run, so an export without a new run stays the same. null: the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/history"}]},"metrics":{"description":"What the heavy runs of this repository cost on this machine (capability metrics; an engine without it leaves the field out). null: no run recorded for it, or the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"notes":{"description":"Why a source of the state could not be used (redacted).","type":"array","items":{"type":"string"}},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"additionalProperties":false,"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repo":{"$ref":"#/$defs/no_root"}}}]}},"file":{"type":"object","required":["path","sha256","bytes"],"properties":{"path":{"description":"Relative to the export folder, forward slashes.","type":"string","pattern":"^(fleet|repos/[A-Za-z0-9_.-]+)\\.json$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bytes":{"$ref":"#/$defs/count"}},"additionalProperties":false},"manifest":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"manifest"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"files":{"type":"array","items":{"$ref":"#/$defs/file"}}},"additionalProperties":false},"hello":{"description":"What the engine is and which versions of the contract it speaks (`testing call hello`), for a hub that asks it before its first question. It describes the engine, not a state: no form, rev or digest.","type":"object","required":["schema","plugin","kind","generated_at","engine","schemas","capabilities"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"hello"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"schemas":{"description":"The versions of testing-export this engine writes, as numbers.","type":"array","minItems":1,"items":{"type":"integer","minimum":1}},"capabilities":{"$ref":"#/$defs/capabilities"}},"additionalProperties":false},"findings_doc":{"description":"The findings of the last run of one repository in one document (`testing call finding --params`), for a hub that reads one document per question. No finding is an empty list. Never in an export folder.","type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","findings"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"findings"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"findings":{"description":"The findings, sorted by `fp`. Each is a document of `testing-finding/1` (its own schema, schemas/testing-finding/1/; contract/check.mjs checks the golden against it).","type":"array","items":{"type":"object","required":["schema","fp","kind"],"properties":{"schema":{"const":"testing-finding/1"},"fp":{"type":"string"},"kind":{"type":"string"}}}}},"additionalProperties":false},"cases_doc":{"description":"The files of `TESTS/cases` of one repository that differ from its last commit (`testing call cases`), so that an editor can mark them without running git itself. Read from `git status` (read-only); a directory outside git gives an empty list. Only names below the folder, never an absolute path. Never in an export folder.","type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"cases"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"files":{"description":"The files that differ, sorted by `file`; a file not listed is as committed (or ignored). None is an empty list.","type":"array","items":{"type":"object","required":["file","state"],"properties":{"file":{"description":"The path below `TESTS/cases`, with `/` (`sign-in.case.json`, `flows/a.case.json`).","type":"string","minLength":1},"state":{"description":"Against the last commit: `modified` (differs, a conflict too), `new` (not in it: untracked or only added to the index), `deleted` (gone from the worktree or the index). A renamed file is its old name deleted and its new name new.","enum":["modified","new","deleted"]}},"additionalProperties":false}},"results":{"description":"The last result of each case below `TESTS/cases` that `testing sheets run` ran on this machine (`--all`, `--sheet`, `--list`), sorted by `file`; kept in the state directory, not in the repository, so it outlives the run and a restart of the client. A later run replaces the result of each case it ran. A case that never ran is not listed; none is an empty list. Missing in documents of an engine that does not keep results.","type":"array","items":{"type":"object","required":["file","id","status","ts","duration_ms"],"properties":{"file":{"description":"The path below `TESTS/cases`, with `/`, as in `files`.","type":"string","minLength":1},"id":{"description":"The id of the case (its result in the IR is `sheet:<id>`).","type":"string","minLength":1},"status":{"description":"`pass`, `fail`, or `skip` (it could not run here: a missing browser, a sheet that needs --live).","enum":["pass","fail","skip"]},"ts":{"$ref":"#/$defs/time"},"message":{"description":"The first line of the first failure (`fail`) or why it did not run (`skip`); redacted as every free text of the export form (no absolute path, no secret). Missing on `pass`.","type":"string"},"duration_ms":{"description":"How long the run of the case took, in milliseconds.","type":"integer","minimum":0}},"additionalProperties":false}}},"additionalProperties":false}}};
+const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://github.com/WKDSteve/testing.nvim/schemas/testing-export/1/testing-export.schema.json","title":"testing-export/1","description":"The documents testing.nvim writes for an app or a web page: the fleet, one repository, the manifest of an export folder. The engine writes them, never the app (docs/OUTPUT-FORMATS.md). This schema describes exactly what this version writes (a field nobody listed is refused here); a READER ignores unknown fields, refuses a higher schema and treats a missing or null value as unknown, never as 0.","oneOf":[{"$ref":"#/$defs/fleet"},{"$ref":"#/$defs/repo_doc"},{"$ref":"#/$defs/manifest"},{"$ref":"#/$defs/hello"},{"$ref":"#/$defs/findings_doc"},{"$ref":"#/$defs/cases_doc"}],"$defs":{"schema":{"const":"testing-export/1"},"plugin":{"const":"testing.nvim"},"form":{"description":"local: for a process on this machine (the hub), it carries the absolute `root`; export: for a folder, a web page or a panel, no absolute path anywhere.","enum":["local","export"]},"time":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},"time_or_null":{"anyOf":[{"$ref":"#/$defs/time"},{"type":"null"}]},"engine":{"type":"object","required":["version","git","nvim"],"properties":{"version":{"type":"string"},"git":{"type":"string"},"nvim":{"type":"string"}},"additionalProperties":false},"rev":{"type":"string","pattern":"^rev:[0-9a-f]{6}$"},"digest":{"type":"string","pattern":"^sha256:[0-9a-f]{16}$"},"capabilities":{"type":"array","items":{"type":"string","pattern":"^[a-z_]+$"}},"root":{"description":"Absolute path of this machine: only in the local form.","type":"string","minLength":1},"count":{"type":"integer","minimum":0},"local_read":{"description":"Whether the local results of this machine were read. false on the workstation (NVIM_MACHINE_ROLE=workstation), where nothing runs: local, last_green, ci_local and counts are then null (unknown); cases_red and cases_omitted stay integers of version 1 and are 0, which a client reads as unknown when local_read is false.","type":"boolean"},"text_or_null":{"type":["string","null"]},"key":{"description":"<basename>-<12 hex of sha256(basename, newline, root commit)>: the same for every clone of the repository wherever it lives; no path of this machine goes into it.","type":"string","pattern":"^[A-Za-z0-9_.-]+-[0-9a-f]{12}$"},"status":{"enum":["pass","fail","error","skip","xfail","xpass","timeout","crash"]},"summary":{"type":"object","required":["pass","fail","error","skip","xfail","xpass","timeout","crash"],"properties":{"pass":{"$ref":"#/$defs/count"},"fail":{"$ref":"#/$defs/count"},"error":{"$ref":"#/$defs/count"},"skip":{"$ref":"#/$defs/count"},"xfail":{"$ref":"#/$defs/count"},"xpass":{"$ref":"#/$defs/count"},"timeout":{"$ref":"#/$defs/count"},"crash":{"$ref":"#/$defs/count"}},"additionalProperties":false},"head":{"description":"The checkout now. null: not a git checkout, or git could not be asked.","anyOf":[{"type":"null"},{"type":"object","required":["sha","branch","dirty"],"properties":{"sha":{"type":["string","null"],"pattern":"^[0-9a-f]{40,64}$"},"branch":{"$ref":"#/$defs/text_or_null"},"dirty":{"type":["boolean","null"]}},"additionalProperties":false}]},"local":{"description":"The last local result (last.json, merged over partial runs). null: no result recorded.","anyOf":[{"type":"null"},{"type":"object","required":["run_id","ts","verdict","summary","cases","files","partial","stale","commit"],"properties":{"run_id":{"$ref":"#/$defs/text_or_null"},"ts":{"$ref":"#/$defs/time_or_null"},"verdict":{"enum":["green","green-partial","red"]},"summary":{"$ref":"#/$defs/summary"},"cases":{"$ref":"#/$defs/count"},"files":{"$ref":"#/$defs/count"},"partial":{"type":"boolean"},"stale":{"description":"Spec files whose result is outdated (changed, gone or without a result since).","$ref":"#/$defs/count"},"commit":{"description":"The commit of the run when the last green record is this run; null: unknown.","$ref":"#/$defs/text_or_null"}},"additionalProperties":false}]},"last_green":{"anyOf":[{"type":"null"},{"type":"object","required":["run_id","ts","sha"],"properties":{"run_id":{"type":"string"},"ts":{"$ref":"#/$defs/time"},"sha":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false}]},"ci_local":{"description":"The last local pipeline run (ci.json of `testing ci`). null: none recorded.","anyOf":[{"type":"null"},{"type":"object","required":["verdict","profile","partial","commit","tree","dirty","first_red","time"],"properties":{"verdict":{"enum":["green","green-partial","red","error","infra"]},"profile":{"$ref":"#/$defs/text_or_null"},"partial":{"type":["boolean","null"]},"commit":{"$ref":"#/$defs/text_or_null"},"tree":{"$ref":"#/$defs/text_or_null"},"dirty":{"type":["boolean","null"]},"first_red":{"$ref":"#/$defs/text_or_null"},"time":{"$ref":"#/$defs/time_or_null"}},"additionalProperties":false}]},"github_url":{"type":["string","null"],"pattern":"^https://github\\.com/"},"remote_state":{"enum":["failure","rejected","cancelled","no_runner","unknown","waiting_runner","queued","running","success","skipped","no_run","no_github"]},"cell":{"anyOf":[{"type":"null"},{"type":"object","required":["state","url","job"],"properties":{"state":{"$ref":"#/$defs/remote_state"},"url":{"$ref":"#/$defs/github_url"},"job":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false}]},"ci_remote":{"description":"The latest GitHub Actions run of the CI workflow for the head of origin (testing ci remote), as of the document's generated_at. null: not asked; asked without a record of the adapter: state unknown with a note.","anyOf":[{"type":"null"},{"type":"object","required":["state","repo","sha","branch","workflow","os","run","note"],"properties":{"state":{"$ref":"#/$defs/remote_state"},"repo":{"$ref":"#/$defs/text_or_null"},"sha":{"$ref":"#/$defs/text_or_null"},"branch":{"$ref":"#/$defs/text_or_null"},"workflow":{"$ref":"#/$defs/text_or_null"},"os":{"type":"object","required":["ubuntu","windows","macos"],"properties":{"ubuntu":{"$ref":"#/$defs/cell"},"windows":{"$ref":"#/$defs/cell"},"macos":{"$ref":"#/$defs/cell"}},"additionalProperties":false},"run":{"anyOf":[{"type":"null"},{"type":"object","required":["id","url","status","conclusion","created_at","updated_at","event","attempt"],"properties":{"id":{"type":["integer","null"]},"url":{"$ref":"#/$defs/github_url"},"status":{"$ref":"#/$defs/text_or_null"},"conclusion":{"$ref":"#/$defs/text_or_null"},"created_at":{"$ref":"#/$defs/text_or_null"},"updated_at":{"$ref":"#/$defs/text_or_null"},"event":{"$ref":"#/$defs/text_or_null"},"attempt":{"type":["integer","null"]}},"additionalProperties":false}]},"note":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false}]},"counts":{"anyOf":[{"type":"null"},{"type":"object","required":["fail","flaky"],"properties":{"fail":{"$ref":"#/$defs/count"},"flaky":{"$ref":"#/$defs/count"}},"additionalProperties":false}]},"row":{"type":"object","required":["key","name","head","local","last_green","ci_local","ci_remote","counts"],"properties":{"key":{"$ref":"#/$defs/key"},"name":{"type":"string","minLength":1},"root":{"$ref":"#/$defs/root"},"head":{"$ref":"#/$defs/head"},"local":{"$ref":"#/$defs/local"},"last_green":{"$ref":"#/$defs/last_green"},"ci_local":{"$ref":"#/$defs/ci_local"},"ci_remote":{"$ref":"#/$defs/ci_remote"},"counts":{"$ref":"#/$defs/counts"}},"additionalProperties":false},"remote_info":{"type":"object","required":["asked","error"],"properties":{"asked":{"type":"boolean"},"error":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false},"no_root":{"description":"The export form has no absolute path: no root in the head and none in a row.","type":"object","properties":{"root":false}},"classes_checked":{"description":"The export form of a fleet always asked the data classes: `classes.checked` is true. A fleet in the export form without it (an engine before testing.nvim@8e623df, whose `testing call --export` did not filter) is refused, so a reader never shows an unfiltered export fleet. A `repo` document carries no `classes`: this rule cannot tell an unfiltered one of such an engine apart.","type":"object","required":["classes"],"properties":{"classes":{"type":"object","required":["checked"],"properties":{"checked":{"const":true}}}}},"fleet":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repos","excluded","remote"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"fleet"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repos":{"type":"array","items":{"$ref":"#/$defs/row"}},"excluded":{"description":"How many repositories were left out (vaults, excludes); their names are not in the document.","$ref":"#/$defs/count"},"excluded_by":{"description":"The repositories left out by reason, never by name: selection (vaults, excludes), private and unclassified (the data classes of this device, fail-closed). null: the data classes were not asked (the local form, a document that stays on this machine; the export form always asks them). Capability data_classes.","type":"object","required":["selection","private","unclassified"],"properties":{"selection":{"$ref":"#/$defs/count"},"private":{"type":["integer","null"],"minimum":0},"unclassified":{"type":["integer","null"],"minimum":0}},"additionalProperties":false},"classes":{"description":"Whether the data classes were asked, and why nothing (or less) could be released: no areas.json on this device, an unusable one. Capability data_classes.","type":"object","required":["checked","problem"],"properties":{"checked":{"type":"boolean"},"problem":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false},"metrics":{"description":"What the heavy runs of the repositories of this document cost on this machine together: the part metrics of a repository, from the lines of all of them (a repository left out is not counted), the pushes summed over their checkouts. Capability fleet_metrics; an engine without it leaves the field out. null: no line of any of them, or the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"additionalProperties":false,"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repos":{"type":"array","items":{"$ref":"#/$defs/no_root"}}}},{"$ref":"#/$defs/classes_checked"}]}},"fail":{"type":"object","required":["line","msg"],"properties":{"line":{"type":["integer","null"],"minimum":1},"msg":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false},"case":{"type":"object","required":["id","file","line","status","name","describe","duration_ms","flaky","message","expected","actual","fails","fails_total"],"properties":{"id":{"type":"string"},"file":{"type":"string"},"line":{"type":["integer","null"],"minimum":1},"status":{"$ref":"#/$defs/status"},"name":{"$ref":"#/$defs/text_or_null"},"describe":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"number","minimum":0},"flaky":{"type":"boolean"},"message":{"$ref":"#/$defs/text_or_null"},"expected":{"$ref":"#/$defs/text_or_null"},"actual":{"$ref":"#/$defs/text_or_null"},"fails":{"type":"array","items":{"$ref":"#/$defs/fail"}},"fails_total":{"type":["integer","null"],"minimum":0}},"additionalProperties":false},"history":{"type":"object","required":["runs","runs_omitted","stats"],"properties":{"runs":{"type":"array","maxItems":100,"items":{"$ref":"#/$defs/history_run"}},"runs_omitted":{"description":"Runs in the log that are not listed.","$ref":"#/$defs/count"},"stats":{"$ref":"#/$defs/history_stats"}},"additionalProperties":false},"history_run":{"type":"object","required":["ts","run","kind","scope","verdict","ms","sha","dirty","profile","red","red_more"],"properties":{"ts":{"$ref":"#/$defs/time"},"run":{"type":"string"},"kind":{"description":"run: testing run, scripts/test.sh. ci: testing ci.","enum":["run","ci"]},"scope":{"description":"partial: a selection, no statement about the whole suite.","enum":["full","partial"]},"verdict":{"type":"string"},"ms":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"sha":{"$ref":"#/$defs/text_or_null"},"dirty":{"oneOf":[{"type":"null"},{"type":"boolean"}]},"profile":{"$ref":"#/$defs/text_or_null"},"red":{"description":"Ids of the red cases, at most 20.","type":"array","items":{"type":"string"}},"red_more":{"description":"Red cases not named.","$ref":"#/$defs/count"}},"additionalProperties":false},"history_stats":{"description":"The whole runs of the suite (scope full, kind run) of the period that ends at the last run, against the period before it. flaky: red in one whole run of a commit and not in another of the same commit.","type":"object","required":["period_days","n","green","red","previous","ms_median","ms_p90","days","flaky","red_top","red_since"],"properties":{"period_days":{"$ref":"#/$defs/count"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"previous":{"type":"object","required":["n","green","red"],"properties":{"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false},"ms_median":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"ms_p90":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"days":{"description":"The days of the period that have a run, oldest first; all runs, also partial ones.","type":"array","items":{"type":"object","required":["day","n","green","red"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"flaky":{"type":"array","items":{"type":"string"}},"red_top":{"type":"array","items":{"type":"object","required":["id","n"],"properties":{"id":{"type":"string"},"n":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"red_since":{"$ref":"#/$defs/time_or_null"}},"additionalProperties":false},"metrics":{"description":"What the heavy runs of this repository cost on this machine (`testing stats`, docs/CI.md \"Metrics\"), from the lines of metrics.jsonl whose repo is the directory name. The days end at the last run, not at the clock, and the pushes are counted from the day of the first run on, so an export without a new run or push stays the same. Capability metrics.","type":"object","required":["runs","minutes","first","last","backfilled","kinds","days","cache","pushes","runs_per_push"],"properties":{"runs":{"$ref":"#/$defs/count"},"minutes":{"description":"Machine minutes of all runs.","type":"number","minimum":0},"first":{"$ref":"#/$defs/time"},"last":{"$ref":"#/$defs/time"},"backfilled":{"description":"Lines entered afterwards (a measurement from before the metrics were written), part of runs.","$ref":"#/$defs/count"},"kinds":{"description":"Per kind of run, sorted by kind. other: a kind this version does not know.","type":"array","items":{"$ref":"#/$defs/metrics_kind"}},"days":{"description":"The days with a run of the 90 days that end at the last run, oldest first. green and red (since 2026-12-08; an older export has neither): the runs of the day with a green verdict (green, green-partial, clean, landed) and with a red one (red, regression); every other verdict counts in neither, so green + red is at most runs.","type":"array","items":{"type":"object","required":["day","runs","minutes"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"cache":{"description":"The spec files of the suite runs (suite, suite-partial): selected, taken from the cache, run. hit_rate in percent, null without a selected file.","type":"object","required":["selected","cached","ran","hit_rate"],"properties":{"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"},"hit_rate":{"oneOf":[{"type":"null"},{"type":"number","minimum":0,"maximum":100}]}},"additionalProperties":false},"pushes":{"description":"Pushes of main since the day of the first run (the reflog of origin/main of this checkout); null: not known.","oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]},"runs_per_push":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]}},"additionalProperties":false},"metrics_kind":{"type":"object","required":["kind","runs","minutes","median_s","wait_minutes","waited","verdicts"],"properties":{"kind":{"enum":["suite","suite-partial","ci","ci-commit","ci-commit-quick","land","other"]},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"median_s":{"type":"number","minimum":0},"wait_minutes":{"description":"Minutes waited in the queue of heavy runs.","type":"number","minimum":0},"waited":{"description":"Runs that waited.","$ref":"#/$defs/count"},"verdicts":{"description":"How often each verdict, sorted. other: a verdict that is no short word.","type":"array","items":{"type":"object","required":["verdict","n"],"properties":{"verdict":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,31}$"},"n":{"$ref":"#/$defs/count"}},"additionalProperties":false}}},"additionalProperties":false},"repo_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","cases","cases_red","cases_omitted","notes","remote","history"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"repo"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repo":{"$ref":"#/$defs/row"},"cases":{"description":"The red cases of the last result (fail, error, timeout, crash, xpass), by file and line, redacted.","type":"array","items":{"$ref":"#/$defs/case"}},"cases_red":{"description":"All red cases of the last result. An integer in every document of version 1: 0 when the local results were not read (local_read false, capability data_classes), which a client reads as unknown.","$ref":"#/$defs/count"},"cases_omitted":{"description":"Red cases not listed because of the size limit (0 when the local results were not read).","$ref":"#/$defs/count"},"history":{"description":"The log of the runs of this repository (`testing history`), newest first: what ran when with which result. The statistics end at the last run, so an export without a new run stays the same. null: the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/history"}]},"metrics":{"description":"What the heavy runs of this repository cost on this machine (capability metrics; an engine without it leaves the field out). null: no run recorded for it, or the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"notes":{"description":"Why a source of the state could not be used (redacted).","type":"array","items":{"type":"string"}},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"additionalProperties":false,"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repo":{"$ref":"#/$defs/no_root"}}}]}},"file":{"type":"object","required":["path","sha256","bytes"],"properties":{"path":{"description":"Relative to the export folder, forward slashes.","type":"string","pattern":"^(fleet|repos/[A-Za-z0-9_.-]+)\\.json$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bytes":{"$ref":"#/$defs/count"}},"additionalProperties":false},"manifest":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"manifest"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"files":{"type":"array","items":{"$ref":"#/$defs/file"}}},"additionalProperties":false},"hello":{"description":"What the engine is and which versions of the contract it speaks (`testing call hello`), for a hub that asks it before its first question. It describes the engine, not a state: no form, rev or digest.","type":"object","required":["schema","plugin","kind","generated_at","engine","schemas","capabilities"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"hello"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"schemas":{"description":"The versions of testing-export this engine writes, as numbers.","type":"array","minItems":1,"items":{"type":"integer","minimum":1}},"capabilities":{"$ref":"#/$defs/capabilities"}},"additionalProperties":false},"findings_doc":{"description":"The findings of the last run of one repository in one document (`testing call finding --params`), for a hub that reads one document per question. No finding is an empty list. Never in an export folder.","type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","findings"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"findings"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"findings":{"description":"The findings, sorted by `fp`. Each is a document of `testing-finding/1` (its own schema, schemas/testing-finding/1/; contract/check.mjs checks the golden against it).","type":"array","items":{"type":"object","required":["schema","fp","kind"],"properties":{"schema":{"const":"testing-finding/1"},"fp":{"type":"string"},"kind":{"type":"string"}}}}},"additionalProperties":false},"cases_doc":{"description":"The files of `TESTS/cases` of one repository that differ from its last commit (`testing call cases`), so that an editor can mark them without running git itself. Read from `git status` (read-only); a directory outside git gives an empty list. Only names below the folder, never an absolute path. Never in an export folder.","type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"cases"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"files":{"description":"The files that differ, sorted by `file`; a file not listed is as committed (or ignored). None is an empty list.","type":"array","items":{"type":"object","required":["file","state"],"properties":{"file":{"description":"The path below `TESTS/cases`, with `/` (`sign-in.case.json`, `flows/a.case.json`).","type":"string","minLength":1},"state":{"description":"Against the last commit: `modified` (differs, a conflict too), `new` (not in it: untracked or only added to the index), `deleted` (gone from the worktree or the index). A renamed file is its old name deleted and its new name new.","enum":["modified","new","deleted"]}},"additionalProperties":false}},"results":{"description":"The last result of each case below `TESTS/cases` that `testing sheets run` ran on this machine (`--all`, `--sheet`, `--list`), sorted by `file`; kept in the state directory, not in the repository, so it outlives the run and a restart of the client. A later run replaces the result of each case it ran. A case that never ran is not listed; none is an empty list. Missing in documents of an engine that does not keep results.","type":"array","items":{"type":"object","required":["file","id","status","ts","duration_ms"],"properties":{"file":{"description":"The path below `TESTS/cases`, with `/`, as in `files`.","type":"string","minLength":1},"id":{"description":"The id of the case (its result in the IR is `sheet:<id>`).","type":"string","minLength":1},"status":{"description":"`pass`, `fail`, or `skip` (it could not run here: a missing browser, a sheet that needs --live).","enum":["pass","fail","skip"]},"ts":{"$ref":"#/$defs/time"},"message":{"description":"The first line of the first failure (`fail`) or why it did not run (`skip`); redacted as every free text of the export form (no absolute path, no secret). Missing on `pass`.","type":"string"},"duration_ms":{"description":"How long the run of the case took, in milliseconds.","type":"integer","minimum":0}},"additionalProperties":false}}},"additionalProperties":false}}};
 const schema32 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repos","excluded","remote"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"fleet"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repos":{"type":"array","items":{"$ref":"#/$defs/row"}},"excluded":{"description":"How many repositories were left out (vaults, excludes); their names are not in the document.","$ref":"#/$defs/count"},"excluded_by":{"description":"The repositories left out by reason, never by name: selection (vaults, excludes), private and unclassified (the data classes of this device, fail-closed). null: the data classes were not asked (the local form, a document that stays on this machine; the export form always asks them). Capability data_classes.","type":"object","required":["selection","private","unclassified"],"properties":{"selection":{"$ref":"#/$defs/count"},"private":{"type":["integer","null"],"minimum":0},"unclassified":{"type":["integer","null"],"minimum":0}},"additionalProperties":false},"classes":{"description":"Whether the data classes were asked, and why nothing (or less) could be released: no areas.json on this device, an unusable one. Capability data_classes.","type":"object","required":["checked","problem"],"properties":{"checked":{"type":"boolean"},"problem":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false},"metrics":{"description":"What the heavy runs of the repositories of this document cost on this machine together: the part metrics of a repository, from the lines of all of them (a repository left out is not counted), the pushes summed over their checkouts. Capability fleet_metrics; an engine without it leaves the field out. null: no line of any of them, or the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"additionalProperties":false,"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repos":{"type":"array","items":{"$ref":"#/$defs/no_root"}}}},{"$ref":"#/$defs/classes_checked"}]}};
 const schema33 = {"description":"The export form has no absolute path: no root in the head and none in a row.","type":"object","properties":{"root":false}};
 const schema35 = {"description":"The export form of a fleet always asked the data classes: `classes.checked` is true. A fleet in the export form without it (an engine before testing.nvim@8e623df, whose `testing call --export` did not filter) is refused, so a reader never shows an unfiltered export fleet. A `repo` document carries no `classes`: this rule cannot tell an unfiltered one of such an engine apart.","type":"object","required":["classes"],"properties":{"classes":{"type":"object","required":["checked"],"properties":{"checked":{"const":true}}}}};
@@ -18,7 +18,7 @@ const schema43 = {"type":"array","items":{"type":"string","pattern":"^[a-z_]+$"}
 const schema44 = {"description":"Absolute path of this machine: only in the local form.","type":"string","minLength":1};
 const schema55 = {"type":"integer","minimum":0};
 const schema49 = {"type":["string","null"]};
-const schema112 = {"description":"Whether the local results of this machine were read. false on the workstation (NVIM_MACHINE_ROLE=workstation), where nothing runs: local, last_green, ci_local and counts are then null (unknown); cases_red and cases_omitted stay integers of version 1 and are 0, which a client reads as unknown when local_read is false.","type":"boolean"};
+const schema114 = {"description":"Whether the local results of this machine were read. false on the workstation (NVIM_MACHINE_ROLE=workstation), where nothing runs: local, last_green, ci_local and counts are then null (unknown); cases_red and cases_omitted stay integers of version 1 and are 0, which a client reads as unknown when local_read is false.","type":"boolean"};
 const func1 = Object.prototype.hasOwnProperty;
 const pattern4 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", "u");
 const pattern5 = new RegExp("^rev:[0-9a-f]{6}$", "u");
@@ -2375,7 +2375,7 @@ return errors === 0;
 }
 validate22.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema98 = {"description":"What the heavy runs of this repository cost on this machine (`testing stats`, docs/CI.md \"Metrics\"), from the lines of metrics.jsonl whose repo is the directory name. The days end at the last run, not at the clock, and the pushes are counted from the day of the first run on, so an export without a new run or push stays the same. Capability metrics.","type":"object","required":["runs","minutes","first","last","backfilled","kinds","days","cache","pushes","runs_per_push"],"properties":{"runs":{"$ref":"#/$defs/count"},"minutes":{"description":"Machine minutes of all runs.","type":"number","minimum":0},"first":{"$ref":"#/$defs/time"},"last":{"$ref":"#/$defs/time"},"backfilled":{"description":"Lines entered afterwards (a measurement from before the metrics were written), part of runs.","$ref":"#/$defs/count"},"kinds":{"description":"Per kind of run, sorted by kind. other: a kind this version does not know.","type":"array","items":{"$ref":"#/$defs/metrics_kind"}},"days":{"description":"The days with a run of the 90 days that end at the last run, oldest first.","type":"array","items":{"type":"object","required":["day","runs","minutes"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0}},"additionalProperties":false}},"cache":{"description":"The spec files of the suite runs (suite, suite-partial): selected, taken from the cache, run. hit_rate in percent, null without a selected file.","type":"object","required":["selected","cached","ran","hit_rate"],"properties":{"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"},"hit_rate":{"oneOf":[{"type":"null"},{"type":"number","minimum":0,"maximum":100}]}},"additionalProperties":false},"pushes":{"description":"Pushes of main since the day of the first run (the reflog of origin/main of this checkout); null: not known.","oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]},"runs_per_push":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]}},"additionalProperties":false};
+const schema98 = {"description":"What the heavy runs of this repository cost on this machine (`testing stats`, docs/CI.md \"Metrics\"), from the lines of metrics.jsonl whose repo is the directory name. The days end at the last run, not at the clock, and the pushes are counted from the day of the first run on, so an export without a new run or push stays the same. Capability metrics.","type":"object","required":["runs","minutes","first","last","backfilled","kinds","days","cache","pushes","runs_per_push"],"properties":{"runs":{"$ref":"#/$defs/count"},"minutes":{"description":"Machine minutes of all runs.","type":"number","minimum":0},"first":{"$ref":"#/$defs/time"},"last":{"$ref":"#/$defs/time"},"backfilled":{"description":"Lines entered afterwards (a measurement from before the metrics were written), part of runs.","$ref":"#/$defs/count"},"kinds":{"description":"Per kind of run, sorted by kind. other: a kind this version does not know.","type":"array","items":{"$ref":"#/$defs/metrics_kind"}},"days":{"description":"The days with a run of the 90 days that end at the last run, oldest first. green and red (since 2026-12-08; an older export has neither): the runs of the day with a green verdict (green, green-partial, clean, landed) and with a red one (red, regression); every other verdict counts in neither, so green + red is at most runs.","type":"array","items":{"type":"object","required":["day","runs","minutes"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"cache":{"description":"The spec files of the suite runs (suite, suite-partial): selected, taken from the cache, run. hit_rate in percent, null without a selected file.","type":"object","required":["selected","cached","ran","hit_rate"],"properties":{"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"},"hit_rate":{"oneOf":[{"type":"null"},{"type":"number","minimum":0,"maximum":100}]}},"additionalProperties":false},"pushes":{"description":"Pushes of main since the day of the first run (the reflog of origin/main of this checkout); null: not known.","oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]},"runs_per_push":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]}},"additionalProperties":false};
 const pattern17 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "u");
 const schema103 = {"type":"object","required":["kind","runs","minutes","median_s","wait_minutes","waited","verdicts"],"properties":{"kind":{"enum":["suite","suite-partial","ci","ci-commit","ci-commit-quick","land","other"]},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"median_s":{"type":"number","minimum":0},"wait_minutes":{"description":"Minutes waited in the queue of heavy runs.","type":"number","minimum":0},"waited":{"description":"Runs that waited.","$ref":"#/$defs/count"},"verdicts":{"description":"How often each verdict, sorted. other: a verdict that is no short word.","type":"array","items":{"type":"object","required":["verdict","n"],"properties":{"verdict":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,31}$"},"n":{"$ref":"#/$defs/count"}},"additionalProperties":false}}},"additionalProperties":false};
 const pattern16 = new RegExp("^[a-z][a-z0-9-]{0,31}$", "u");
@@ -2827,7 +2827,7 @@ return false;
 else {
 const _errs23 = errors;
 for(const key1 in data8){
-if(!(((key1 === "day") || (key1 === "runs")) || (key1 === "minutes"))){
+if(!(((((key1 === "day") || (key1 === "runs")) || (key1 === "minutes")) || (key1 === "green")) || (key1 === "red"))){
 validate45.errors = [{instancePath:instancePath+"/days/" + i1,schemaPath:"#/properties/days/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -2897,6 +2897,52 @@ var valid7 = _errs29 === errors;
 else {
 var valid7 = true;
 }
+if(valid7){
+if(data8.green !== undefined){
+let data12 = data8.green;
+const _errs31 = errors;
+const _errs32 = errors;
+if(!(((typeof data12 == "number") && (!(data12 % 1) && !isNaN(data12))) && (isFinite(data12)))){
+validate45.errors = [{instancePath:instancePath+"/days/" + i1+"/green",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs32){
+if((typeof data12 == "number") && (isFinite(data12))){
+if(data12 < 0 || isNaN(data12)){
+validate45.errors = [{instancePath:instancePath+"/days/" + i1+"/green",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid7 = _errs31 === errors;
+}
+else {
+var valid7 = true;
+}
+if(valid7){
+if(data8.red !== undefined){
+let data13 = data8.red;
+const _errs34 = errors;
+const _errs35 = errors;
+if(!(((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13))) && (isFinite(data13)))){
+validate45.errors = [{instancePath:instancePath+"/days/" + i1+"/red",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs35){
+if((typeof data13 == "number") && (isFinite(data13))){
+if(data13 < 0 || isNaN(data13)){
+validate45.errors = [{instancePath:instancePath+"/days/" + i1+"/red",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid7 = _errs34 === errors;
+}
+else {
+var valid7 = true;
+}
+}
+}
 }
 }
 }
@@ -2925,99 +2971,99 @@ var valid0 = true;
 }
 if(valid0){
 if(data.cache !== undefined){
-let data12 = data.cache;
-const _errs31 = errors;
-if(errors === _errs31){
-if(data12 && typeof data12 == "object" && !Array.isArray(data12)){
+let data14 = data.cache;
+const _errs37 = errors;
+if(errors === _errs37){
+if(data14 && typeof data14 == "object" && !Array.isArray(data14)){
 let missing2;
-if(((((data12.selected === undefined) && (missing2 = "selected")) || ((data12.cached === undefined) && (missing2 = "cached"))) || ((data12.ran === undefined) && (missing2 = "ran"))) || ((data12.hit_rate === undefined) && (missing2 = "hit_rate"))){
+if(((((data14.selected === undefined) && (missing2 = "selected")) || ((data14.cached === undefined) && (missing2 = "cached"))) || ((data14.ran === undefined) && (missing2 = "ran"))) || ((data14.hit_rate === undefined) && (missing2 = "hit_rate"))){
 validate45.errors = [{instancePath:instancePath+"/cache",schemaPath:"#/properties/cache/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"}];
 return false;
 }
 else {
-const _errs33 = errors;
-for(const key2 in data12){
+const _errs39 = errors;
+for(const key2 in data14){
 if(!((((key2 === "selected") || (key2 === "cached")) || (key2 === "ran")) || (key2 === "hit_rate"))){
 validate45.errors = [{instancePath:instancePath+"/cache",schemaPath:"#/properties/cache/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs33 === errors){
-if(data12.selected !== undefined){
-let data13 = data12.selected;
-const _errs34 = errors;
-const _errs35 = errors;
-if(!(((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13))) && (isFinite(data13)))){
-validate45.errors = [{instancePath:instancePath+"/cache/selected",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
-if(errors === _errs35){
-if((typeof data13 == "number") && (isFinite(data13))){
-if(data13 < 0 || isNaN(data13)){
-validate45.errors = [{instancePath:instancePath+"/cache/selected",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
-return false;
-}
-}
-}
-var valid9 = _errs34 === errors;
-}
-else {
-var valid9 = true;
-}
-if(valid9){
-if(data12.cached !== undefined){
-let data14 = data12.cached;
-const _errs37 = errors;
-const _errs38 = errors;
-if(!(((typeof data14 == "number") && (!(data14 % 1) && !isNaN(data14))) && (isFinite(data14)))){
-validate45.errors = [{instancePath:instancePath+"/cache/cached",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
-if(errors === _errs38){
-if((typeof data14 == "number") && (isFinite(data14))){
-if(data14 < 0 || isNaN(data14)){
-validate45.errors = [{instancePath:instancePath+"/cache/cached",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
-return false;
-}
-}
-}
-var valid9 = _errs37 === errors;
-}
-else {
-var valid9 = true;
-}
-if(valid9){
-if(data12.ran !== undefined){
-let data15 = data12.ran;
+if(_errs39 === errors){
+if(data14.selected !== undefined){
+let data15 = data14.selected;
 const _errs40 = errors;
 const _errs41 = errors;
 if(!(((typeof data15 == "number") && (!(data15 % 1) && !isNaN(data15))) && (isFinite(data15)))){
-validate45.errors = [{instancePath:instancePath+"/cache/ran",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate45.errors = [{instancePath:instancePath+"/cache/selected",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs41){
 if((typeof data15 == "number") && (isFinite(data15))){
 if(data15 < 0 || isNaN(data15)){
+validate45.errors = [{instancePath:instancePath+"/cache/selected",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid11 = _errs40 === errors;
+}
+else {
+var valid11 = true;
+}
+if(valid11){
+if(data14.cached !== undefined){
+let data16 = data14.cached;
+const _errs43 = errors;
+const _errs44 = errors;
+if(!(((typeof data16 == "number") && (!(data16 % 1) && !isNaN(data16))) && (isFinite(data16)))){
+validate45.errors = [{instancePath:instancePath+"/cache/cached",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs44){
+if((typeof data16 == "number") && (isFinite(data16))){
+if(data16 < 0 || isNaN(data16)){
+validate45.errors = [{instancePath:instancePath+"/cache/cached",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid11 = _errs43 === errors;
+}
+else {
+var valid11 = true;
+}
+if(valid11){
+if(data14.ran !== undefined){
+let data17 = data14.ran;
+const _errs46 = errors;
+const _errs47 = errors;
+if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
+validate45.errors = [{instancePath:instancePath+"/cache/ran",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs47){
+if((typeof data17 == "number") && (isFinite(data17))){
+if(data17 < 0 || isNaN(data17)){
 validate45.errors = [{instancePath:instancePath+"/cache/ran",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
 }
-var valid9 = _errs40 === errors;
+var valid11 = _errs46 === errors;
 }
 else {
-var valid9 = true;
+var valid11 = true;
 }
-if(valid9){
-if(data12.hit_rate !== undefined){
-let data16 = data12.hit_rate;
-const _errs43 = errors;
-const _errs44 = errors;
-let valid13 = false;
+if(valid11){
+if(data14.hit_rate !== undefined){
+let data18 = data14.hit_rate;
+const _errs49 = errors;
+const _errs50 = errors;
+let valid15 = false;
 let passing0 = null;
-const _errs45 = errors;
-if(data16 !== null){
+const _errs51 = errors;
+if(data18 !== null){
 const err0 = {instancePath:instancePath+"/cache/hit_rate",schemaPath:"#/properties/cache/properties/hit_rate/oneOf/0/type",keyword:"type",params:{type: "null"},message:"must be null"};
 if(vErrors === null){
 vErrors = [err0];
@@ -3027,15 +3073,15 @@ vErrors.push(err0);
 }
 errors++;
 }
-var _valid0 = _errs45 === errors;
+var _valid0 = _errs51 === errors;
 if(_valid0){
-valid13 = true;
+valid15 = true;
 passing0 = 0;
 }
-const _errs47 = errors;
-if(errors === _errs47){
-if((typeof data16 == "number") && (isFinite(data16))){
-if(data16 > 100 || isNaN(data16)){
+const _errs53 = errors;
+if(errors === _errs53){
+if((typeof data18 == "number") && (isFinite(data18))){
+if(data18 > 100 || isNaN(data18)){
 const err1 = {instancePath:instancePath+"/cache/hit_rate",schemaPath:"#/properties/cache/properties/hit_rate/oneOf/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"};
 if(vErrors === null){
 vErrors = [err1];
@@ -3046,7 +3092,7 @@ vErrors.push(err1);
 errors++;
 }
 else {
-if(data16 < 0 || isNaN(data16)){
+if(data18 < 0 || isNaN(data18)){
 const err2 = {instancePath:instancePath+"/cache/hit_rate",schemaPath:"#/properties/cache/properties/hit_rate/oneOf/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
 if(vErrors === null){
 vErrors = [err2];
@@ -3069,128 +3115,24 @@ vErrors.push(err3);
 errors++;
 }
 }
-var _valid0 = _errs47 === errors;
-if(_valid0 && valid13){
-valid13 = false;
+var _valid0 = _errs53 === errors;
+if(_valid0 && valid15){
+valid15 = false;
 passing0 = [passing0, 1];
 }
 else {
 if(_valid0){
-valid13 = true;
+valid15 = true;
 passing0 = 1;
 }
 }
-if(!valid13){
+if(!valid15){
 const err4 = {instancePath:instancePath+"/cache/hit_rate",schemaPath:"#/properties/cache/properties/hit_rate/oneOf",keyword:"oneOf",params:{passingSchemas: passing0},message:"must match exactly one schema in oneOf"};
 if(vErrors === null){
 vErrors = [err4];
 }
 else {
 vErrors.push(err4);
-}
-errors++;
-validate45.errors = vErrors;
-return false;
-}
-else {
-errors = _errs44;
-if(vErrors !== null){
-if(_errs44){
-vErrors.length = _errs44;
-}
-else {
-vErrors = null;
-}
-}
-}
-var valid9 = _errs43 === errors;
-}
-else {
-var valid9 = true;
-}
-}
-}
-}
-}
-}
-}
-else {
-validate45.errors = [{instancePath:instancePath+"/cache",schemaPath:"#/properties/cache/type",keyword:"type",params:{type: "object"},message:"must be object"}];
-return false;
-}
-}
-var valid0 = _errs31 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.pushes !== undefined){
-let data17 = data.pushes;
-const _errs49 = errors;
-const _errs50 = errors;
-let valid14 = false;
-let passing1 = null;
-const _errs51 = errors;
-if(data17 !== null){
-const err5 = {instancePath:instancePath+"/pushes",schemaPath:"#/properties/pushes/oneOf/0/type",keyword:"type",params:{type: "null"},message:"must be null"};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
-errors++;
-}
-var _valid1 = _errs51 === errors;
-if(_valid1){
-valid14 = true;
-passing1 = 0;
-}
-const _errs53 = errors;
-const _errs54 = errors;
-if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
-const err6 = {instancePath:instancePath+"/pushes",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
-errors++;
-}
-if(errors === _errs54){
-if((typeof data17 == "number") && (isFinite(data17))){
-if(data17 < 0 || isNaN(data17)){
-const err7 = {instancePath:instancePath+"/pushes",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
-errors++;
-}
-}
-}
-var _valid1 = _errs53 === errors;
-if(_valid1 && valid14){
-valid14 = false;
-passing1 = [passing1, 1];
-}
-else {
-if(_valid1){
-valid14 = true;
-passing1 = 1;
-}
-}
-if(!valid14){
-const err8 = {instancePath:instancePath+"/pushes",schemaPath:"#/properties/pushes/oneOf",keyword:"oneOf",params:{passingSchemas: passing1},message:"must match exactly one schema in oneOf"};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
 }
 errors++;
 validate45.errors = vErrors;
@@ -3207,20 +3149,124 @@ vErrors = null;
 }
 }
 }
-var valid0 = _errs49 === errors;
+var valid11 = _errs49 === errors;
+}
+else {
+var valid11 = true;
+}
+}
+}
+}
+}
+}
+}
+else {
+validate45.errors = [{instancePath:instancePath+"/cache",schemaPath:"#/properties/cache/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+var valid0 = _errs37 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.pushes !== undefined){
+let data19 = data.pushes;
+const _errs55 = errors;
+const _errs56 = errors;
+let valid16 = false;
+let passing1 = null;
+const _errs57 = errors;
+if(data19 !== null){
+const err5 = {instancePath:instancePath+"/pushes",schemaPath:"#/properties/pushes/oneOf/0/type",keyword:"type",params:{type: "null"},message:"must be null"};
+if(vErrors === null){
+vErrors = [err5];
+}
+else {
+vErrors.push(err5);
+}
+errors++;
+}
+var _valid1 = _errs57 === errors;
+if(_valid1){
+valid16 = true;
+passing1 = 0;
+}
+const _errs59 = errors;
+const _errs60 = errors;
+if(!(((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19))) && (isFinite(data19)))){
+const err6 = {instancePath:instancePath+"/pushes",schemaPath:"#/$defs/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+if(vErrors === null){
+vErrors = [err6];
+}
+else {
+vErrors.push(err6);
+}
+errors++;
+}
+if(errors === _errs60){
+if((typeof data19 == "number") && (isFinite(data19))){
+if(data19 < 0 || isNaN(data19)){
+const err7 = {instancePath:instancePath+"/pushes",schemaPath:"#/$defs/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
+if(vErrors === null){
+vErrors = [err7];
+}
+else {
+vErrors.push(err7);
+}
+errors++;
+}
+}
+}
+var _valid1 = _errs59 === errors;
+if(_valid1 && valid16){
+valid16 = false;
+passing1 = [passing1, 1];
+}
+else {
+if(_valid1){
+valid16 = true;
+passing1 = 1;
+}
+}
+if(!valid16){
+const err8 = {instancePath:instancePath+"/pushes",schemaPath:"#/properties/pushes/oneOf",keyword:"oneOf",params:{passingSchemas: passing1},message:"must match exactly one schema in oneOf"};
+if(vErrors === null){
+vErrors = [err8];
+}
+else {
+vErrors.push(err8);
+}
+errors++;
+validate45.errors = vErrors;
+return false;
+}
+else {
+errors = _errs56;
+if(vErrors !== null){
+if(_errs56){
+vErrors.length = _errs56;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs55 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.runs_per_push !== undefined){
-let data18 = data.runs_per_push;
-const _errs56 = errors;
-const _errs57 = errors;
-let valid16 = false;
+let data20 = data.runs_per_push;
+const _errs62 = errors;
+const _errs63 = errors;
+let valid18 = false;
 let passing2 = null;
-const _errs58 = errors;
-if(data18 !== null){
+const _errs64 = errors;
+if(data20 !== null){
 const err9 = {instancePath:instancePath+"/runs_per_push",schemaPath:"#/properties/runs_per_push/oneOf/0/type",keyword:"type",params:{type: "null"},message:"must be null"};
 if(vErrors === null){
 vErrors = [err9];
@@ -3230,15 +3276,15 @@ vErrors.push(err9);
 }
 errors++;
 }
-var _valid2 = _errs58 === errors;
+var _valid2 = _errs64 === errors;
 if(_valid2){
-valid16 = true;
+valid18 = true;
 passing2 = 0;
 }
-const _errs60 = errors;
-if(errors === _errs60){
-if((typeof data18 == "number") && (isFinite(data18))){
-if(data18 < 0 || isNaN(data18)){
+const _errs66 = errors;
+if(errors === _errs66){
+if((typeof data20 == "number") && (isFinite(data20))){
+if(data20 < 0 || isNaN(data20)){
 const err10 = {instancePath:instancePath+"/runs_per_push",schemaPath:"#/properties/runs_per_push/oneOf/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
 if(vErrors === null){
 vErrors = [err10];
@@ -3260,18 +3306,18 @@ vErrors.push(err11);
 errors++;
 }
 }
-var _valid2 = _errs60 === errors;
-if(_valid2 && valid16){
-valid16 = false;
+var _valid2 = _errs66 === errors;
+if(_valid2 && valid18){
+valid18 = false;
 passing2 = [passing2, 1];
 }
 else {
 if(_valid2){
-valid16 = true;
+valid18 = true;
 passing2 = 1;
 }
 }
-if(!valid16){
+if(!valid18){
 const err12 = {instancePath:instancePath+"/runs_per_push",schemaPath:"#/properties/runs_per_push/oneOf",keyword:"oneOf",params:{passingSchemas: passing2},message:"must match exactly one schema in oneOf"};
 if(vErrors === null){
 vErrors = [err12];
@@ -3284,17 +3330,17 @@ validate45.errors = vErrors;
 return false;
 }
 else {
-errors = _errs57;
+errors = _errs63;
 if(vErrors !== null){
-if(_errs57){
-vErrors.length = _errs57;
+if(_errs63){
+vErrors.length = _errs63;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs56 === errors;
+var valid0 = _errs62 === errors;
 }
 else {
 var valid0 = true;
@@ -3321,7 +3367,7 @@ return errors === 0;
 }
 validate45.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema113 = {"type":"object","required":["asked","error"],"properties":{"asked":{"type":"boolean"},"error":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false};
+const schema115 = {"type":"object","required":["asked","error"],"properties":{"asked":{"type":"boolean"},"error":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false};
 
 function validate49(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4164,10 +4210,10 @@ return errors === 0;
 }
 validate21.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema115 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","cases","cases_red","cases_omitted","notes","remote","history"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"repo"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repo":{"$ref":"#/$defs/row"},"cases":{"description":"The red cases of the last result (fail, error, timeout, crash, xpass), by file and line, redacted.","type":"array","items":{"$ref":"#/$defs/case"}},"cases_red":{"description":"All red cases of the last result. An integer in every document of version 1: 0 when the local results were not read (local_read false, capability data_classes), which a client reads as unknown.","$ref":"#/$defs/count"},"cases_omitted":{"description":"Red cases not listed because of the size limit (0 when the local results were not read).","$ref":"#/$defs/count"},"history":{"description":"The log of the runs of this repository (`testing history`), newest first: what ran when with which result. The statistics end at the last run, so an export without a new run stays the same. null: the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/history"}]},"metrics":{"description":"What the heavy runs of this repository cost on this machine (capability metrics; an engine without it leaves the field out). null: no run recorded for it, or the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"notes":{"description":"Why a source of the state could not be used (redacted).","type":"array","items":{"type":"string"}},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"additionalProperties":false,"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repo":{"$ref":"#/$defs/no_root"}}}]}};
-const schema127 = {"type":"object","required":["id","file","line","status","name","describe","duration_ms","flaky","message","expected","actual","fails","fails_total"],"properties":{"id":{"type":"string"},"file":{"type":"string"},"line":{"type":["integer","null"],"minimum":1},"status":{"$ref":"#/$defs/status"},"name":{"$ref":"#/$defs/text_or_null"},"describe":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"number","minimum":0},"flaky":{"type":"boolean"},"message":{"$ref":"#/$defs/text_or_null"},"expected":{"$ref":"#/$defs/text_or_null"},"actual":{"$ref":"#/$defs/text_or_null"},"fails":{"type":"array","items":{"$ref":"#/$defs/fail"}},"fails_total":{"type":["integer","null"],"minimum":0}},"additionalProperties":false};
-const schema128 = {"enum":["pass","fail","error","skip","xfail","xpass","timeout","crash"]};
-const schema133 = {"type":"object","required":["line","msg"],"properties":{"line":{"type":["integer","null"],"minimum":1},"msg":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false};
+const schema117 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","cases","cases_red","cases_omitted","notes","remote","history"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"repo"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repo":{"$ref":"#/$defs/row"},"cases":{"description":"The red cases of the last result (fail, error, timeout, crash, xpass), by file and line, redacted.","type":"array","items":{"$ref":"#/$defs/case"}},"cases_red":{"description":"All red cases of the last result. An integer in every document of version 1: 0 when the local results were not read (local_read false, capability data_classes), which a client reads as unknown.","$ref":"#/$defs/count"},"cases_omitted":{"description":"Red cases not listed because of the size limit (0 when the local results were not read).","$ref":"#/$defs/count"},"history":{"description":"The log of the runs of this repository (`testing history`), newest first: what ran when with which result. The statistics end at the last run, so an export without a new run stays the same. null: the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/history"}]},"metrics":{"description":"What the heavy runs of this repository cost on this machine (capability metrics; an engine without it leaves the field out). null: no run recorded for it, or the local results were not read (the workstation).","oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"notes":{"description":"Why a source of the state could not be used (redacted).","type":"array","items":{"type":"string"}},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"additionalProperties":false,"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repo":{"$ref":"#/$defs/no_root"}}}]}};
+const schema129 = {"type":"object","required":["id","file","line","status","name","describe","duration_ms","flaky","message","expected","actual","fails","fails_total"],"properties":{"id":{"type":"string"},"file":{"type":"string"},"line":{"type":["integer","null"],"minimum":1},"status":{"$ref":"#/$defs/status"},"name":{"$ref":"#/$defs/text_or_null"},"describe":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"number","minimum":0},"flaky":{"type":"boolean"},"message":{"$ref":"#/$defs/text_or_null"},"expected":{"$ref":"#/$defs/text_or_null"},"actual":{"$ref":"#/$defs/text_or_null"},"fails":{"type":"array","items":{"$ref":"#/$defs/fail"}},"fails_total":{"type":["integer","null"],"minimum":0}},"additionalProperties":false};
+const schema130 = {"enum":["pass","fail","error","skip","xfail","xpass","timeout","crash"]};
+const schema135 = {"type":"object","required":["line","msg"],"properties":{"line":{"type":["integer","null"],"minimum":1},"msg":{"$ref":"#/$defs/text_or_null"}},"additionalProperties":false};
 
 function validate55(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4200,7 +4246,7 @@ if(data.line !== undefined){
 let data0 = data.line;
 const _errs2 = errors;
 if((!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))) && (data0 !== null)){
-validate55.errors = [{instancePath:instancePath+"/line",schemaPath:"#/properties/line/type",keyword:"type",params:{type: schema133.properties.line.type},message:"must be integer,null"}];
+validate55.errors = [{instancePath:instancePath+"/line",schemaPath:"#/properties/line/type",keyword:"type",params:{type: schema135.properties.line.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs2){
@@ -4264,7 +4310,7 @@ return false;
 else {
 const _errs1 = errors;
 for(const key0 in data){
-if(!(func1.call(schema127.properties, key0))){
+if(!(func1.call(schema129.properties, key0))){
 validate54.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -4299,7 +4345,7 @@ if(data.line !== undefined){
 let data2 = data.line;
 const _errs6 = errors;
 if((!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))) && (data2 !== null)){
-validate54.errors = [{instancePath:instancePath+"/line",schemaPath:"#/properties/line/type",keyword:"type",params:{type: schema127.properties.line.type},message:"must be integer,null"}];
+validate54.errors = [{instancePath:instancePath+"/line",schemaPath:"#/properties/line/type",keyword:"type",params:{type: schema129.properties.line.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs6){
@@ -4320,7 +4366,7 @@ if(data.status !== undefined){
 let data3 = data.status;
 const _errs8 = errors;
 if(!((((((((data3 === "pass") || (data3 === "fail")) || (data3 === "error")) || (data3 === "skip")) || (data3 === "xfail")) || (data3 === "xpass")) || (data3 === "timeout")) || (data3 === "crash"))){
-validate54.errors = [{instancePath:instancePath+"/status",schemaPath:"#/$defs/status/enum",keyword:"enum",params:{allowedValues: schema128.enum},message:"must be equal to one of the allowed values"}];
+validate54.errors = [{instancePath:instancePath+"/status",schemaPath:"#/$defs/status/enum",keyword:"enum",params:{allowedValues: schema130.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs8 === errors;
@@ -4478,7 +4524,7 @@ if(data.fails_total !== undefined){
 let data14 = data.fails_total;
 const _errs33 = errors;
 if((!(((typeof data14 == "number") && (!(data14 % 1) && !isNaN(data14))) && (isFinite(data14)))) && (data14 !== null)){
-validate54.errors = [{instancePath:instancePath+"/fails_total",schemaPath:"#/properties/fails_total/type",keyword:"type",params:{type: schema127.properties.fails_total.type},message:"must be integer,null"}];
+validate54.errors = [{instancePath:instancePath+"/fails_total",schemaPath:"#/properties/fails_total/type",keyword:"type",params:{type: schema129.properties.fails_total.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs33){
@@ -4519,8 +4565,8 @@ return errors === 0;
 }
 validate54.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema137 = {"type":"object","required":["runs","runs_omitted","stats"],"properties":{"runs":{"type":"array","maxItems":100,"items":{"$ref":"#/$defs/history_run"}},"runs_omitted":{"description":"Runs in the log that are not listed.","$ref":"#/$defs/count"},"stats":{"$ref":"#/$defs/history_stats"}},"additionalProperties":false};
-const schema138 = {"type":"object","required":["ts","run","kind","scope","verdict","ms","sha","dirty","profile","red","red_more"],"properties":{"ts":{"$ref":"#/$defs/time"},"run":{"type":"string"},"kind":{"description":"run: testing run, scripts/test.sh. ci: testing ci.","enum":["run","ci"]},"scope":{"description":"partial: a selection, no statement about the whole suite.","enum":["full","partial"]},"verdict":{"type":"string"},"ms":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"sha":{"$ref":"#/$defs/text_or_null"},"dirty":{"oneOf":[{"type":"null"},{"type":"boolean"}]},"profile":{"$ref":"#/$defs/text_or_null"},"red":{"description":"Ids of the red cases, at most 20.","type":"array","items":{"type":"string"}},"red_more":{"description":"Red cases not named.","$ref":"#/$defs/count"}},"additionalProperties":false};
+const schema139 = {"type":"object","required":["runs","runs_omitted","stats"],"properties":{"runs":{"type":"array","maxItems":100,"items":{"$ref":"#/$defs/history_run"}},"runs_omitted":{"description":"Runs in the log that are not listed.","$ref":"#/$defs/count"},"stats":{"$ref":"#/$defs/history_stats"}},"additionalProperties":false};
+const schema140 = {"type":"object","required":["ts","run","kind","scope","verdict","ms","sha","dirty","profile","red","red_more"],"properties":{"ts":{"$ref":"#/$defs/time"},"run":{"type":"string"},"kind":{"description":"run: testing run, scripts/test.sh. ci: testing ci.","enum":["run","ci"]},"scope":{"description":"partial: a selection, no statement about the whole suite.","enum":["full","partial"]},"verdict":{"type":"string"},"ms":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"sha":{"$ref":"#/$defs/text_or_null"},"dirty":{"oneOf":[{"type":"null"},{"type":"boolean"}]},"profile":{"$ref":"#/$defs/text_or_null"},"red":{"description":"Ids of the red cases, at most 20.","type":"array","items":{"type":"string"}},"red_more":{"description":"Red cases not named.","$ref":"#/$defs/count"}},"additionalProperties":false};
 
 function validate59(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4542,7 +4588,7 @@ return false;
 else {
 const _errs1 = errors;
 for(const key0 in data){
-if(!(func1.call(schema138.properties, key0))){
+if(!(func1.call(schema140.properties, key0))){
 validate59.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -4587,7 +4633,7 @@ if(data.kind !== undefined){
 let data2 = data.kind;
 const _errs7 = errors;
 if(!((data2 === "run") || (data2 === "ci"))){
-validate59.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema138.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate59.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema140.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -4600,7 +4646,7 @@ if(data.scope !== undefined){
 let data3 = data.scope;
 const _errs8 = errors;
 if(!((data3 === "full") || (data3 === "partial"))){
-validate59.errors = [{instancePath:instancePath+"/scope",schemaPath:"#/properties/scope/enum",keyword:"enum",params:{allowedValues: schema138.properties.scope.enum},message:"must be equal to one of the allowed values"}];
+validate59.errors = [{instancePath:instancePath+"/scope",schemaPath:"#/properties/scope/enum",keyword:"enum",params:{allowedValues: schema140.properties.scope.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs8 === errors;
@@ -4881,7 +4927,7 @@ return errors === 0;
 }
 validate59.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema144 = {"description":"The whole runs of the suite (scope full, kind run) of the period that ends at the last run, against the period before it. flaky: red in one whole run of a commit and not in another of the same commit.","type":"object","required":["period_days","n","green","red","previous","ms_median","ms_p90","days","flaky","red_top","red_since"],"properties":{"period_days":{"$ref":"#/$defs/count"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"previous":{"type":"object","required":["n","green","red"],"properties":{"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false},"ms_median":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"ms_p90":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"days":{"description":"The days of the period that have a run, oldest first; all runs, also partial ones.","type":"array","items":{"type":"object","required":["day","n","green","red"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"flaky":{"type":"array","items":{"type":"string"}},"red_top":{"type":"array","items":{"type":"object","required":["id","n"],"properties":{"id":{"type":"string"},"n":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"red_since":{"$ref":"#/$defs/time_or_null"}},"additionalProperties":false};
+const schema146 = {"description":"The whole runs of the suite (scope full, kind run) of the period that ends at the last run, against the period before it. flaky: red in one whole run of a commit and not in another of the same commit.","type":"object","required":["period_days","n","green","red","previous","ms_median","ms_p90","days","flaky","red_top","red_since"],"properties":{"period_days":{"$ref":"#/$defs/count"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"previous":{"type":"object","required":["n","green","red"],"properties":{"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false},"ms_median":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"ms_p90":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"days":{"description":"The days of the period that have a run, oldest first; all runs, also partial ones.","type":"array","items":{"type":"object","required":["day","n","green","red"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"flaky":{"type":"array","items":{"type":"string"}},"red_top":{"type":"array","items":{"type":"object","required":["id","n"],"properties":{"id":{"type":"string"},"n":{"$ref":"#/$defs/count"}},"additionalProperties":false}},"red_since":{"$ref":"#/$defs/time_or_null"}},"additionalProperties":false};
 
 function validate61(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4903,7 +4949,7 @@ return false;
 else {
 const _errs1 = errors;
 for(const key0 in data){
-if(!(func1.call(schema144.properties, key0))){
+if(!(func1.call(schema146.properties, key0))){
 validate61.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -5802,7 +5848,7 @@ return false;
 else {
 const _errs14 = errors;
 for(const key0 in data){
-if(!(func1.call(schema115.properties, key0))){
+if(!(func1.call(schema117.properties, key0))){
 validate52.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -6362,8 +6408,8 @@ return errors === 0;
 }
 validate52.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema157 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"manifest"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"files":{"type":"array","items":{"$ref":"#/$defs/file"}}},"additionalProperties":false};
-const schema165 = {"type":"object","required":["path","sha256","bytes"],"properties":{"path":{"description":"Relative to the export folder, forward slashes.","type":"string","pattern":"^(fleet|repos/[A-Za-z0-9_.-]+)\\.json$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bytes":{"$ref":"#/$defs/count"}},"additionalProperties":false};
+const schema159 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"manifest"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"files":{"type":"array","items":{"$ref":"#/$defs/file"}}},"additionalProperties":false};
+const schema167 = {"type":"object","required":["path","sha256","bytes"],"properties":{"path":{"description":"Relative to the export folder, forward slashes.","type":"string","pattern":"^(fleet|repos/[A-Za-z0-9_.-]+)\\.json$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bytes":{"$ref":"#/$defs/count"}},"additionalProperties":false};
 const pattern28 = new RegExp("^(fleet|repos/[A-Za-z0-9_.-]+)\\.json$", "u");
 const pattern29 = new RegExp("^[0-9a-f]{64}$", "u");
 
@@ -6493,7 +6539,7 @@ return false;
 else {
 const _errs1 = errors;
 for(const key0 in data){
-if(!(func1.call(schema157.properties, key0))){
+if(!(func1.call(schema159.properties, key0))){
 validate68.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -6777,7 +6823,7 @@ return errors === 0;
 }
 validate68.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema167 = {"description":"What the engine is and which versions of the contract it speaks (`testing call hello`), for a hub that asks it before its first question. It describes the engine, not a state: no form, rev or digest.","type":"object","required":["schema","plugin","kind","generated_at","engine","schemas","capabilities"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"hello"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"schemas":{"description":"The versions of testing-export this engine writes, as numbers.","type":"array","minItems":1,"items":{"type":"integer","minimum":1}},"capabilities":{"$ref":"#/$defs/capabilities"}},"additionalProperties":false};
+const schema169 = {"description":"What the engine is and which versions of the contract it speaks (`testing call hello`), for a hub that asks it before its first question. It describes the engine, not a state: no form, rev or digest.","type":"object","required":["schema","plugin","kind","generated_at","engine","schemas","capabilities"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"hello"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"schemas":{"description":"The versions of testing-export this engine writes, as numbers.","type":"array","minItems":1,"items":{"type":"integer","minimum":1}},"capabilities":{"$ref":"#/$defs/capabilities"}},"additionalProperties":false};
 
 function validate72(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -7039,7 +7085,7 @@ return errors === 0;
 }
 validate72.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema173 = {"description":"The findings of the last run of one repository in one document (`testing call finding --params`), for a hub that reads one document per question. No finding is an empty list. Never in an export folder.","type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","findings"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"findings"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"findings":{"description":"The findings, sorted by `fp`. Each is a document of `testing-finding/1` (its own schema, schemas/testing-finding/1/; contract/check.mjs checks the golden against it).","type":"array","items":{"type":"object","required":["schema","fp","kind"],"properties":{"schema":{"const":"testing-finding/1"},"fp":{"type":"string"},"kind":{"type":"string"}}}}},"additionalProperties":false};
+const schema175 = {"description":"The findings of the last run of one repository in one document (`testing call finding --params`), for a hub that reads one document per question. No finding is an empty list. Never in an export folder.","type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","findings"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"findings"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"findings":{"description":"The findings, sorted by `fp`. Each is a document of `testing-finding/1` (its own schema, schemas/testing-finding/1/; contract/check.mjs checks the golden against it).","type":"array","items":{"type":"object","required":["schema","fp","kind"],"properties":{"schema":{"const":"testing-finding/1"},"fp":{"type":"string"},"kind":{"type":"string"}}}}},"additionalProperties":false};
 
 function validate74(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -7061,7 +7107,7 @@ return false;
 else {
 const _errs1 = errors;
 for(const key0 in data){
-if(!(func1.call(schema173.properties, key0))){
+if(!(func1.call(schema175.properties, key0))){
 validate74.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -7417,7 +7463,7 @@ return errors === 0;
 }
 validate74.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-const schema182 = {"description":"The files of `TESTS/cases` of one repository that differ from its last commit (`testing call cases`), so that an editor can mark them without running git itself. Read from `git status` (read-only); a directory outside git gives an empty list. Only names below the folder, never an absolute path. Never in an export folder.","type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"cases"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"files":{"description":"The files that differ, sorted by `file`; a file not listed is as committed (or ignored). None is an empty list.","type":"array","items":{"type":"object","required":["file","state"],"properties":{"file":{"description":"The path below `TESTS/cases`, with `/` (`sign-in.case.json`, `flows/a.case.json`).","type":"string","minLength":1},"state":{"description":"Against the last commit: `modified` (differs, a conflict too), `new` (not in it: untracked or only added to the index), `deleted` (gone from the worktree or the index). A renamed file is its old name deleted and its new name new.","enum":["modified","new","deleted"]}},"additionalProperties":false}},"results":{"description":"The last result of each case below `TESTS/cases` that `testing sheets run` ran on this machine (`--all`, `--sheet`, `--list`), sorted by `file`; kept in the state directory, not in the repository, so it outlives the run and a restart of the client. A later run replaces the result of each case it ran. A case that never ran is not listed; none is an empty list. Missing in documents of an engine that does not keep results.","type":"array","items":{"type":"object","required":["file","id","status","ts","duration_ms"],"properties":{"file":{"description":"The path below `TESTS/cases`, with `/`, as in `files`.","type":"string","minLength":1},"id":{"description":"The id of the case (its result in the IR is `sheet:<id>`).","type":"string","minLength":1},"status":{"description":"`pass`, `fail`, or `skip` (it could not run here: a missing browser, a sheet that needs --live).","enum":["pass","fail","skip"]},"ts":{"$ref":"#/$defs/time"},"message":{"description":"The first line of the first failure (`fail`) or why it did not run (`skip`); redacted as every free text of the export form (no absolute path, no secret). Missing on `pass`.","type":"string"},"duration_ms":{"description":"How long the run of the case took, in milliseconds.","type":"integer","minimum":0}},"additionalProperties":false}}},"additionalProperties":false};
+const schema184 = {"description":"The files of `TESTS/cases` of one repository that differ from its last commit (`testing call cases`), so that an editor can mark them without running git itself. Read from `git status` (read-only); a directory outside git gives an empty list. Only names below the folder, never an absolute path. Never in an export folder.","type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"cases"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"files":{"description":"The files that differ, sorted by `file`; a file not listed is as committed (or ignored). None is an empty list.","type":"array","items":{"type":"object","required":["file","state"],"properties":{"file":{"description":"The path below `TESTS/cases`, with `/` (`sign-in.case.json`, `flows/a.case.json`).","type":"string","minLength":1},"state":{"description":"Against the last commit: `modified` (differs, a conflict too), `new` (not in it: untracked or only added to the index), `deleted` (gone from the worktree or the index). A renamed file is its old name deleted and its new name new.","enum":["modified","new","deleted"]}},"additionalProperties":false}},"results":{"description":"The last result of each case below `TESTS/cases` that `testing sheets run` ran on this machine (`--all`, `--sheet`, `--list`), sorted by `file`; kept in the state directory, not in the repository, so it outlives the run and a restart of the client. A later run replaces the result of each case it ran. A case that never ran is not listed; none is an empty list. Missing in documents of an engine that does not keep results.","type":"array","items":{"type":"object","required":["file","id","status","ts","duration_ms"],"properties":{"file":{"description":"The path below `TESTS/cases`, with `/`, as in `files`.","type":"string","minLength":1},"id":{"description":"The id of the case (its result in the IR is `sheet:<id>`).","type":"string","minLength":1},"status":{"description":"`pass`, `fail`, or `skip` (it could not run here: a missing browser, a sheet that needs --live).","enum":["pass","fail","skip"]},"ts":{"$ref":"#/$defs/time"},"message":{"description":"The first line of the first failure (`fail`) or why it did not run (`skip`); redacted as every free text of the export form (no absolute path, no secret). Missing on `pass`.","type":"string"},"duration_ms":{"description":"How long the run of the case took, in milliseconds.","type":"integer","minimum":0}},"additionalProperties":false}}},"additionalProperties":false};
 
 function validate76(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -7439,7 +7485,7 @@ return false;
 else {
 const _errs1 = errors;
 for(const key0 in data){
-if(!(func1.call(schema182.properties, key0))){
+if(!(func1.call(schema184.properties, key0))){
 validate76.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -7746,7 +7792,7 @@ if(data15.state !== undefined){
 let data17 = data15.state;
 const _errs42 = errors;
 if(!(((data17 === "modified") || (data17 === "new")) || (data17 === "deleted"))){
-validate76.errors = [{instancePath:instancePath+"/files/" + i1+"/state",schemaPath:"#/properties/files/items/properties/state/enum",keyword:"enum",params:{allowedValues: schema182.properties.files.items.properties.state.enum},message:"must be equal to one of the allowed values"}];
+validate76.errors = [{instancePath:instancePath+"/files/" + i1+"/state",schemaPath:"#/properties/files/items/properties/state/enum",keyword:"enum",params:{allowedValues: schema184.properties.files.items.properties.state.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid12 = _errs42 === errors;
@@ -7853,7 +7899,7 @@ if(data19.status !== undefined){
 let data22 = data19.status;
 const _errs52 = errors;
 if(!(((data22 === "pass") || (data22 === "fail")) || (data22 === "skip"))){
-validate76.errors = [{instancePath:instancePath+"/results/" + i2+"/status",schemaPath:"#/properties/results/items/properties/status/enum",keyword:"enum",params:{allowedValues: schema182.properties.results.items.properties.status.enum},message:"must be equal to one of the allowed values"}];
+validate76.errors = [{instancePath:instancePath+"/results/" + i2+"/status",schemaPath:"#/properties/results/items/properties/status/enum",keyword:"enum",params:{allowedValues: schema184.properties.results.items.properties.status.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid14 = _errs52 === errors;

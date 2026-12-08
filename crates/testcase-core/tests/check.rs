@@ -177,7 +177,7 @@ fn the_head_of_a_case_is_checked_field_by_field() {
     );
     assert_eq!(
         got.problems[1].to_string(),
-        "t.case.json: engine: must be rpc, browser, webview, desktop or manual"
+        "t.case.json: engine: must be rpc, pty, browser, webview, desktop or manual"
     );
     assert!(!got.canonical);
     // an rpc case without steps

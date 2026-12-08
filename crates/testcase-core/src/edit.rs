@@ -335,7 +335,7 @@ mod tests {
         assert!(for_engine(&catalog, "nope").is_none());
         assert_eq!(
             browser["engines"],
-            json!(["rpc", "browser", "webview", "desktop", "manual"])
+            json!(["rpc", "pty", "browser", "webview", "desktop", "manual"])
         );
     }
 }

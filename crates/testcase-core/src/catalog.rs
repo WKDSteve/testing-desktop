@@ -183,7 +183,7 @@ mod tests {
         assert_eq!(fill.fields, ["fill", "value", "note"]);
         assert!(fill.field("value").unwrap().required);
         assert!(c.actions().contains(&"keys"));
-        assert_eq!(c.engines, ["rpc", "browser", "webview", "desktop"]);
+        assert_eq!(c.engines, ["rpc", "pty", "browser", "webview", "desktop"]);
         let wait = c.steps.iter().find(|s| s.action == "wait").unwrap();
         let w = wait.field("wait").unwrap();
         assert_eq!((w.kind_in("rpc"), w.kind_in("desktop")), ("lua", "want"));

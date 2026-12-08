@@ -39,12 +39,12 @@
     return key in DICTIONARIES.en ? (key as Key) : null;
   }
 
-  // The start with the login, the same state as the tile of hub-desktop; only where there is one to switch.
+  // The start with the login, the same state as the tile of hub-desktop; only where there is one to switch (a section
+  // of the tab Options).
   const login = $derived<MenuItem[]>(
     app.autostart === null
       ? []
       : [
-          { kind: 'separator' },
           { kind: 'check', label: t('menu.autostart'), checked: app.autostart, onselect: () => void app.toggleAutostart() },
           ...(app.autostartFailed ? [{ kind: 'info' as const, label: t('notice.autostart_failed') }] : []),
         ],
@@ -86,7 +86,8 @@
   {app}
   {t}
   {logo}
-  help={[...login, ...about]}
+  help={about}
+  behavior={login}
   signOut={app.phase !== 'starting' && app.phase !== 'needs_pairing' ? () => void app.signOut() : undefined}
 >
   {#if app.phase === 'ready'}

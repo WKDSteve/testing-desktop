@@ -1,11 +1,13 @@
 <script lang="ts">
-  // The frame of both pages (the hub's and the web variant's): the bar with the mark and the menus, the palette and its
-  // key, and the content. What is only one page's comes in: the mark, the lines of the help menu and the content.
+  // The frame of both pages (the hub's and the web variant's): the bar with the mark and the menus (View, Options,
+  // Help), the palette and its key, and the content. What is only one page's comes in: the mark, the lines of the help
+  // menu, the behavior of the hub and the content.
   import { defaultKeymap, resolveKey, type ChordState } from 'appkit-ui/keymap';
   import MenuBar, { type Menu, type MenuItem } from 'appkit-ui/MenuBar.svelte';
   import type { Snippet } from 'svelte';
   import type { Key } from '../lib/i18n';
   import type { Reader } from '../lib/reader.svelte';
+  import { shownView, viewMenu, type ViewId } from '../lib/viewTabMenu';
   import Palette from './Palette.svelte';
 
   let {
@@ -13,6 +15,7 @@
     t,
     logo,
     help,
+    behavior = [],
     signOut,
     children,
   }: {
@@ -20,21 +23,45 @@
     t: (key: Key, params?: Record<string, string | number>) => string;
     logo: string;
     help: MenuItem[];
+    /** What the hub does by itself (the start with the login): a section of the tab Options; none in the web variant. */
+    behavior?: MenuItem[];
     /** Only a page with a session of a hub has one: the button that ends it. */
     signOut?: () => void;
     children: Snippet;
   } = $props();
 
+  // The tab View holds the views only (viewTabMenu.ts): the overview flat, the stepped run and the release in a
+  // submenu where the page has them. Its title names the view shown (`current`); a repository's page is none of them.
+  const VIEW_WORDS: Record<ViewId, Key> = { overview: 'menu.overview', step: 'menu.step', release: 'menu.release' };
+  const shown = $derived(shownView(app));
+  function viewItem(id: ViewId): MenuItem {
+    const open: Record<ViewId, () => void> = {
+      overview: () => app.close(),
+      step: () => app.showStep(),
+      release: () => app.showRelease(),
+    };
+    return { kind: 'radio', label: t(VIEW_WORDS[id]), checked: shown === id, onselect: open[id] };
+  }
+  const viewItems = $derived<MenuItem[]>(
+    viewMenu({ can: (need) => need === 'step' && app.hasStep }).map((entry) => {
+      if (entry.kind === 'section') return { kind: 'section', label: t(`menu.sec.${entry.group}` as Key) };
+      if (entry.kind === 'view') return viewItem(entry.id);
+      return { kind: 'submenu', label: t(`menu.sub.${entry.group}` as Key), items: entry.views.map(viewItem) };
+    }),
+  );
+
+  // The tab Options (no tab of its own for the display, decision D1 of the concept): what the overview shows, what the
+  // hub does by itself (the start with the login, where there is one), and reading the page again.
   const menus = $derived<Menu[]>([
+    { id: 'view', label: t('menu.view'), current: shown === null ? null : t(VIEW_WORDS[shown]), items: viewItems },
     {
-      id: 'view',
-      label: t('menu.view'),
+      id: 'options',
+      label: t('menu.options'),
       items: [
-        { kind: 'radio', label: t('menu.overview'), checked: app.openKey === null && !app.stepView && !app.releaseView, onselect: () => app.close() },
-        ...(app.hasStep ? [{ kind: 'radio' as const, label: t('menu.step'), checked: app.stepView, onselect: () => app.showStep() }] : []),
-        ...(app.hasStep ? [{ kind: 'radio' as const, label: t('menu.release'), checked: app.releaseView, onselect: () => app.showRelease() }] : []),
+        { kind: 'section', label: t('menu.sec.appearance') },
         { kind: 'check', label: t('fleet.only_red'), checked: app.onlyRed, onselect: () => (app.onlyRed = !app.onlyRed) },
-        { kind: 'separator' },
+        ...(behavior.length > 0 ? [{ kind: 'section' as const, label: t('menu.sec.behavior') }, ...behavior] : []),
+        { kind: 'section', label: t('menu.sec.page') },
         { kind: 'action', label: t('menu.reload'), onselect: () => void app.reload() },
       ],
     },
@@ -66,7 +93,7 @@
 <header>
   <span class="brand" translate="no"><img src={logo} alt="" width="20" height="20" />{t('app.title')}</span>
   {#if app.phase === 'ready'}
-    <MenuBar {menus} label={t('menu.label')} />
+    <MenuBar {menus} label={t('menu.label')} labels={{ submenuCurrent: t('menu.current') }} />
   {/if}
   {#if signOut}
     <button type="button" class="sign-out" onclick={signOut}>{t('session.sign_out')}</button>

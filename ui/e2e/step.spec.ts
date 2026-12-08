@@ -4,6 +4,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
+import { chooseView } from './menu';
 
 // A test sheet step by step, against the real hub and the real engine (e2e/hub.ts): the sheet of alpha.nvim runs in a
 // child editor nobody sees, the page shows its steps, runs them on request and shows what each left. The page asks
@@ -133,8 +134,7 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   // Back to the repository, and the run is still there to look at through the menu.
   await page.getByRole('button', { name: /Back to the repository/ }).click();
   await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible();
-  await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click();
-  await page.getByRole('menu').getByRole('menuitemradio', { name: 'Step by step' }).click();
+  await chooseView(page, 'Step by step');
   await expect(page.getByRole('heading', { name: /alpha smoke/ })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('finished: pass');
 

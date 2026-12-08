@@ -115,8 +115,8 @@ the tile **Testing**: one click starts it and opens it.
 `testing-desktop link` without a running hub says so and names `testing-desktop open`, which starts it and opens the
 page in one go.
 
-Whether the hub starts with your login is one state, switched in three places that always show the same: the Help
-menu of the page (**Start with the login**, on the PC only, never on a phone), `testing-hub autostart on|off|status`
+Whether the hub starts with your login is one state, switched in three places that always show the same: the menu
+**Options › Behavior › Start with the login** of the page (on the PC only, never on a phone), `testing-hub autostart on|off|status`
 and the menu of the tile in hub-desktop. While hub-desktop starts with your login it starts the hub
 (`start_with_hub` of its settings), and the hub stays without a page; otherwise the hub has its own login entry.
 
@@ -135,6 +135,13 @@ for its repository when the pointer rests on it, for example "The last CI run of
 screen reader reads the sentence after the word. A field of a form (a search, a filter, the file of a run, the period of
 the history, a note) explains what it takes in a small popup when the pointer rests on it, when the keyboard moves the
 focus to it and when a finger taps it.
+
+The menu bar has three menus, as in tasks-desktop. **View** holds the views only: **All repositories**, and on the hub
+the submenu **Runs and release** with **Step by step** and **Release a commit for the runner…** (the web variant has
+neither, so it shows the overview alone); the menu's name says which view is shown ("View, current: All
+repositories"), and so does a submenu. **Options** holds **Appearance** (**Only red**), **Behavior** (**Start with the
+login**, on the PC only; it was in **Help** before) and **Page** (**Read again**). **Help** names the keys, the engine and
+what the hub reads. The keys stay as they were: Ctrl+K opens the palette, and the addresses of the page did not change.
 
 ### A run through testing.nvim
 
@@ -231,7 +238,7 @@ the view says that the sheet starts; a start the hub refuses says why in the sam
 A failed step pauses so you can look at it; a browser sheet opens its window beside the page. The run writes no state
 and no snapshot. What testing.nvim refuses (the workstation rule, a root that is not trusted), the page shows with the
 reason: trust comes from `TESTING_TRUST_ROOTS` of the hub's environment, as in a terminal. Leaving the page (the menu
-**View › All repositories**) does not end the run; **View › Step by step** comes back to it, and the hub's own stop
+**View › All repositories**) does not end the run; **View › Runs and release › Step by step** comes back to it, and the hub's own stop
 ends it.
 
 ### Test cases of the editor
@@ -358,8 +365,8 @@ line. The PC only.
 ### Releasing a commit for the runner
 
 The runner guard of testing.nvim keeps foreign code off a self-hosted runner: a job of a public repository runs only
-for a commit you released (`docs/RUNNER-GUARD.md` of testing.nvim). A job it refused shows as a red CI run. **View ›
-Release a commit for the runner…** (or **Release a commit…** on the page of a repository whose CI run failed) walks
+for a commit you released (`docs/RUNNER-GUARD.md` of testing.nvim). A job it refused shows as a red CI run. **View › Runs
+and release › Release a commit for the runner…** (or **Release a commit…** on the page of a repository whose CI run failed) walks
 through the steps of `testing ci release`, the same as in a terminal:
 
 1. **Repository**: the repositories of the fleet that GitHub knows and those on the guard's list, a red CI first.

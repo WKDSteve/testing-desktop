@@ -163,6 +163,9 @@ test('a red CI run names the command that releases its commit, to copy; the page
   await expect(page.getByRole('button', { name: /Release/ })).toHaveCount(0);
   await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click();
   await expect(page.getByRole('menu').getByRole('menuitemradio', { name: /Release a commit/ })).toHaveCount(0);
+  // Neither a stepped run nor a release here: the tab View holds the overview alone, without the submenu of the runs.
+  await expect(page.getByRole('menu').getByRole('menuitemradio')).toHaveText(['All repositories']);
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: /^Runs and release/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   // A repository whose CI is green names none.
   await page.getByRole('button', { name: /All repositories/ }).click();

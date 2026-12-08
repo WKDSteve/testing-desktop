@@ -3,6 +3,7 @@ import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
+import { chooseView } from './menu';
 
 // The release assistant for the runner guard, on the page of the real hub. Its first step is the real engine's (an
 // empty list, no GitHub: nothing to release). The other steps need GitHub, so the hub's answers for them are stood in
@@ -154,8 +155,7 @@ async function openAssistant(page: Page): Promise<void> {
   await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
-  await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click();
-  await page.getByRole('menu').getByRole('menuitemradio', { name: 'Release a commit for the runner…' }).click();
+  await chooseView(page, 'Release a commit for the runner…');
   await expect(page.getByRole('heading', { name: 'Release a commit for the runner', level: 1 })).toBeVisible();
 }
 
@@ -292,8 +292,7 @@ test('a release the hub refuses stays at the question and says why; one whose re
   await page.unroute(`**${API}**`);
   await standIn(page, { rerunFails: true });
   await page.getByRole('button', { name: /All repositories/ }).click();
-  await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click();
-  await page.getByRole('menu').getByRole('menuitemradio', { name: 'Release a commit for the runner…' }).click();
+  await chooseView(page, 'Release a commit for the runner…');
   await walk();
   await expect(page.getByRole('heading', { name: 'Result' })).toBeVisible();
   await expect(page.getByText('released', { exact: true })).toBeVisible();

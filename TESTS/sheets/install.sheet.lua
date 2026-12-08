@@ -20,7 +20,7 @@ return {
     },
     { ask = "The Start menu has the entry Testing, and it starts the hub and opens the page?" },
     {
-      ask = "testing-hub autostart status says on, and the Help menu of the page shows Start with the login"
+      ask = "testing-hub autostart status says on, and the Options menu of the page shows Start with the login"
         .. " switched on?",
     },
     { ask = "After a sign-out and a new login the hub runs without a window, and testing-hub link prints a link?" },

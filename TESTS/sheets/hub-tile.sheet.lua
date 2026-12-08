@@ -15,7 +15,7 @@ return {
     { ask = "One click on the tile starts the hub and opens the page, paired, without a second click?" },
     { ask = "A second click while the hub runs opens the page again and starts no second hub?" },
     {
-      ask = "The menu of the tile switches Start with the login, and the Help menu of the page and"
+      ask = "The menu of the tile switches Start with the login, and the Options menu of the page and"
         .. " testing-hub autostart status show the same state right after?",
     },
   },

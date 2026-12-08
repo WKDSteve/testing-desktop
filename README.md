@@ -209,7 +209,7 @@ that only asks who runs on the port does not keep the hub alive.
 
 It stays when you gave it an order to, or while it has work:
 
-- it starts with your login (`testing-hub autostart on`, the switch in the Help menu or the one of its tile in
+- it starts with your login (`testing-hub autostart on`, the switch in the Options menu or the one of its tile in
   hub-desktop), or hub-desktop started it with itself at the login,
 - a phone is paired (`testing-desktop phone list`): the phone reaches the hub when no page is open on the PC,
 - `config.json` says `"keep_running": true` (read when the ten minutes are over, so it acts without a restart),

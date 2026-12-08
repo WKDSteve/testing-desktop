@@ -9,8 +9,29 @@
 
 local FLEET = 'section[aria-labelledby="fleet-heading"] > .scroll tbody'
 local ROWS = "document.querySelectorAll('" .. FLEET .. " tr')"
--- the sentence of the local cell of the red row, shown beside the word (`::after` of `.tip`, Tip.svelte)
+-- the word of the local cell of the red row (Tip.svelte); its sentence shows in the hint popup of the page
 local LOCAL_TIP = FLEET .. " tr.red td .tip"
+-- the word of the last cell of the last row: the table scrolls sideways, which clips downwards too
+local LAST_TIP = FLEET .. " tr:last-child td:last-child .tip"
+local POPUP = "document.getElementById('hint-tip')"
+
+-- The popup shows the sentence of the word `sel`, whole: inside the window and inside every element around it that
+-- clips what overflows it.
+local function sentence_whole(sel)
+  return "(() => { const w = document.querySelector('"
+    .. sel
+    .. "'); const t = "
+    .. POPUP
+    .. "; if (!w || !t || t.hidden || !t.textContent.includes(w.dataset.hint)) return false;"
+    .. " const r = t.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return false;"
+    .. " const inside = (b) => r.left >= b.left - 1 && r.top >= b.top - 1 && r.right <= b.right + 1"
+    .. " && r.bottom <= b.bottom + 1;"
+    .. " if (!inside({ left: 0, top: 0, right: innerWidth, bottom: innerHeight })) return false;"
+    .. " for (let up = t.parentElement; up && up !== document.documentElement; up = up.parentElement) {"
+    .. " const s = getComputedStyle(up); if ((s.overflowX !== 'visible' || s.overflowY !== 'visible')"
+    .. " && !inside(up.getBoundingClientRect())) return false; }"
+    .. " return t.scrollHeight <= t.clientHeight + 1; })()"
+end
 local CASES = "document.querySelectorAll('ol.cases > li')"
 
 return {
@@ -27,28 +48,20 @@ return {
     { open = "${link}", note = "the pairing link the hub printed" },
     { wait = ROWS .. ".length === 2", timeout = 30000, note = "paired: the two repositories of the fixture" },
 
-    -- the word of a cell, explained on hover: the sentence shows beside it and is read out after it
-    {
-      expect = "getComputedStyle(document.querySelector('" .. LOCAL_TIP .. "'), '::after').display === 'none'",
-      note = "no sentence before the pointer is there",
-    },
+    -- the word of a cell, explained on hover: the sentence shows whole in the popup and is read out after it
+    { expect = POPUP .. ".hidden", note = "no sentence before the pointer is there" },
     { hover = LOCAL_TIP, note = "the pointer on the local result of alpha.nvim" },
-    {
-      wait = "(() => { const s = getComputedStyle(document.querySelector('"
-        .. LOCAL_TIP
-        .. "'), '::after'); return s.display !== 'none' && s.content.length > 2; })()",
-      timeout = 5000,
-      note = "the sentence that explains the word",
-    },
+    { wait = sentence_whole(LOCAL_TIP), timeout = 5000, note = "the sentence that explains the word, whole" },
     {
       expect = "document.querySelector('" .. LOCAL_TIP .. " .sr').textContent.trim().length > 2",
       note = "and the same sentence for a screen reader",
     },
     { shot = "word-on-hover" },
-    {
-      ask = "Can the sentence on hover be read whole, or does the edge of the table cut it off (a table of two rows)?",
-    },
+    { hover = LAST_TIP, note = "the pointer on the last cell of the last row (a table of two rows)" },
+    { wait = sentence_whole(LAST_TIP), timeout = 5000, note = "its sentence is not cut off by the edge of the table" },
+    { shot = "word-on-hover-last-row" },
     { hover = "header .brand", note = "the pointer away" },
+    { wait = POPUP .. ".hidden", timeout = 5000, note = "the sentence goes with the pointer" },
 
     -- the repository: its name, its red case with file, line and what failed
     { click = FLEET .. " tr.red th button.link", note = "alpha.nvim" },

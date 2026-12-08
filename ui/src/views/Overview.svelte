@@ -77,9 +77,9 @@
                   {/if}
                 </Tip>
               </td>
-              {#each SYSTEMS as system, at (system)}
+              {#each SYSTEMS as system (system)}
                 <td>
-                  <Tip text={tipText(ciTip(row, system))} end={at > 0}>
+                  <Tip text={tipText(ciTip(row, system))}>
                     {#if row.run === null}
                       <span class="muted">{t('ci.not_asked')}</span>
                     {:else}

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixture';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 import AxeBuilder from '@axe-core/playwright';
@@ -33,6 +34,25 @@ async function watch(page: Page): Promise<{ errors: string[]; foreign: string[];
   return { errors, foreign, fleetReads: () => reads };
 }
 
+/**
+ * Whether an element is seen whole: its box lies in the window and in the box of every element around it that clips
+ * what overflows it (an `overflow` other than `visible`).
+ */
+async function wholeInView(el: Locator): Promise<boolean> {
+  return el.evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return false;
+    const inside = (b: { left: number; top: number; right: number; bottom: number }) =>
+      r.left >= b.left - 1 && r.top >= b.top - 1 && r.right <= b.right + 1 && r.bottom <= b.bottom + 1;
+    if (!inside({ left: 0, top: 0, right: innerWidth, bottom: innerHeight })) return false;
+    for (let up = node.parentElement; up && up !== document.documentElement; up = up.parentElement) {
+      const s = getComputedStyle(up);
+      if ((s.overflowX !== 'visible' || s.overflowY !== 'visible') && !inside(up.getBoundingClientRect())) return false;
+    }
+    return true;
+  });
+}
+
 // Its waits for the real engine have the patience of e2e/patience.ts.
 test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });
 
@@ -56,21 +76,31 @@ test('the overview shows the released repositories, red first, and leaves the pr
   // The CI was not asked by this hub: it says so instead of showing a state.
   await expect(page.getByRole('row', { name: /beta\.nvim/ })).toContainText('not asked');
 
-  // The word of a cell is explained for its repository: on hover as a sentence, and to a screen reader after the word.
+  // The word of a cell is explained for its repository: on hover as a sentence (the hint popup of the page), and to a
+  // screen reader after the word.
   const cell = page.getByRole('row', { name: /alpha\.nvim/ }).getByRole('cell').first();
   const tip = cell.locator('.tip');
   const sentence = 'The last local run of alpha.nvim is red: 1 failed (failures, errors, time-outs and crashes).';
-  await expect(tip).toHaveAttribute('data-tip', sentence);
+  await expect(tip).toHaveAttribute('data-hint', sentence);
   await expect(cell).toContainText(sentence);
-  const shownTip = () => tip.evaluate((el) => getComputedStyle(el, '::after').display);
-  expect(await shownTip()).toBe('none');
+  const popup = page.locator('#hint-tip');
+  await expect(popup).toBeHidden();
   await tip.hover();
-  expect(await shownTip()).toBe('block');
+  await expect(popup).toHaveText(sentence);
+  expect(await wholeInView(popup)).toBe(true);
   await page.getByRole('heading', { name: 'Repositories' }).hover();
-  await expect(page.getByRole('row', { name: /beta\.nvim/ }).locator('.tip').nth(1)).toHaveAttribute(
-    'data-tip',
-    'GitHub was not asked about beta.nvim: no token, or switched off (see Help).',
-  );
+  await expect(popup).toBeHidden();
+
+  // The last cell of the last row: the table scrolls sideways (`overflow-x: auto`), which clips downwards too; the
+  // sentence is read whole all the same, inside the window.
+  const last = page.getByRole('row', { name: /beta\.nvim/ }).locator('.tip').last();
+  const notAsked = 'GitHub was not asked about beta.nvim: no token, or switched off (see Help).';
+  await expect(last).toHaveAttribute('data-hint', notAsked);
+  await last.hover();
+  await expect(popup).toHaveText(notAsked);
+  expect(await wholeInView(popup)).toBe(true);
+  await page.getByRole('heading', { name: 'Repositories' }).hover();
+  await expect(popup).toBeHidden();
 
   // A read of the fleet is one read: nothing asks again by itself.
   const before = seen.fleetReads();

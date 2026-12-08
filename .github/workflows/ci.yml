@@ -228,8 +228,10 @@ jobs:
       # the one dictionary every page loads; the hub's page itself did not change.
       # 2026-12-07, 395 -> 410 kB: 401 kB with the targets of a module picked from a scan. 389 -> 401 kB: 9 kB in the
       # editor's own chunks (loaded when it opens), 3 kB at the start, its words in the one dictionary (i18n.ts).
+      # 2026-12-08, 410 -> 420 kB: 406.8 -> 410.9 kB with the question of a run a link asks for (`open --run`), +4.1 kB:
+      # the dialog RunOffer, lib/runlink.ts, its words in English and German, the states of the offer in app.svelte.ts.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 410
+        run: python3 ../tools/check-dist-size.py dist --budget 420
       - id: mobile_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm mobile:build

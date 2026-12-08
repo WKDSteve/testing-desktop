@@ -80,7 +80,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        uses: WKDSteve/appkit/ci-kit/plan@a70122546e91554d4308f435034456ea71721cb0 # v0.100.0
+        uses: WKDSteve/appkit/ci-kit/plan@8568030f33b46f9b7bbc4e1d394e2d932d625092 # v0.101.0
         with:
           full: ${{ inputs.full }}
           token: ${{ github.token }}
@@ -100,7 +100,7 @@ jobs:
           persist-credentials: false
       # The shape of this workflow (appkit ci-kit/check, from the pinned kit): every action on a commit, the kit on one,
       # plan first and read by every job, every job of .github/ci-plan.txt present, no always().
-      - uses: WKDSteve/appkit/ci-kit/check@a70122546e91554d4308f435034456ea71721cb0 # v0.100.0
+      - uses: WKDSteve/appkit/ci-kit/check@8568030f33b46f9b7bbc4e1d394e2d932d625092 # v0.101.0
       - if: ${{ !cancelled() }}
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
@@ -159,12 +159,12 @@ jobs:
           persist-credentials: false
       - id: lock-age
         if: ${{ !cancelled() }}
-        uses: WKDSteve/appkit/ci-kit/lock-age@a70122546e91554d4308f435034456ea71721cb0 # v0.100.0
+        uses: WKDSteve/appkit/ci-kit/lock-age@8568030f33b46f9b7bbc4e1d394e2d932d625092 # v0.101.0
         with:
           min-days: "7"
       - id: lock-age-mobile
         if: ${{ !cancelled() }}
-        uses: WKDSteve/appkit/ci-kit/lock-age@a70122546e91554d4308f435034456ea71721cb0 # v0.100.0
+        uses: WKDSteve/appkit/ci-kit/lock-age@8568030f33b46f9b7bbc4e1d394e2d932d625092 # v0.101.0
         with:
           min-days: "7"
           lock: mobile/Cargo.lock
@@ -264,7 +264,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The Neovim of tools/nvim.lock, checked by its SHA256 before anything of it is used.
       - name: Neovim of tools/nvim.lock
-        uses: WKDSteve/appkit/ci-kit/nvim@a70122546e91554d4308f435034456ea71721cb0 # v0.100.0
+        uses: WKDSteve/appkit/ci-kit/nvim@8568030f33b46f9b7bbc4e1d394e2d932d625092 # v0.101.0
       # The pins must exist: a typo in engine.lock fails here, not later. Full clones: the test of the golden documents
       # reads them from the pinned commit (tests/golden_copy.rs).
       # tasks.nvim too: with it the engine writes a task's block in tests/engine.rs (TASKS_NVIM_DIR of this job).
@@ -371,7 +371,7 @@ jobs:
         run: npm install --global "pnpm@${PNPM_VERSION}"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Neovim of tools/nvim.lock
-        uses: WKDSteve/appkit/ci-kit/nvim@a70122546e91554d4308f435034456ea71721cb0 # v0.100.0
+        uses: WKDSteve/appkit/ci-kit/nvim@8568030f33b46f9b7bbc4e1d394e2d932d625092 # v0.101.0
       - name: Fetch the pinned engine (testing.nvim), lib.nvim and tasks.nvim
         run: |
           commit="$(sed -n 's/^commit *= *//p' engine.lock)"

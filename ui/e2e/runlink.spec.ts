@@ -58,6 +58,8 @@ test('a link pairs the tab, asks whether to run the spec files it names, and run
   await expect(question).toContainText('A link asks to run the spec files of alpha.nvim whose name holds "alpha".');
   // the code and the run left the address; nothing was started by the link
   await expect.poll(() => new URL(page.url()).hash).toBe('');
+  // and the history: the entry of the link was replaced, not followed by one (the blank tab, then the page)
+  expect(await page.evaluate(() => history.length)).toBe(2);
   expect(seen.starts).toEqual([]);
   // the safe answer has the focus
   await expect(page.getByRole('button', { name: 'Do not start' })).toBeFocused();
@@ -97,6 +99,13 @@ test('a run a link asks for is dropped with "Do not start" and with Esc, and not
   await page.evaluate((k) => (window.location.hash = `run=${k}&file=alpha`), key);
   await expect(question).toContainText('whose name holds "alpha"');
   await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  // the entry the link made is the one the page replaced: back and forth, no run is in the history either
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  await page.goBack();
+  expect(page.url()).not.toMatch(/run=|file=|pair=/);
+  await page.goForward();
+  expect(page.url()).not.toMatch(/run=|file=|pair=/);
   await expect(question).toHaveCount(0);
   expect(seen.starts).toEqual([]);
   expect(seen.errors).toEqual([]);

@@ -15,6 +15,10 @@ local stage = function(n)
   ):format(n)
 end
 
+-- the entry of the assistant in the open submenu of the runs, by its word, in English or German
+local RELEASE_ITEM = "[...document.querySelectorAll('.mb-subpopup [role=menuitemradio]')]"
+  .. ".find((b) => /runner/i.test(b.textContent))"
+
 return {
   id = "testing-desktop.release-assistant",
   feature = "testing-desktop.runner-release",
@@ -33,15 +37,21 @@ return {
       note = "paired, and the page is ready: the bar has its menus",
     },
     { click = 'button.mb-trigger[data-for="view"]', note = "the menu View" },
+    -- the assistant sits in the submenu Runs and release of View (ui/src/lib/viewTabMenu.ts), shown only where the
+    -- hub runs steps; its entry is found by the word both languages share ("… for the runner…", "… für den Runner …"),
+    -- not by its place in the list
     {
-      wait = "document.querySelectorAll('.mb-popup [role=menuitemradio]').length >= 3",
+      wait = "document.querySelector('.mb-popup button.mb-parent[aria-haspopup=menu]') !== null",
       timeout = 10000,
-      note = "the hub runs steps: the assistant is offered",
+      note = "the hub runs steps: the submenu of the runs is offered",
     },
+    { click = ".mb-popup button.mb-parent[aria-haspopup=menu]", note = "the submenu Runs and release" },
     {
-      expect = "(document.querySelectorAll('.mb-popup [role=menuitemradio]')[2].click(), true)",
-      note = "Release a commit for the runner…",
+      wait = RELEASE_ITEM .. " !== undefined",
+      timeout = 10000,
+      note = "the assistant is offered in it",
     },
+    { expect = "(" .. RELEASE_ITEM .. ".click(), true)", note = "Release a commit for the runner…" },
     { wait = "document.getElementById('release-heading') !== null", timeout = 10000 },
 
     -- 1. The repository: what the engine names (the stand-in: two), each with what the list says of it

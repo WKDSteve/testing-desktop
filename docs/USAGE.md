@@ -86,6 +86,7 @@ What is missing, the page says. `about` says where each setting came from, never
 ```
 testing-desktop                 start the hub when it does not run, and open the page
 testing-desktop open            the same: open the page, starting the hub first when needed
+testing-desktop open --run <key> [--file <file>]  the same, and the page asks whether to start that run
 testing-desktop start [--open]  run the hub in the background (log in the config folder)
 testing-desktop stop | quit     end it
 testing-desktop restart         stop, then start
@@ -171,6 +172,36 @@ names. The routes, for a program that starts a run (the central hub, tasks mobil
 started (its child editors, what those started), and the run reads as "stopped". Nothing is asked first (decided
 2026-11-14, as the abort of a stepped run), and there is no gentle end to wait for: `testing run` takes no command while it runs. The same happens when the hub stops and
 after five hours. What a run that ended by itself left behind is left alone.
+
+#### A run another app asks for (a link)
+
+Another app (hub-desktop) never calls these routes: it holds no session of this hub and never reads its secret. It
+asks for a run by opening the page with the run in the link, and the page asks the person; only **Start the run**
+starts it, through `POST /api/testing/run/start`, the same as the button of the repository. A link alone never starts
+anything.
+
+The app runs the command, never builds the link itself (the pairing code in it is this hub's):
+
+```
+testing-desktop open --run <key> [--file <file>]
+```
+
+It starts the hub when needed, as `open` does, and opens the page with the run after the pairing code:
+
+```
+http://127.0.0.1:17618/#pair=<code>&run=alpha.nvim-356bf237c7fc&file=core
+```
+
+- `run`: the key of a repository of the fleet (`<name>-<12 hex digits>`, the `key` of `GET /api/testing/fleet` and of
+  the export). The page asks only when the fleet it reads has the key.
+- `file` (optional): a part of a spec file name, as `POST /api/testing/run/start` takes it (letters, digits, `_ - . /`,
+  not starting with `- . /`, no `..`, at most 100 characters). Without it the question is about the whole suite.
+
+The command refuses a key or a file part of another form (exit code 2) before it starts anything. The page drops the
+whole link when `run` or `file` has another form (a `file` it cannot read is never taken as "the suite"), and ignores
+any other part. The run and the pairing code leave the address at once. A link that changes only the fragment of an
+open tab (pasted, or a second one) asks again; a later question replaces one that was not answered. **Do not start**
+has the focus, and Esc drops the question too.
 
 ### The result of a task's sheets in the task
 

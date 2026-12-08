@@ -579,15 +579,85 @@ pub async fn open() -> Result<String, String> {
     Ok(format!("http://127.0.0.1:{}/#pair={code}", record.port))
 }
 
+/// A run another app asks for (`open --run <key> [--file <file>]`, from hub-desktop): the key of a repository of the
+/// fleet and, if given, a part of a spec file name, each in the form `POST /api/testing/run/start` takes. The link
+/// only names it: the page asks the person, and only their click starts the run through that route.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunAsk {
+    key: String,
+    file: Option<String>,
+}
+
+impl RunAsk {
+    /// A run of the repository `key`, of its spec files whose name holds `file` when there is one.
+    ///
+    /// # Errors
+    ///
+    /// The key or the file part is not one the route takes: a text for the person at the terminal.
+    pub fn new(key: &str, file: Option<&str>) -> Result<Self, String> {
+        if !crate::engine::is_repo_key(key) {
+            return Err(format!(
+                "--run must be a key of the fleet (name-<12 hex digits>), not {key:?}"
+            ));
+        }
+        if let Some(file) = file.filter(|f| !crate::launch::is_file_text(f)) {
+            return Err(format!(
+                "--file must be part of a spec file name (letters, digits, _ - . /), not {file:?}"
+            ));
+        }
+        Ok(Self {
+            key: key.to_owned(),
+            file: file.map(str::to_owned),
+        })
+    }
+
+    /// The part of the fragment that names the run, `&run=<key>[&file=<file>]`. A key and a file part hold only
+    /// bytes a fragment carries as they are: nothing is escaped.
+    #[must_use]
+    pub fn fragment(&self) -> String {
+        match &self.file {
+            Some(file) => format!("&run={}&file={file}", self.key),
+            None => format!("&run={}", self.key),
+        }
+    }
+
+    /// The run a fragment part names, read back the way [`RunAsk::fragment`] writes it; `None` for anything else.
+    fn read(tail: &str) -> Option<Self> {
+        let rest = tail.strip_prefix("run=")?;
+        let ask = match rest.split_once("&file=") {
+            Some((key, file)) => Self::new(key, Some(file)).ok()?,
+            None => Self::new(rest, None).ok()?,
+        };
+        (ask.fragment() == format!("&{tail}")).then_some(ask)
+    }
+}
+
+/// The link of `open` with the run another app asks for: the page offers the run and starts it only on a click.
+///
+/// # Errors
+///
+/// `url` is not the hub's own pairing link.
+pub fn run_link(url: &str, ask: &RunAsk) -> Result<String, String> {
+    if !is_own_link(url) || url.contains('&') {
+        return Err("the link is not the hub's own: no run added".to_owned());
+    }
+    Ok(format!("{url}{}", ask.fragment()))
+}
+
 /// Is this the link `open` prints: the loopback address, a port, `/#pair=` and hex, and nothing
-/// else a program could take as an option or a path?
+/// else a program could take as an option or a path? After the code it may name a run another app
+/// asks for, in exactly the form [`run_link`] writes ([`RunAsk::fragment`]).
 #[must_use]
 pub fn is_own_link(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("http://127.0.0.1:") else {
         return false;
     };
-    let Some((port, code)) = rest.split_once("/#pair=") else {
+    let Some((port, fragment)) = rest.split_once("/#pair=") else {
         return false;
+    };
+    let (code, run_ok) = match fragment.split_once('&') {
+        Some((code, tail)) => (code, RunAsk::read(tail).is_some()),
+        None => (fragment, true),
     };
     !port.is_empty()
         && port.len() <= 5
@@ -595,6 +665,7 @@ pub fn is_own_link(url: &str) -> bool {
         && !code.is_empty()
         && code.len() <= 128
         && code.bytes().all(|b| b.is_ascii_hexdigit())
+        && run_ok
 }
 
 /// Open a link of `open` in the default browser. The link is the hub's own, and nothing else is
@@ -638,6 +709,52 @@ mod tests {
             "--help",
             "file:///C:/Windows/System32/calc.exe",
             "http://127.0.0.1:17618/#pair=zz",
+        ] {
+            assert!(!is_own_link(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_run_another_app_asks_for_is_added_to_the_link_in_one_form() {
+        const LINK: &str = "http://127.0.0.1:17618/#pair=00ff00ff00ff00ff00ff00ff00ff00ff";
+        let suite = RunAsk::new("alpha.nvim-356bf237c7fc", None).unwrap();
+        let file = RunAsk::new("alpha.nvim-356bf237c7fc", Some("sub/core_spec")).unwrap();
+        let with_suite = run_link(LINK, &suite).unwrap();
+        let with_file = run_link(LINK, &file).unwrap();
+        assert_eq!(with_suite, format!("{LINK}&run=alpha.nvim-356bf237c7fc"));
+        assert_eq!(
+            with_file,
+            format!("{LINK}&run=alpha.nvim-356bf237c7fc&file=sub/core_spec")
+        );
+        // the link with the run is still the hub's own: it is opened
+        assert!(is_own_link(&with_suite) && is_own_link(&with_file));
+        // a run is added once, to the hub's own link only
+        assert!(run_link(&with_suite, &suite).is_err());
+        assert!(run_link("http://evil.example/#pair=ab", &suite).is_err());
+    }
+
+    #[test]
+    fn a_run_the_route_would_refuse_is_not_asked_for_and_not_opened() {
+        for (key, file) in [
+            ("alpha.nvim", None),
+            ("alpha-356bf237c7f", None),
+            ("a b-356bf237c7fc", None),
+            ("--trust", Some("x")),
+            ("alpha-356bf237c7fc", Some("../etc")),
+            ("alpha-356bf237c7fc", Some("--all")),
+            ("alpha-356bf237c7fc", Some("a&b")),
+            ("alpha-356bf237c7fc", Some("")),
+        ] {
+            assert!(RunAsk::new(key, file).is_err(), "{key:?} {file:?}");
+        }
+        for bad in [
+            "http://127.0.0.1:17618/#pair=ab&run=alpha.nvim",
+            "http://127.0.0.1:17618/#pair=ab&run=alpha-356bf237c7fc&file=..",
+            "http://127.0.0.1:17618/#pair=ab&run=alpha-356bf237c7fc&cmd=x",
+            "http://127.0.0.1:17618/#pair=ab&file=x&run=alpha-356bf237c7fc",
+            "http://127.0.0.1:17618/#pair=ab&run=alpha-356bf237c7fc&file=a&file=b",
+            "http://127.0.0.1:17618/#pair=ab&run=alpha-356bf237c7fc&",
+            "http://127.0.0.1:17618/#pair=&run=alpha-356bf237c7fc",
         ] {
             assert!(!is_own_link(bad), "{bad:?}");
         }

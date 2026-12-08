@@ -1,7 +1,7 @@
 //! The commands of testing-desktop (the program `testing-hub`; `install` makes it the command `testing-desktop`):
 //! those every hub app shares (`appkit_hub::cli`: `start`, `stop`/`quit`, `restart`, `status`, `open`, `link`, `logs`,
-//! `paths`, `version`, `help`) and its own (`serve`, `autostart`, `install`, `uninstall`, `phone`). Without an
-//! argument (a double click) it starts the hub in the background and opens the browser.
+//! `paths`, `version`, `help`) and its own (`serve`, `autostart`, `install`, `uninstall`, `phone`, `open --run`).
+//! Without an argument (a double click) it starts the hub in the background and opens the browser.
 //!
 //! Exit codes: 0 done, 1 failed (`status`: the hub does not run), 2 wrong arguments.
 //!
@@ -12,7 +12,7 @@
 
 use appkit_core::console::{self, Console};
 use appkit_hub::cli::{self, Parsed, Verb};
-use testing_hub::app::{self, ServeOptions};
+use testing_hub::app::{self, RunAsk, ServeOptions};
 use testing_hub::background::{self, Autostart, InstallOptions, UninstallOptions};
 
 /// The command in the terminal (the program is `testing-hub`).
@@ -61,6 +61,14 @@ const OWN_USAGE: [(&str, &str); 5] = [
     ),
 ];
 
+/// `open` with a run another app asks for (hub-desktop): an own form of the common `open`, so not a word of its own
+/// for `help <command>` or the completion.
+const OPEN_RUN_USAGE: &str = "  testing-desktop open --run <key> [--file <file>]
+                                              open the page as `open` does and ask there whether to
+                                              run the suite of the repository <key> of the fleet (or
+                                              its spec files whose name holds <file>); nothing runs
+                                              until it is started on the page\n";
+
 /// The own commands of the app, for the tab completion (`usage` explains `areas`).
 fn own_words() -> Vec<&'static str> {
     OWN_USAGE
@@ -76,6 +84,7 @@ fn usage() -> String {
     for (_, lines) in OWN_USAGE {
         out.push_str(lines);
     }
+    out.push_str(OPEN_RUN_USAGE);
     out.push_str(
         "\nThe hub in the background has no window (its log: testing-desktop logs). It ends itself when no page has
 been open for ten minutes, unless keep_running is set in config.json, a phone is paired, it starts with the login, or
@@ -141,10 +150,14 @@ fn parse_port(args: &[String]) -> Result<Option<u16>, Failed> {
 fn open_page(
     started: String,
     print_only: bool,
+    run: Option<RunAsk>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>>>> {
     Box::pin(async move {
         let page = async {
-            let url = app::open().await?;
+            let mut url = app::open().await?;
+            if let Some(run) = &run {
+                url = app::run_link(&url, run)?;
+            }
             if print_only {
                 println!("{url}");
                 Ok(())
@@ -192,11 +205,23 @@ fn print_only() -> bool {
     std::env::var_os(testing_hub::IDENTITY.var("NO_LAUNCH")).is_some()
 }
 
-/// The hub in the background, then its page in the browser (`start --open`, `open`, `restart --open`).
-async fn start_and_open() -> Result<(), String> {
+/// The hub in the background, then its page in the browser (`start --open`, `open`, `restart --open`); with `run`,
+/// the page asks whether to start that run (`open --run`).
+async fn start_and_open(run: Option<RunAsk>) -> Result<(), String> {
     let started = background::start().await?;
     print!("{started}");
-    open_page(started, print_only()).await
+    open_page(started, print_only(), run).await
+}
+
+/// The words after `open --run`: `<key>`, then `--file <file>` or nothing. Checked before a hub is started.
+fn parse_open_run(args: &[String]) -> Result<RunAsk, Failed> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (key, file) = match words.as_slice() {
+        [key] => (*key, None),
+        [key, "--file", file] => (*key, Some(*file)),
+        _ => return Err(Failed::usage(format!("usage:{}{OPEN_RUN_USAGE}", '\n'))),
+    };
+    RunAsk::new(key, file).map_err(Failed::usage)
 }
 
 /// The command the arguments name; the exit code when it ran. Apart from `main` so that its future lives on the heap:
@@ -210,14 +235,14 @@ async fn run(args: Vec<String>) -> Result<i32, Failed> {
     };
     match verb {
         Verb::Click | Verb::Start { open: true } | Verb::Open => {
-            Box::pin(start_and_open()).await?;
+            Box::pin(start_and_open(None)).await?;
         }
         Verb::Start { open: false } => print!("{}", Box::pin(background::start()).await?),
         Verb::Stop => print!("{}", Box::pin(background::stop()).await?),
         Verb::Restart { open } => {
             print!("{}", Box::pin(background::stop()).await?);
             if open {
-                Box::pin(start_and_open()).await?;
+                Box::pin(start_and_open(None)).await?;
             } else {
                 print!("{}", Box::pin(background::start()).await?);
             }
@@ -258,6 +283,10 @@ async fn run(args: Vec<String>) -> Result<i32, Failed> {
 /// The commands of testing-desktop itself.
 async fn run_own(args: &[String]) -> Result<(), Failed> {
     match args.first().map(String::as_str) {
+        Some("open") if args.get(1).map(String::as_str) == Some("--run") => {
+            let run = parse_open_run(&args[2..])?;
+            Box::pin(start_and_open(Some(run))).await?;
+        }
         Some("serve") => {
             let port = parse_port(&args[1..])?;
             Box::pin(app::serve(ServeOptions { port })).await?;

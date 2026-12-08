@@ -61,6 +61,10 @@ fn help_names_every_verb() {
     ] {
         assert!(text.contains(&format!("testing-desktop {verb}")), "{verb}");
     }
+    assert!(
+        text.contains("testing-desktop open --run <key> [--file <file>]"),
+        "{text}"
+    );
     assert!(text.contains("Exit codes"), "{text}");
 }
 
@@ -79,6 +83,34 @@ fn an_unknown_verb_or_a_bad_port_is_refused_with_the_usage() {
         &["phone"],
         &["phone", "frobnicate"],
         &["help", "frobnicate"],
+        // `open --run`: a key and a file part the route takes, in one order; checked before a hub starts
+        &["open", "--run"],
+        &["open", "--run", "alpha.nvim"],
+        &["open", "--run", "--file", "core"],
+        &["open", "--run", "alpha.nvim-356bf237c7fc", "--file"],
+        &[
+            "open",
+            "--run",
+            "alpha.nvim-356bf237c7fc",
+            "--file",
+            "../etc",
+        ],
+        &[
+            "open",
+            "--run",
+            "alpha.nvim-356bf237c7fc",
+            "--file",
+            "--all",
+        ],
+        &["open", "--run", "alpha.nvim-356bf237c7fc", "core"],
+        &[
+            "open",
+            "--run",
+            "alpha.nvim-356bf237c7fc",
+            "--file",
+            "a",
+            "b",
+        ],
     ] {
         let out = run(&config, args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");

@@ -9,6 +9,7 @@ import { messageOf, Reader } from './reader.svelte';
 import { ApiError, type HubSource, type StepCommand } from './source';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
 import { fileTextProblem, runFrom, type RunView } from './run';
+import type { RunLink } from './runlink';
 import type { Editor } from './editor.svelte';
 import { emptyStep, explainOf, fromDocument, fromStream, isStale, noteProblem, STREAM_EVENT, type ExplainKind, type ExplainRequest, type StepState } from './step';
 
@@ -90,6 +91,12 @@ export class App extends Reader {
   /** Why the last start of a run was refused; `null` once one went through. */
   runFailure = $state<string | null>(null);
   private following = false;
+
+  /**
+   * A run a link asks for (`lib/runlink.ts`), waiting for the person to confirm or drop it. It is offered only for a
+   * repository of the fleet (`runOfferName`); a link alone never starts anything.
+   */
+  runOffer = $state<RunLink | null>(null);
 
   /** The release assistant for the runner guard (`lib/release.ts`): where a person stands in its steps. */
   release = $state<Wizard>(emptyWizard());
@@ -435,6 +442,43 @@ export class App extends Reader {
     } catch (error) {
       if (this.live) this.runFailure = messageOf(error);
     }
+  }
+
+  /** Take the run a link asks for; a later link replaces an earlier one that was not answered. */
+  offerRun(link: RunLink | null): void {
+    if (link !== null) this.runOffer = link;
+  }
+
+  /**
+   * The name of the repository of the run a link asks for, once the fleet is read and has it; `null` while there is
+   * nothing to offer (no link, the page not ready, a key the fleet does not know).
+   */
+  get runOfferName(): string | null {
+    const offer = this.runOffer;
+    if (offer === null || this.phase !== 'ready') return null;
+    return this.fleet?.repos.find((r) => r.key === offer.key)?.name ?? null;
+  }
+
+  /** The person dropped the run a link asked for. */
+  dismissRunOffer(): void {
+    this.runOffer = null;
+  }
+
+  /**
+   * The person confirmed the run a link asked for: open its repository and start the run there, the same as its
+   * button. A key the fleet does not know starts nothing; neither does a repository that did not open (a draft of the
+   * editor with changes asks first, and the run is then the person's to start).
+   */
+  async confirmRunOffer(): Promise<void> {
+    const offer = this.runOffer;
+    this.runOffer = null;
+    if (offer === null || this.phase !== 'ready' || !this.fleet?.repos.some((r) => r.key === offer.key)) return;
+    this.hideRelease();
+    this.hideStep();
+    // The repository is open as soon as its key is: the run starts then, while its results and sheets are still read.
+    const opening = this.open(offer.key);
+    if (this.openKey === offer.key) await this.runStart(offer.file ?? undefined);
+    await opening;
   }
 
   /**

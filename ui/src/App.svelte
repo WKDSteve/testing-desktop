@@ -12,6 +12,7 @@
   import Frame from './views/Frame.svelte';
   import Overview from './views/Overview.svelte';
   import Release from './views/Release.svelte';
+  import RunOffer from './views/RunOffer.svelte';
   import Step from './views/Step.svelte';
 
   let { app, code, languages }: { app: App; code: string | null; languages: readonly string[] } = $props();
@@ -108,6 +109,10 @@
       <Detail {app} {t} />
     {:else}
       <Overview {app} {t} />
+    {/if}
+    {#if app.runOfferName !== null}
+      <!-- a run a link asks for (`testing-desktop open --run`): asked over whatever the page shows -->
+      <RunOffer {app} name={app.runOfferName} {t} />
     {/if}
   {:else if app.phase === 'needs_pairing'}
     <p class="state" role="status">{app.pairLimited ? t('phase.pair_limited') : app.pairRefused ? t('phase.pair_refused') : t('phase.needs_pairing')}</p>

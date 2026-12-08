@@ -144,6 +144,7 @@ hub apps:
 ```
 testing-desktop                 start the hub when it does not run, and open the page
 testing-desktop open            the same: open the page, starting the hub first when needed
+testing-desktop open --run <key> [--file <file>]  the same, and the page asks whether to start that run
 testing-desktop start [--open]  run the hub in the background (log in the config folder)
 testing-desktop stop | quit     end it
 testing-desktop restart         stop, then start

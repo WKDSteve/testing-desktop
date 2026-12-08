@@ -313,3 +313,80 @@ describe('the state of a run', () => {
     for (const bad of ['-x', '.x', '/x', 'a/../b', 'a b', 'a;b', 'ä']) expect(fileTextProblem(bad), bad).toBe('not_plain');
   });
 });
+
+describe('a run a link asks for', () => {
+  async function started() {
+    const h = hub();
+    const session = new Memory();
+    session.setItem(TOKEN_KEY, 't');
+    const app = new App({ hub: new HubSource(h.fetchFn), session, sleep: () => Promise.resolve() });
+    return { ...h, app };
+  }
+
+  it('is offered once the fleet has its repository, and starts nothing before the person confirms', async () => {
+    const { app, posts } = await started();
+    app.offerRun({ key: KEY, file: 'config' });
+    // not before the fleet is read
+    expect(app.runOfferName).toBeNull();
+    await app.start(null);
+    expect(app.runOfferName).toBe('alpha.nvim');
+    expect(posts).toEqual([]);
+    await app.confirmRunOffer();
+    expect(app.openKey).toBe(KEY);
+    expect(posts).toEqual([{ path: '/api/testing/run/start', body: { key: KEY, file: 'config' } }]);
+    expect(app.runOffer).toBeNull();
+  });
+
+  it('starts the run as soon as the repository is open, not after its sheets are read', async () => {
+    const h = hub();
+    const session = new Memory();
+    session.setItem(TOKEN_KEY, 't');
+    // the sheets of the repository take as long as they like
+    const slow = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith('/api/testing/sheet-step/sheets?key=') ? new Promise<Response>(() => {}) : h.fetchFn(input, init)) as typeof fetch;
+    const app = new App({ hub: new HubSource(slow), session, sleep: () => Promise.resolve() });
+    await app.start(null);
+    app.offerRun({ key: KEY, file: null });
+    void app.confirmRunOffer();
+    for (let i = 0; i < 20 && h.posts.length === 0; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(h.posts).toEqual([{ path: '/api/testing/run/start', body: { key: KEY } }]);
+  });
+
+  it('runs the suite when the link names no file', async () => {
+    const { app, posts } = await started();
+    await app.start(null);
+    app.offerRun({ key: KEY, file: null });
+    await app.confirmRunOffer();
+    expect(posts).toEqual([{ path: '/api/testing/run/start', body: { key: KEY } }]);
+  });
+
+  it('is dropped without a request when the person does not start it', async () => {
+    const { app, posts } = await started();
+    await app.start(null);
+    app.offerRun({ key: KEY, file: null });
+    app.dismissRunOffer();
+    expect(app.runOfferName).toBeNull();
+    await app.confirmRunOffer();
+    expect(posts).toEqual([]);
+  });
+
+  it('offers and starts nothing for a key the fleet does not know', async () => {
+    const { app, posts } = await started();
+    await app.start(null);
+    app.offerRun({ key: 'unknown.nvim-0123456789ab', file: null });
+    expect(app.runOfferName).toBeNull();
+    await app.confirmRunOffer();
+    expect(posts).toEqual([]);
+    expect(app.openKey).toBeNull();
+  });
+
+  it('keeps an offer when a later address holds none, and takes a later one in its place', async () => {
+    const { app } = await started();
+    await app.start(null);
+    app.offerRun({ key: KEY, file: 'a' });
+    app.offerRun(null);
+    expect(app.runOffer).toEqual({ key: KEY, file: 'a' });
+    app.offerRun({ key: KEY, file: 'b' });
+    expect(app.runOffer).toEqual({ key: KEY, file: 'b' });
+  });
+});

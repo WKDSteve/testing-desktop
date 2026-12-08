@@ -453,3 +453,37 @@ fn a_hub_that_ends_leaves_a_secret_that_a_next_hub_wrote_before_its_record() {
         "5ecre7"
     );
 }
+
+/// `open --run` (hub-desktop asks for a run): the hub starts as with `open`, and the link of the page names the run
+/// after the pairing code, in the form the page reads (`ui/src/lib/runlink.ts`). The link only asks: the page starts
+/// nothing until the person confirms. `TESTING_DESKTOP_NO_LAUNCH` prints the link instead of opening a browser.
+#[test]
+fn open_with_a_run_opens_the_page_with_the_run_in_its_link() {
+    let config = config("open-run", "");
+    let port = free_port();
+    let _guard = Background(&config);
+    let out = command(&config)
+        .env("TESTING_DESKTOP_PORT", port.to_string())
+        .env("TESTING_DESKTOP_ALONE_SECS", "10")
+        .env("TESTING_DESKTOP_NO_LAUNCH", "1")
+        .args([
+            "open",
+            "--run",
+            "alpha.nvim-356bf237c7fc",
+            "--file",
+            "sub/core",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    let link = text.lines().last().unwrap().trim();
+    let code = link
+        .strip_prefix(&format!("http://127.0.0.1:{port}/#pair="))
+        .and_then(|rest| rest.strip_suffix("&run=alpha.nvim-356bf237c7fc&file=sub/core"))
+        .unwrap_or_else(|| panic!("a pairing link with the run: {text}"));
+    assert!(
+        !code.is_empty() && code.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{link}"
+    );
+}

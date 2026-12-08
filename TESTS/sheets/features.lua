@@ -30,6 +30,11 @@ return {
     docs = "docs/USAGE.md",
   },
   {
+    id = "testing-desktop.run-link",
+    title = "A link asks for a run (testing-desktop open --run, from hub-desktop): the page asks, the click starts it",
+    docs = "docs/USAGE.md",
+  },
+  {
     id = "testing-desktop.history",
     title = "The history of a repository's runs: searchable, cut to a period, saved as CSV or JSON",
     docs = "README.md",

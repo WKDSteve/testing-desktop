@@ -11,6 +11,8 @@
   import { diffLines, docLines, fileName, isId, kindOf, treeKey, treeOf, visibleNodes, type FileKind, type TreeNode } from '../lib/editor';
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
+  // the words of the editor come with its chunk, not with the start of the page
+  import '../lib/i18n-editor';
   import { shown } from '../lib/model';
   import CaseFile from './CaseFile.svelte';
 

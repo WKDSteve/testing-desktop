@@ -7,6 +7,8 @@ import { casesOf, changedFrom, fileName, kindOf, loadedFrom, moved, newDoc, prob
 import { stepsForModule } from './modules';
 import { catalogFrom, targetsOf, type Catalog } from './steps';
 import { messageOf } from './reader.svelte';
+// the words of the editor come with its chunk, not with the start of the page
+import './i18n-editor';
 
 /** The routes of the hub the editor uses (`HubSource` has them). */
 export interface CasesSource {

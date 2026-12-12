@@ -35,6 +35,12 @@ Dazu die Testblätter wie der CI-Job `ui` (aus dem Repo-Root, `--strict`):
 `nvim -n -i NONE --headless -u NONE -l <testing.nvim>/scripts/testing.lua sheets run --all --root . --engine browser --strict`
 mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
 
+- Prüftakt mit `testing ci commit` (`.testing.lua`): das Standardprofil `full` enthält **weder e2e noch Blätter**
+  (Lint, Unit, Builds, Rust-Tests), die gehostete CI fährt beides. Vor einem Push, der `ui/` ändert (samt `ui/src/web`,
+  `ui/e2e`, `ui/e2e-web`), den Hub (`crates/testing-hub`, er liefert der Seite ihre Daten) oder Blätter
+  (`TESTS/sheets`), darum zusätzlich `testing ci commit HEAD --base=@{upstream} --profile=browser` (Hub- und Web-e2e)
+  und den Blattlauf oben (`sheets run --all --strict`). Ein CLEAN von `full` allein reicht dann nicht:
+  `testing-desktop@9fe48cf` (e2e) und `@9f9ed17` (Blatt `release-assistant`) waren so CLEAN und in der CI rot.
 - Umgebung für Engine- und Browser-Tests: `TESTING_ENGINE_DIR`, `LIB_NVIM_DIR`, `TASKS_NVIM_DIR` (der Blattlauf mit
   Vault in `tests/engine.rs`), `TESTING_HUB_REQUIRE_ENGINE=1`. Ohne
   die letzte werden Tests mit Engine **still übersprungen** und die Suite ist grün, ohne etwas geprüft zu haben.

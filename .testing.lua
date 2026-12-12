@@ -8,7 +8,8 @@
 -- (format of both Cargo projects, the repository's own checks, svelte-check and vitest), `full` adds the builds of the
 -- page (the hub embeds ui/dist, testing mobil ui/dist-mobile) with their budgets, clippy and the Rust tests of both
 -- projects against the pinned engine, as the jobs hygiene, ui, rust and mobile. `browser` is the e2e tests of the hub
--- and of the web page (Playwright, the Chrome of the machine): not in `full`; run it by name (`--profile=browser`).
+-- and of the web page (Playwright, the Chrome of the machine): not in `full`; run it by name (`--profile=browser`), and
+-- before a push that touches ui/, the hub or TESTS/sheets also the sheets with --strict (CLAUDE.md, "Prüftakt").
 -- Left to the hosted CI: cargo audit / deny and the age of the locks (they ask the network), shellcheck, the release
 -- build as a window program, and the test sheets (`testing sheets run` inside `testing ci` would wait on the queue it
 -- holds).

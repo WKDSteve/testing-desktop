@@ -9,7 +9,8 @@ import { ApiError } from 'appkit-ui/client';
 import { describe, expect, it } from 'vitest';
 import { Editor } from '../src/lib/editor.svelte';
 import { startCore } from '../src/web/core';
-import { CASE_ONLY, digestOf, downloadFolder, FolderCasesSource, READ_ONLY, type CaseFolder } from '../src/web/cases-source';
+import { CASE_ONLY, digestOf, downloadFolder, FolderCasesSource, handleFolder, READ_ONLY, type CaseFolder } from '../src/web/cases-source';
+import type { Core } from '../src/web/core';
 import type { DirHandleLike } from 'appkit-web/folder';
 import { coreWasmPath } from './core-wasm.mjs';
 
@@ -207,5 +208,142 @@ describe.runIf(built)('the editor over a folder read through an input', () => {
   it('takes the chosen folder itself when it has no TESTS/cases', async () => {
     const folder = await downloadFolder(picked({ 'a.case.json': '{}', 'notes.txt': 'x' }), () => undefined);
     expect(await folder.names()).toEqual(['a.case.json']);
+  });
+});
+
+describe.runIf(built)('the overview and the check over a large folder', () => {
+  it('asks the core once for the rows of the whole folder, not once for each file', async () => {
+    const folder = memory();
+    const core = await startCore(readFileSync(coreWasmPath()));
+    const ops: string[] = [];
+    const sent: Record<string, unknown>[] = [];
+    const counting: Core = { call: (request) => (ops.push(String(request['op'])), sent.push(request), core.call(request)) };
+    const editor = new Editor(new FolderCasesSource(folder, counting), 'web');
+    await editor.load();
+    expect(editor.rows?.map((r) => r.file)).toEqual(['float.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
+    expect(ops.filter((op) => op === 'cases')).toHaveLength(1);
+    // the one list is read for its cases (the tree shows them), as the hub's page reads it: no read for the others
+    expect(ops.filter((op) => op === 'read')).toHaveLength(1);
+    // a check while typing sends the texts of the modules and of the rest only the names
+    await editor.openFile('sign-in.case.json');
+    editor.edit({ ...editor.draft, title: 'Typed' });
+    await editor.checkNow();
+    const check = sent.findLast((r) => r['op'] === 'check');
+    expect(check?.['files']).toEqual({
+      'float.case.json': '',
+      'login.module.json': folder.files.get('login.module.json'),
+      'sign-in.case.json': '',
+      'smoke.list.json': '',
+    });
+    expect(editor.checked?.problems).toEqual([]);
+  });
+
+  it('gives the rows the core gives the hub: kind, id, title, engine, problems, refused', async () => {
+    const folder = memory();
+    folder.files.set('broken.case.json', '{');
+    folder.files.set('gone.case.json', (folder.files.get('sign-in.case.json') ?? '').replace('"login"', '"nope"').replace('"sign-in"', '"gone"'));
+    const source = new FolderCasesSource(folder, await startCore(readFileSync(coreWasmPath())));
+    const doc = (await source.cases('web')) as { files: Record<string, unknown>[] };
+    const by = Object.fromEntries(doc.files.map((r) => [r['file'], r]));
+    expect(by['broken.case.json']).toEqual({ file: 'broken.case.json', refused: expect.any(String) });
+    expect(by['gone.case.json']).toMatchObject({ kind: 'case', id: 'gone', problems: 1 });
+    expect(by['smoke.list.json']).toMatchObject({ kind: 'list', id: 'smoke', engine: null, problems: 0, canonical: true });
+    expect(by['notes.md']).toBeUndefined();
+  });
+});
+
+/** A folder as File System Access gives one, in memory, that counts the texts it hands out. */
+function fsaFolder(start: Record<string, string>) {
+  const disk = new Map<string, { text: string; time: number }>(Object.entries(start).map(([n, text]) => [n, { text, time: 1 }]));
+  const reads: string[] = [];
+  const notFound = () => new DOMException('no such entry', 'NotFoundError');
+  const file = (name: string) => ({
+    kind: 'file' as const,
+    name,
+    getFile: () => {
+      const f = disk.get(name);
+      if (!f) return Promise.reject(notFound());
+      return Promise.resolve({ size: new TextEncoder().encode(f.text).length, lastModified: f.time, text: () => (reads.push(name), Promise.resolve(f.text)) });
+    },
+    createWritable: () => {
+      let written = '';
+      return Promise.resolve({
+        write: (chunk: string) => Promise.resolve(void (written += chunk)),
+        close: () => Promise.resolve(void disk.set(name, { text: written, time: (disk.get(name)?.time ?? 0) + 1 })),
+        abort: () => Promise.resolve(),
+      });
+    },
+  });
+  const dir = {
+    kind: 'directory',
+    name: 'cases',
+    async *entries() {
+      for (const name of [...disk.keys()]) yield [name, file(name)];
+    },
+    getFileHandle: (name: string, options?: { create?: boolean }) => {
+      if (!disk.has(name) && !options?.create) return Promise.reject(notFound());
+      if (!disk.has(name)) disk.set(name, { text: '', time: 1 });
+      return Promise.resolve(file(name));
+    },
+    removeEntry: (name: string) => (disk.delete(name) ? Promise.resolve() : Promise.reject(notFound())),
+  };
+  return { folder: handleFolder(dir as unknown as FileSystemDirectoryHandle), disk, reads };
+}
+
+describe('a folder of File System Access', () => {
+  it('reads a text again only when lastModified or size changed', async () => {
+    const { folder, disk, reads } = fsaFolder({ 'a.case.json': 'one', 'b.case.json': 'two' });
+    expect(await folder.read('a.case.json')).toBe('one');
+    expect(await folder.read('a.case.json')).toBe('one');
+    expect(reads).toEqual(['a.case.json']);
+    // changed from outside: a new time, or a new size at the same time
+    disk.set('a.case.json', { text: 'uno', time: 2 });
+    expect(await folder.read('a.case.json')).toBe('uno');
+    disk.set('a.case.json', { text: 'eins!', time: 2 });
+    expect(await folder.read('a.case.json')).toBe('eins!');
+    expect(reads).toEqual(['a.case.json', 'a.case.json', 'a.case.json']);
+  });
+
+  it('reads past what it keeps when asked fresh, and after its own write and remove', async () => {
+    const { folder, reads, disk } = fsaFolder({ 'a.case.json': 'one' });
+    await folder.read('a.case.json');
+    await folder.read('a.case.json', true);
+    expect(reads).toHaveLength(2);
+    // a clock coarser than two writes (FAT keeps two seconds): the same time and size after a save of the page
+    await folder.write('a.case.json', 'two');
+    disk.set('a.case.json', { text: 'two', time: 1 });
+    expect(await folder.read('a.case.json')).toBe('two');
+    await folder.remove('a.case.json');
+    expect(await folder.read('a.case.json')).toBeNull();
+  });
+
+  it('checks while typing without reading the folder again', async () => {
+    if (!built) return;
+    const files = Object.fromEntries(readdirSync(FIXTURES).map((n) => [n, readFileSync(join(FIXTURES, n), 'utf8')]));
+    const { folder, reads, disk } = fsaFolder(files);
+    const editor = new Editor(new FolderCasesSource(folder, await startCore(readFileSync(coreWasmPath()))), 'web');
+    await editor.load();
+    await editor.openFile('sign-in.case.json');
+    const before = reads.length;
+    editor.edit({ ...editor.draft, title: 'Typed' });
+    await editor.checkNow();
+    editor.edit({ ...editor.draft, title: 'Typed more' });
+    await editor.checkNow();
+    expect(reads.length - before).toBe(0);
+    // a module changed from outside is seen by the next check
+    const login = disk.get('login.module.json');
+    disk.set('login.module.json', { text: '{', time: (login?.time ?? 0) + 1 });
+    editor.edit({ ...editor.draft, title: 'Typed again' });
+    await editor.checkNow();
+    expect(reads.slice(before)).toEqual(['login.module.json']);
+    expect(editor.checked?.problems.length).toBeGreaterThan(0);
+    // the save reads the file itself (the digest): a change behind the page's back is a conflict even when it kept
+    // the time and the size of the file
+    const mine = disk.get('sign-in.case.json');
+    disk.set('sign-in.case.json', { text: (mine?.text ?? '').replace('"Sign', '"Sigm'), time: mine?.time ?? 0 });
+    expect(await editor.save()).toBe(false);
+    expect(editor.error?.code).toBe('conflict');
+    expect(await editor.resolveConflict('overwrite')).toBe(true);
+    expect(disk.get('sign-in.case.json')?.text).toContain('"title": "Typed again"');
   });
 });

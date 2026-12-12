@@ -8,6 +8,10 @@
 //!
 //! - `{ "op": "engines" }` -> `{ "engines": [..] }`
 //! - `{ "op": "catalog", "engine": e }` -> the catalog of `e` for the dropdowns ([`edit::for_engine`])
+//! - `{ "op": "cases", "files": {..} }` -> `{ "files": [..] }`: a row for each file of the schema in `files`, by name, in
+//!   the fields of a row of the hub's `cases` route (`file`, `kind`, `id`, `title`, `engine`, `problems` as a count,
+//!   `canonical`; or `file` and `refused`, the message). One call for the whole folder: the texts go into the module
+//!   once, and a module many cases use is read once.
 //! - `{ "op": "read", "file": name, "text": t, "files": {..} }` -> `{ "doc", "refused", "problems", "canonical" }`
 //! - `{ "op": "check", "file": name, "doc": {..}, "files": {..} }` -> `{ "text", "refused", "problems" }`: `text` is the
 //!   canonical form, what a save writes
@@ -46,6 +50,7 @@ fn answer(request: &str) -> Result<Value, String> {
             let engine = string(&req, "engine")?;
             edit::for_engine(&catalog, engine).ok_or_else(|| format!("no engine {engine}"))
         }
+        "cases" => Ok(json!({ "files": rows(files(&req)?, &catalog) })),
         "read" => {
             let file = string(&req, "file")?;
             let text = string(&req, "text")?;
@@ -120,6 +125,47 @@ fn answer(request: &str) -> Result<Value, String> {
         }
         _ => Err(format!("unknown op \"{op}\"")),
     }
+}
+
+/// The rows of the overview: each file of the schema, by name, checked against the one set of `files`.
+fn rows(files: HashMap<String, String>, catalog: &Catalog) -> Vec<Value> {
+    let mut names: Vec<String> = files
+        .keys()
+        .filter(|n| check::Kind::of_file(n).is_some())
+        .cloned()
+        .collect();
+    names.sort();
+    let texts: Vec<(String, String)> = names
+        .into_iter()
+        .map(|n| {
+            let text = files[&n].clone();
+            (n, text)
+        })
+        .collect();
+    let mut modules = Modules::in_files(files);
+    texts
+        .iter()
+        .map(|(file, text)| {
+            if text.len() > MAX_BYTES {
+                return json!({ "file": file, "refused": format!("larger than {MAX_BYTES} bytes") });
+            }
+            match check::check_text_in(text, file, &mut modules, catalog) {
+                Ok(loaded) => {
+                    let field = |k: &str| loaded.doc.get(k).and_then(Value::as_str);
+                    json!({
+                        "file": file,
+                        "kind": loaded.kind.word(),
+                        "id": field("id"),
+                        "title": field("title"),
+                        "engine": field("engine"),
+                        "problems": loaded.problems.len(),
+                        "canonical": loaded.canonical,
+                    })
+                }
+                Err(p) => json!({ "file": file, "refused": p.message }),
+            }
+        })
+        .collect()
 }
 
 fn string<'a>(req: &'a Map<String, Value>, key: &str) -> Result<&'a str, String> {

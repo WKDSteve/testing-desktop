@@ -14,8 +14,11 @@ import type { Core } from './core';
 export interface CaseFolder {
   /** The names of the files in the folder (not of folders in it). */
   names(): Promise<string[]>;
-  /** The text of a file, or null when there is none of that name. */
-  read(name: string): Promise<string | null>;
+  /**
+   * The text of a file, or null when there is none of that name. A folder may answer from what it read before while
+   * the file's `lastModified` and `size` are still those it read (`handleFolder`); `fresh` reads the file itself.
+   */
+  read(name: string, fresh?: boolean): Promise<string | null>;
   /** Write a file whole, made when it is not there. */
   write(name: string, text: string): Promise<void>;
   remove(name: string): Promise<void>;
@@ -24,27 +27,42 @@ export interface CaseFolder {
 /** The largest file read, as the core's `MAX_BYTES`. */
 const MAX_BYTES = 1024 * 1024;
 
-/** A folder of File System Access. */
+/**
+ * A folder of File System Access. A text read is kept with the `lastModified` and `size` of its file and read again
+ * only when one of them changed: the overview, a check while typing (its modules) and a rename ask for files of the
+ * folder again and again, and the metadata of a file is cheap where its text is not. A change from outside changes
+ * them; a save of the page and a removal take the kept text away, and a fresh read (the digest before a write,
+ * `FolderCasesSource`) reads past it.
+ */
 export function handleFolder(dir: FileSystemDirectoryHandle): CaseFolder {
+  const kept = new Map<string, { lastModified: number; size: number; text: string }>();
   return {
     async names() {
       const out: string[] = [];
       for await (const [name, handle] of dir.entries()) if (handle.kind === 'file') out.push(name);
       return out;
     },
-    async read(name) {
+    async read(name, fresh = false) {
       let handle: FileSystemFileHandle;
       try {
         handle = await dir.getFileHandle(name);
       } catch (error) {
-        if (error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'TypeMismatchError')) return null;
+        if (error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'TypeMismatchError')) {
+          kept.delete(name);
+          return null;
+        }
         throw error;
       }
       const file = await handle.getFile();
+      const before = kept.get(name);
+      if (!fresh && before && before.lastModified === file.lastModified && before.size === file.size) return before.text;
       // larger than a file of the schema may be: read only past the limit, the core refuses it by its length
-      return file.size > MAX_BYTES ? 'x'.repeat(MAX_BYTES + 1) : file.text();
+      const text = file.size > MAX_BYTES ? 'x'.repeat(MAX_BYTES + 1) : await file.text();
+      kept.set(name, { lastModified: file.lastModified, size: file.size, text });
+      return text;
     },
     async write(name, text) {
+      kept.delete(name);
       const handle = await dir.getFileHandle(name, { create: true });
       const writable = await handle.createWritable();
       try {
@@ -56,6 +74,7 @@ export function handleFolder(dir: FileSystemDirectoryHandle): CaseFolder {
       }
     },
     async remove(name) {
+      kept.delete(name);
       await dir.removeEntry(name);
     },
   };
@@ -145,6 +164,24 @@ export class FolderCasesSource implements CasesSource {
     return out;
   }
 
+  /**
+   * The files a read or a check of one file needs (`files` of the core): the texts of the modules, which a case uses,
+   * and of every other file of the schema only its name, which a list names (the core reads no other text). A check
+   * while typing then sends the core a few modules, not the whole folder.
+   */
+  private async needed(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const name of (await this.folder.names()).filter((n) => kindOf(n) !== null).sort()) {
+      if (kindOf(name)?.kind !== 'module') {
+        out[name] = '';
+        continue;
+      }
+      const text = await this.folder.read(name);
+      if (text !== null) out[name] = text;
+    }
+    return out;
+  }
+
   /** The core's answer; an answer `{ error }` is a mistake of this page, not of the file. */
   private ask(request: Record<string, unknown>): Record<string, unknown> {
     const answer = this.core.call(request);
@@ -154,7 +191,8 @@ export class FolderCasesSource implements CasesSource {
 
   /** The text of a file and its digest; both null when there is no such file. */
   private async current(file: string): Promise<{ text: string | null; digest: string | null }> {
-    const text = await this.folder.read(file);
+    // read past what the folder keeps: the digest decides whether a write goes over a file (409)
+    const text = await this.folder.read(file, true);
     return { text, digest: text === null ? null : await digestOf(text) };
   }
 
@@ -167,23 +205,9 @@ export class FolderCasesSource implements CasesSource {
   }
 
   async cases(_key: string): Promise<unknown> {
-    const files = await this.texts();
-    const rows = Object.entries(files).map(([file, text]) => {
-      const a = this.ask({ op: 'read', file, text, files });
-      if (a['refused'] !== null) return { file, refused: record(a['refused'])['message'] };
-      const doc = record(a['doc']);
-      const str = (k: string) => (typeof doc[k] === 'string' ? doc[k] : null);
-      return {
-        file,
-        kind: kindOf(file)?.kind ?? null,
-        id: str('id'),
-        title: str('title'),
-        engine: str('engine'),
-        problems: Array.isArray(a['problems']) ? a['problems'].length : 0,
-        canonical: a['canonical'] === true,
-      };
-    });
-    return { schema: 1, kind: 'hub.cases', files: rows };
+    // one call for the folder: the core reads the modules a case uses once, not once for every file
+    const a = this.ask({ op: 'cases', files: await this.texts() });
+    return { schema: 1, kind: 'hub.cases', files: Array.isArray(a['files']) ? a['files'] : [] };
   }
 
   // no git in the page: no row says whether it differs from the last commit
@@ -194,12 +218,12 @@ export class FolderCasesSource implements CasesSource {
   async caseFile(_key: string, file: string): Promise<unknown> {
     const { text, digest } = await this.current(file);
     if (text === null) throw notFound();
-    const a = this.ask({ op: 'read', file, text, files: await this.texts() });
+    const a = this.ask({ op: 'read', file, text, files: await this.needed() });
     return { schema: 1, kind: 'hub.case-file', file, digest, doc: a['doc'], refused: a['refused'], problems: a['problems'], canonical: a['canonical'] };
   }
 
   async caseWrite(_key: string, file: string, digest: string | null, doc: unknown): Promise<unknown> {
-    const a = this.ask({ op: 'check', file, doc, files: await this.texts() });
+    const a = this.ask({ op: 'check', file, doc, files: await this.needed() });
     if (a['refused'] !== null || typeof a['text'] !== 'string') throw new ApiError(422, 'refused', said(a['refused']));
     // a new file is written on no digest; a file that came or changed since is not written over
     if ((await this.current(file)).digest !== digest) throw changed();
@@ -208,7 +232,7 @@ export class FolderCasesSource implements CasesSource {
   }
 
   async caseCheck(_key: string, file: string, doc: unknown): Promise<unknown> {
-    const a = this.ask({ op: 'check', file, doc, files: await this.texts() });
+    const a = this.ask({ op: 'check', file, doc, files: await this.needed() });
     return { schema: 1, kind: 'hub.case-check', file, refused: a['refused'], problems: a['problems'] };
   }
 

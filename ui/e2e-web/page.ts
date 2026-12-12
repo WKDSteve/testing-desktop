@@ -163,6 +163,14 @@ export async function fakeWritablePicker(page: Page, files: Record<string, strin
   await page.addInitScript(
     ({ tree, rootName }: { tree: Record<string, string>; rootName: string }) => {
       const disk = new Map<string, string>(Object.entries(tree));
+      // the lastModified of each file, a clock that moves on every write: what a real folder gives, so the page sees a
+      // change behind its back
+      let clock = 1;
+      const times = new Map<string, number>();
+      const put = (path: string, text: string) => {
+        disk.set(path, text);
+        times.set(path, clock++);
+      };
       const notFound = () => new DOMException('no such entry', 'NotFoundError');
       const fileHandle = (path: string, fileName: string): unknown => ({
         kind: 'file',
@@ -171,13 +179,13 @@ export async function fakeWritablePicker(page: Page, files: Record<string, strin
           const text = disk.get(path);
           if (text === undefined) return Promise.reject(notFound());
           const blob = new Blob([text]);
-          return Promise.resolve({ size: blob.size, text: () => blob.text() });
+          return Promise.resolve({ size: blob.size, lastModified: times.get(path) ?? 0, text: () => blob.text() });
         },
         createWritable: () => {
           let written = '';
           return Promise.resolve({
             write: (chunk: string) => Promise.resolve(void (written += chunk)),
-            close: () => Promise.resolve(void disk.set(path, written)),
+            close: () => Promise.resolve(put(path, written)),
             abort: () => Promise.resolve(),
           });
         },
@@ -201,7 +209,7 @@ export async function fakeWritablePicker(page: Page, files: Record<string, strin
         getFileHandle: (fileName: string, options?: { create?: boolean }) => {
           const path = `${prefix}${fileName}`;
           if (!disk.has(path) && !options?.create) return Promise.reject(notFound());
-          if (!disk.has(path)) disk.set(path, '');
+          if (!disk.has(path)) put(path, '');
           return Promise.resolve(fileHandle(path, fileName));
         },
         removeEntry: (fileName: string) => (disk.delete(`${prefix}${fileName}`) ? Promise.resolve() : Promise.reject(notFound())),
@@ -214,7 +222,7 @@ export async function fakeWritablePicker(page: Page, files: Record<string, strin
       };
       win['__cases'] = {
         get: (path: string) => disk.get(path) ?? null,
-        set: (path: string, text: string) => void disk.set(path, text),
+        set: (path: string, text: string) => put(path, text),
         paths: () => [...disk.keys()].sort(),
       };
     },

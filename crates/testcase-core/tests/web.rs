@@ -83,6 +83,103 @@ fn a_file_read_through_the_web_has_the_problems_the_hub_finds_in_the_folder() {
 }
 
 #[test]
+fn the_rows_of_the_folder_in_one_call_are_what_a_read_of_each_file_says() {
+    let mut files = folder();
+    // broken ones too: a missing module, a case of a list that is not there, no JSON, a file too large, and a file
+    // of no schema, which gets no row
+    files.insert(
+        "b.case.json".into(),
+        files["sign-in.case.json"]
+            .replace("\"login\"", "\"gone\"")
+            .replace("\"sign-in\"", "\"b\""),
+    );
+    files.insert(
+        "l.list.json".into(),
+        r#"{"schema":"testing-case/1","kind":"list","id":"l","title":"L","cases":["sign-in","gone"]}"#.into(),
+    );
+    files.insert("x.case.json".into(), "{".into());
+    files.insert("y.case.json".into(), "x".repeat(check::MAX_BYTES + 1));
+    files.insert("notes.md".into(), "# no case".into());
+    let got = call(&json!({ "op": "cases", "files": files }));
+    let want: Vec<Value> = files
+        .iter()
+        .filter(|(n, _)| n.ends_with(".json"))
+        .map(|(file, text)| {
+            let r = call(&json!({ "op": "read", "file": file, "text": text, "files": files }));
+            if r["refused"].is_null() {
+                let doc = &r["doc"];
+                json!({
+                    "file": file, "kind": doc["kind"], "id": doc["id"], "title": doc["title"],
+                    "engine": doc["engine"], "problems": r["problems"].as_array().unwrap().len(),
+                    "canonical": r["canonical"],
+                })
+            } else {
+                json!({ "file": file, "refused": r["refused"]["message"] })
+            }
+        })
+        .collect();
+    assert_eq!(got, json!({ "files": want }));
+    // worth something only with clean rows, rows with problems and refused ones
+    let rows = want.iter();
+    assert!(rows.clone().any(|r| r["problems"] == 0));
+    assert!(rows.clone().any(|r| r["problems"].as_u64() > Some(0)));
+    assert!(rows.clone().any(|r| !r["refused"].is_null()));
+    // the kind is the word of the file's kind, as the hub's row has it
+    assert_eq!(got["files"][0]["file"], "b.case.json");
+    assert_eq!(got["files"][0]["kind"], "case");
+    assert_eq!(
+        call(&json!({ "op": "cases" })),
+        json!({ "files": [] }),
+        "no files: an empty folder"
+    );
+}
+
+#[test]
+fn a_read_and_a_check_need_the_texts_of_the_modules_and_only_the_names_of_the_rest() {
+    let mut files = folder();
+    files.insert(
+        "l.list.json".into(),
+        r#"{"schema":"testing-case/1","kind":"list","id":"l","title":"L","cases":["sign-in","gone"]}"#.into(),
+    );
+    // what the page sends while typing: the modules whole, every other file by its name alone
+    let names: BTreeMap<String, String> = files
+        .iter()
+        .map(|(n, t)| {
+            let text = if n.ends_with(".module.json") {
+                t.clone()
+            } else {
+                String::new()
+            };
+            (n.clone(), text)
+        })
+        .collect();
+    for (name, text) in files.iter().filter(|(n, _)| n.ends_with(".json")) {
+        let read = |f: &BTreeMap<String, String>| {
+            call(&json!({ "op": "read", "file": name, "text": text, "files": f }))
+        };
+        assert_eq!(read(&names), read(&files), "read {name}");
+        let doc: Value = serde_json::from_str(text).unwrap();
+        let check = |f: &BTreeMap<String, String>| {
+            call(&json!({ "op": "check", "file": name, "doc": doc, "files": f }))
+        };
+        assert_eq!(check(&names), check(&files), "check {name}");
+    }
+    // worth something only with a module in use and a list with a case that is not there
+    let list = call(
+        &json!({ "op": "read", "file": "l.list.json", "text": files["l.list.json"], "files": names }),
+    );
+    assert_eq!(list["problems"][0]["message"], "no gone.case.json");
+    let case = call(
+        &json!({ "op": "read", "file": "sign-in.case.json", "text": files["sign-in.case.json"], "files": names }),
+    );
+    assert_eq!(
+        case["problems"],
+        json!([]),
+        "the module login is there: {case}"
+    );
+}
+
+#[test]
 fn without_the_files_of_the_folder_a_module_and_a_case_of_a_list_are_missing() {
     let files = folder();
     let read =

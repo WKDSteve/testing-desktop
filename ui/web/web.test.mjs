@@ -130,6 +130,20 @@ describe('the check of the documents', () => {
     expect(validate({ ...manifest, later: 'x' }), JSON.stringify(validate.errors)).toBe(true);
   });
 
+  it('knows ci_commit and ci_proof of a row (capability ci_commit of the pinned engine)', () => {
+    const fleet = JSON.parse(readFileSync(join(GOLDEN, 'golden-export/fleet.json'), 'utf8'));
+    const [row, ...rest] = fleet.repos;
+    expect(row.ci_commit?.verdict).toBe('clean');
+    expect(row.ci_proof?.origin).toBe('snapshot');
+    const withRow = (r) => ({ ...fleet, repos: [r, ...rest] });
+    expect(validate(withRow(row)), JSON.stringify(validate.errors)).toBe(true);
+    expect(validate(withRow({ ...row, ci_commit: null, ci_proof: null }))).toBe(true);
+    // the validator was made from the schema that has them: a wrong one is refused, not taken as unknown
+    expect(validate(withRow({ ...row, ci_commit: 7 }))).toBe(false);
+    expect(validate(withRow({ ...row, ci_commit: { ...row.ci_commit, verdict: 'great' } }))).toBe(false);
+    expect(validate(withRow({ ...row, ci_proof: { ...row.ci_proof, origin: 'cloud' } }))).toBe(false);
+  });
+
   it('holds a field it knows to its rules, also next to one it does not know', () => {
     const fleet = JSON.parse(readFileSync(join(GOLDEN, 'golden-export/fleet.json'), 'utf8'));
     const [row, ...rest] = fleet.repos;

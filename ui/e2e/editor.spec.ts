@@ -231,9 +231,10 @@ test('a browser case is built in the table: actions and targets from dropdowns, 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(said(page)).toContainText('search.case.json saved.', ENGINE);
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  // the timeout of the wait stays: expect has one too (the catalog of the pinned engine)
   expect(read('search.case.json')['steps']).toEqual([
     { open: 'http://127.0.0.1:9/' },
-    { expect: 'document.title !== ""' },
+    { expect: 'document.title !== ""', timeout: 5000 },
     { click: { module: 'login', target: 'submit' }, note: 'send it' },
   ]);
   // written in the canonical form: one step per line

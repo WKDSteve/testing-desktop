@@ -7,6 +7,13 @@
 // In: src/web/testing-export.schema.json (the documents of an export) and src/web/testing-sheet-session.schema.json
 // (the lines of the recording of a stepped run, `events.jsonl`), copies of the engine's at the commit of engine.lock
 // (crates/testing-hub/tests/it/golden_copy.rs compares them). `web/web.test.mjs` fails when a file is not what this writes.
+//
+// The check of an export is that of a READER (testing.nvim docs/OUTPUT-FORMATS.md, "Rules for a reader"): it ignores
+// a field it does not know, because the engine adds fields within v1 and announces them in `capabilities`. The schema
+// of the engine stays strict (it checks the engine's own documents, a field nobody listed is refused there); the copy
+// here is compiled with every `additionalProperties: false` taken out (`tolerant`), so a newer engine's export still
+// opens. A known field keeps its type and its rules, a required one stays required, a higher `schema` and a `root` in
+// the export form are still refused (`kind` tells the documents apart, `no_root` names `root` itself).
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -20,9 +27,25 @@ export const GENERATED = join(here, '..', 'src', 'web', 'validate.generated.js')
 export const SESSION_SCHEMA = join(here, '..', 'src', 'web', 'testing-sheet-session.schema.json');
 export const SESSION_GENERATED = join(here, '..', 'src', 'web', 'validate-session.generated.js');
 
-/** The text of the module. `unicode: false`: a length in code units, so the code needs no helper of Ajv at run time. */
-function generateFrom(file) {
-  const schema = JSON.parse(readFileSync(file, 'utf8'));
+/** `schema` without any `additionalProperties: false`: the schema of a reader that ignores unknown fields. */
+export function tolerant(schema) {
+  if (Array.isArray(schema)) return schema.map(tolerant);
+  if (schema === null || typeof schema !== 'object') return schema;
+  const out = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === 'additionalProperties' && value === false) continue;
+    out[key] = tolerant(value);
+  }
+  return out;
+}
+
+/**
+ * The text of the module. `unicode: false`: a length in code units, so the code needs no helper of Ajv at run time.
+ * `reader`: compile the schema as a reader reads (`tolerant`).
+ */
+function generateFrom(file, reader = false) {
+  const read = JSON.parse(readFileSync(file, 'utf8'));
+  const schema = reader ? tolerant(read) : read;
   const ajv = new Ajv2020.default({ strict: true, allErrors: false, unicode: false, code: { source: true, esm: true, lines: true } });
   const validate = ajv.compile(schema);
   const code = standaloneCode.default(ajv, validate);
@@ -31,7 +54,7 @@ function generateFrom(file) {
 
 /** The check of a document of testing-export/1. */
 export function generate() {
-  return generateFrom(SCHEMA);
+  return generateFrom(SCHEMA, true);
 }
 
 /** The check of one line of a recording (testing-sheet-session/1). */

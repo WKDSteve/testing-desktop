@@ -162,8 +162,19 @@ describe('reading an export', () => {
     expect(inner.code).toBe('too_new');
   });
 
+  it('opens the export of a newer engine: a field this page does not know is ignored', async () => {
+    const tree = withDoc(golden(), 'fleet.json', (d) => {
+      d['later'] = { asked: true };
+      const [row] = d['repos'] as Record<string, unknown>[];
+      if (row) row['ci_later'] = { origin: 'wsl' };
+    });
+    const snapshot = await readExport(folder(withDoc(tree, `repos/${ALPHA}.json`, (d) => (d['later'] = 1))));
+    expect(snapshot.fleet.repos.map((r) => r.key)).toContain(ALPHA);
+    expect(snapshot.repos.has(ALPHA)).toBe(true);
+  });
+
   it('refuses a document the contract does not know, without quoting its text', async () => {
-    const error = await refused(withDoc(golden(), 'fleet.json', (d) => (d['secret'] = 'hunter2')));
+    const error = await refused(withDoc(golden(), 'fleet.json', (d) => (d['repos'] = 'hunter2')));
     expect(error.code).toBe('invalid');
     expect(error.message).not.toContain('hunter2');
   });

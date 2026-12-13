@@ -113,9 +113,41 @@ describe('the check of the documents', () => {
     }
   });
 
+  it('reads a document of a newer engine: a field it does not know is ignored, in the head, a row and below', () => {
+    // testing-export/1 grows within v1 (docs/OUTPUT-FORMATS.md of testing.nvim, "Rules for a reader")
+    const fleet = JSON.parse(readFileSync(join(GOLDEN, 'golden-export/fleet.json'), 'utf8'));
+    const [row, ...rest] = fleet.repos;
+    const newer = {
+      ...fleet,
+      extra: 1,
+      classes: { ...fleet.classes, later: true },
+      repos: [{ ...row, ci_later: { origin: 'wsl' }, head: { ...row.head, signed: true }, counts: { ...row.counts, slow: 2 } }, ...rest],
+    };
+    expect(validate(newer), JSON.stringify(validate.errors)).toBe(true);
+    const repo = JSON.parse(readFileSync(join(GOLDEN, 'golden-export/repos/alpha.nvim-356bf237c7fc.json'), 'utf8'));
+    expect(validate({ ...repo, later: [1, 2] }), JSON.stringify(validate.errors)).toBe(true);
+    const manifest = JSON.parse(readFileSync(join(GOLDEN, 'golden-export/testing-export.json'), 'utf8'));
+    expect(validate({ ...manifest, later: 'x' }), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it('holds a field it knows to its rules, also next to one it does not know', () => {
+    const fleet = JSON.parse(readFileSync(join(GOLDEN, 'golden-export/fleet.json'), 'utf8'));
+    const [row, ...rest] = fleet.repos;
+    const withRow = (r) => ({ ...fleet, extra: 1, repos: [r, ...rest] });
+    expect(validate(withRow({ ...row, later: 1 }))).toBe(true);
+    // a known field of the wrong type, a required one missing, an absolute path in the export form
+    expect(validate(withRow({ ...row, later: 1, name: 7 }))).toBe(false);
+    expect(validate(withRow({ ...row, later: 1, head: { ...row.head, sha: 7 } }))).toBe(false);
+    const { key: _key, ...noKey } = row;
+    expect(validate(withRow({ ...noKey, later: 1 }))).toBe(false);
+    expect(validate(withRow({ ...row, root: 'C:/repos/alpha.nvim' }))).toBe(false);
+    expect(validate({ ...fleet, extra: 1, root: 'C:/repos' })).toBe(false);
+    // a document of no kind this version knows
+    expect(validate({ ...fleet, kind: 'later' })).toBe(false);
+  });
+
   it('refuses what breaks the contract', () => {
     const fleet = JSON.parse(readFileSync(join(GOLDEN, 'golden-export/fleet.json'), 'utf8'));
-    expect(validate({ ...fleet, extra: 1 })).toBe(false);
     expect(validate({ ...fleet, schema: 'testing-export/2' })).toBe(false);
     expect(validate({ ...fleet, repos: 'x' })).toBe(false);
     const { digest: _digest, ...noDigest } = fleet;

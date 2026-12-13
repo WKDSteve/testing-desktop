@@ -4,19 +4,26 @@
 
 use std::path::Path;
 
-#[test]
-fn no_module_here_sets_the_priority_of_the_process() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it");
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+/// The files under `dir`, in its subfolders too (a module may be `name/mod.rs`), that call test-priority.
+fn callers(dir: &Path, found: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
-        if path.extension().is_some_and(|e| e == "rs") {
+        if path.is_dir() {
+            callers(&path, found);
+        } else if path.extension().is_some_and(|e| e == "rs") {
             let text = std::fs::read_to_string(&path).unwrap();
             if text.contains(concat!("test_", "priority::")) {
                 found.push(path.display().to_string());
             }
         }
     }
+}
+
+#[test]
+fn no_module_here_sets_the_priority_of_the_process() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it");
+    let mut found = Vec::new();
+    callers(&dir, &mut found);
     assert!(dir.join("main.rs").exists(), "tests/it not found");
     assert!(
         found.is_empty(),

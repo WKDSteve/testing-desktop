@@ -244,6 +244,8 @@ The tests that use the real engine find testing.nvim in `TESTING_ENGINE_DIR`, el
 `TESTING_HUB_REQUIRE_ENGINE=1` a missing engine is a failure, not a skip. The browser tests take a free port for each
 run (`TESTING_E2E_PORT` names one).
 
+Debug and test builds carry line tables only (`[profile.dev] debug = "line-tables-only"`): backtraces keep file and line, but a debugger shows no local variables. For that, build once with `CARGO_PROFILE_DEV_DEBUG=full`.
+
 ## The shared kit
 
 The server guard, sessions, pairing, limits and the login entry come from [appkit](https://github.com/WKDSteve/appkit),

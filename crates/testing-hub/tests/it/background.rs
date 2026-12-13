@@ -12,6 +12,12 @@ use appkit_scratch::Scratch;
 use appkit_testkit::wire::{parse, request, Reply};
 use serde_json::Value;
 
+/// How long `start` (and `restart`) waits for the hub to come up in these tests (`TESTING_DESKTOP_START_SECS`, appkit
+/// `background::start_limit`): its 20 s are too short on a full runner, where the test binaries run side by side. Each
+/// helper that waits for a hub to start waits as long. A test of a start that must fail would set its own shorter
+/// limit, with a comment; there is none.
+const START_SECS: u64 = 90;
+
 fn command(config: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_testing-hub"));
     c.env_clear();
@@ -25,8 +31,26 @@ fn command(config: &Path) -> Command {
         }
     }
     c.env("TESTING_DESKTOP_CONFIG_DIR", config)
-        .env("TESTING_DESKTOP_NO_LOGIN_SYNC", "1");
+        .env("TESTING_DESKTOP_NO_LOGIN_SYNC", "1")
+        .env("TESTING_DESKTOP_START_SECS", START_SECS.to_string());
     c
+}
+
+/// The limit the tests set is the one appkit reads for this app, and every start of the program in them gets it.
+#[test]
+fn a_start_in_the_tests_waits_as_long_as_its_helpers() {
+    let env =
+        appkit_hub::env::Env::from_pairs([("TESTING_DESKTOP_START_SECS", START_SECS.to_string())]);
+    assert_eq!(
+        appkit_hub::background::start_limit(&testing_hub::background::APP, &env),
+        Duration::from_secs(START_SECS)
+    );
+    let config = Scratch::new("background-start-secs");
+    let set = command(&config)
+        .get_envs()
+        .find(|(k, _)| *k == "TESTING_DESKTOP_START_SECS")
+        .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
+    assert_eq!(set, Some(START_SECS.to_string()));
 }
 
 /// A config folder whose hub has no engine and asks GitHub nothing, with `extra` keys of `config.json`.
@@ -258,7 +282,7 @@ fn a_hub_with_an_order_to_stay_and_a_hub_in_a_terminal_do_not_end_themselves() {
         .spawn()
         .expect("testing-hub starts");
     let _hub = Terminal(child);
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(START_SECS);
     while !terminal.join("hub.json").exists() {
         assert!(Instant::now() < deadline, "the hub never wrote hub.json");
         std::thread::sleep(Duration::from_millis(50));

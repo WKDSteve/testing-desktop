@@ -32,6 +32,17 @@ all = { level = "deny", priority = -1 }
 lto = "thin"
 strip = true
 
+# The release test of the CI (`cargo test --profile release-test`, tests/window_program.rs): what it proves
+# hangs on `debug_assertions` being off, not on LTO, and an LTO build of the program costs minutes after every
+# change (hub-desktop docs/BUILD-ZEITEN.md). The program that is shipped is built by rolling.yml and release.yml
+# with `release`, as before.
+[profile.release-test]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+
 # The core of the editor as WebAssembly for the web variant (crates/testcase-wasm, ui/web/core-wasm.mjs): every byte of
 # it is in the single file people open, so it is built for size.
 [profile.wasm]

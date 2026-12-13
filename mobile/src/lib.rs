@@ -69,6 +69,9 @@ impl From<LinkError> for Failure {
             LinkError::Sign(SignError::Gone) => "no_confirm",
             LinkError::OtherApp => "other_app",
             LinkError::Refused { .. } => "refused",
+            // which side needs an update: the app ("update needed") or the hub on the PC
+            LinkError::AppTooOld => "app_too_old",
+            LinkError::HubTooOld => "hub_too_old",
             _ => "failed",
         })
     }
@@ -796,5 +799,11 @@ mod tests {
             "cancelled"
         );
         assert_eq!(Failure::from(LinkError::OtherHub).kind, "other_hub");
+    }
+
+    #[test]
+    fn a_version_the_other_side_does_not_take_says_which_side_needs_an_update() {
+        assert_eq!(Failure::from(LinkError::AppTooOld).kind, "app_too_old");
+        assert_eq!(Failure::from(LinkError::HubTooOld).kind, "hub_too_old");
     }
 }

@@ -6,13 +6,14 @@
   import { nextStep, WAY_ABILITIES } from 'appkit-ui/mobile';
   import { untrack } from 'svelte';
   import { formatsOf, setFormats } from '../lib/format';
-  import { DICTIONARIES, langOf, textsOf, type Key } from '../lib/i18n';
+  import { langOf, textsOf, type Key } from '../lib/i18n';
   import Detail from '../views/Detail.svelte';
   import Overview from '../views/Overview.svelte';
   import { readExport } from '../web/folder-source';
   import { WebReader } from '../web/web-reader.svelte';
   import { MobileReader } from './mobile-reader.svelte';
   import { PhoneSource, vaultFolder } from './phone-source';
+  import { saidKey } from './said';
   import { ShellError, type PhoneState, type PushStatus, type Shell } from './shell';
 
   let { shell, languages }: { shell: Shell; languages: readonly string[] } = $props();
@@ -36,9 +37,7 @@
 
   /** The words of a refusal of the shell or the hub, by its word; a word without words of its own says it failed. */
   function said(prefix: 'mobile.err' | 'mobile.rerun', error: unknown): string {
-    const kind = error instanceof ShellError ? error.kind : 'failed';
-    const key = `${prefix}.${kind}`;
-    return key in DICTIONARIES.en ? t(key as Key) : t(`${prefix}.failed`);
+    return t(saidKey(prefix, error instanceof ShellError ? error.kind : 'failed'));
   }
 
   async function open(state: PhoneState): Promise<void> {

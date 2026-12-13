@@ -42,7 +42,7 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
   und den Blattlauf oben (`sheets run --all --strict`). Ein CLEAN von `full` allein reicht dann nicht:
   `testing-desktop@9fe48cf` (e2e) und `@9f9ed17` (Blatt `release-assistant`) waren so CLEAN und in der CI rot.
 - Umgebung für Engine- und Browser-Tests: `TESTING_ENGINE_DIR`, `LIB_NVIM_DIR`, `TASKS_NVIM_DIR` (der Blattlauf mit
-  Vault in `tests/it/engine.rs`), `TESTING_HUB_REQUIRE_ENGINE=1`. Ohne
+  Vault in `tests/engine.rs`), `TESTING_HUB_REQUIRE_ENGINE=1`. Ohne
   die letzte werden Tests mit Engine **still übersprungen** und die Suite ist grün, ohne etwas geprüft zu haben.
 - Gegen den **gepinnten** Stand testen, nicht gegen den Haupt-Checkout der Engine (der hinkt `origin` oft hinterher
   oder trägt lokale Commits anderer Sitzungen): eigener Git-Worktree je Repo auf dem Commit aus `engine.lock`
@@ -56,13 +56,14 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
   `crates/testing-hub/tests/it/` und als `mod <name>;` in `tests/it/main.rs` (geteilte Helfer: `use crate::common;`,
   ein Makro, das `crate::<Typ>` sucht, bekommt `super::<Typ>`), nie direkt nach `tests/` (jede Datei dort ist ein
   eigenes Programm, und cargo lässt die Programme nacheinander laufen). Einzeln: `cargo test -p testing-hub --test it
-  <modul>::`. Eigenes Programm bleibt nur `window_program.rs` (Profil `release-test`).
+  <modul>::`. Eigene Programme bleiben nur `window_program.rs` (Profil `release-test`) und `engine.rs` (setzt die
+  Prioritätsklasse seines Prozesses, die für alle Tests im Programm und ihre Neovims gälte).
 - Ein Fix ohne Test, der ohne den Fix rot wird, gilt nicht als fertig (Sabotage-Probe: Fix kurz entfernen).
 - Die Maschine ist der Engpass (mehrere Sitzungen, die Runner laufen auf demselben Rechner): schwere Läufe
   (`cargo test`, `pnpm e2e`) nacheinander und im Hintergrund. Unter Last flackern einzelne Tests: erst einzeln
   wiederholen und den Trace lesen (`ui/test-results*/`), dann ändern.
 - Ausnahme von der niedrigen Priorität: `pnpm e2e` hebt sich unter Windows vor dem Start des Hubs selbst auf Normal
-  (`ui/e2e/priority.ts`, geprüft von `e2e/priority.spec.ts`), ebenso jeder Test von `tests/it/engine.rs` in seiner
+  (`ui/e2e/priority.ts`, geprüft von `e2e/priority.spec.ts`), ebenso jeder Test von `tests/engine.rs` in seiner
   Fixture (`crates/test-priority`, die einzige Crate mit `unsafe`: nur Dev-Abhängigkeit, nie im ausgelieferten
   Programm), auch wenn sie über den Starter mit niedriger Priorität laufen. Ein BelowNormal-Prozess bekommt unter Windows keine CPU, solange Prozesse normaler Priorität jeden Kern füllen,
   und Hub und Engine erben die Priorität: ein Engine-Aufruf von 0,2 s dauerte so bis zu 78 s (24 Brenner auf 12

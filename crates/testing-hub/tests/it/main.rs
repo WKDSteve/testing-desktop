@@ -2,9 +2,10 @@
 //! its own that links the whole library again, and cargo runs the programs one after the other. Run one module with
 //! `cargo test -p testing-hub --test it <module>::`.
 //!
-//! The tests of `engine` still run one at a time among themselves (`STEPPING` there); across the modules at most as
-//! many tests run at once as the test threads allow (the cores of the machine, as in each program before).
-//! `window_program.rs` stays a program of its own: it is run in the profile release-test.
+//! Across the modules at most as many tests run at once as the test threads allow (the cores of the machine, as in
+//! each program before). Two stay programs of their own: `window_program.rs` is run in the profile release-test, and
+//! `engine.rs` sets the priority class of its process (crates/test-priority), which belongs to the whole program: in
+//! here it would lower or raise every module's tests and the Neovims they start.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -13,9 +14,9 @@ mod autostart;
 mod background;
 mod cases;
 mod cli;
-mod engine;
 mod golden_copy;
 mod launch;
+mod layout;
 mod patience;
 mod phone;
 mod program_icon;

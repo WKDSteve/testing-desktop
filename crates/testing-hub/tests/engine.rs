@@ -23,7 +23,7 @@ use testing_hub::settings::TestingSettings;
 use testing_hub::store::RefreshOptions;
 use testing_hub::{Origins, Watch};
 
-use crate::common;
+mod common;
 
 use common::{get, post, session, Stream};
 

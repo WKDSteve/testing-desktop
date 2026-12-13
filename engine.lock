@@ -5,7 +5,7 @@
 # The checkouts are pinned by commit; the golden documents of
 # crates/testing-hub/tests/fixtures/golden are copies of that commit's.
 # tasks.nvim is what the engine writes a task's block through
-# (`sheets run --tasks`); only the tests use it (tests/it/engine.rs).
+# (`sheets run --tasks`); only the tests use it (tests/engine.rs).
 repo       = https://github.com/WKDSteve/testing.nvim
 commit     = 2a47a18efdd65e8ca23ca4f08fe571a83d2c7a23
 lib_repo   = https://github.com/WKDSteve/lib.nvim

@@ -100,7 +100,7 @@ release says what it is: `.github/rolling-notes.md`.
 ## The engine pin
 
 `engine.lock` names the commits of `testing.nvim` and `lib.nvim` this app is built and tested
-against, and of `tasks.nvim`, through which the engine writes the block of a task in `tests/it/engine.rs` (only the
+against, and of `tasks.nvim`, through which the engine writes the block of a task in `tests/engine.rs` (only the
 tests use it; the hub never starts it itself). CI checks all three out at exactly these commits (`TASKS_NVIM_DIR` in
 the job `rust`), so a typo in a pin fails the build, and `tests/it/golden_copy.rs` fails when a pin is not a whole commit
 or a job that fetches the engine leaves one out; with

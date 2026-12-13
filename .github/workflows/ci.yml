@@ -271,7 +271,7 @@ jobs:
         uses: WKDSteve/appkit/ci-kit/nvim@34481d1690d839bca0912053068b61029c1e3c00 # v0.106.0
       # The pins must exist: a typo in engine.lock fails here, not later. Full clones: the test of the golden documents
       # reads them from the pinned commit (tests/it/golden_copy.rs).
-      # tasks.nvim too: with it the engine writes a task's block in tests/it/engine.rs (TASKS_NVIM_DIR of this job).
+      # tasks.nvim too: with it the engine writes a task's block in tests/engine.rs (TASKS_NVIM_DIR of this job).
       - name: Fetch the pinned engine (testing.nvim), lib.nvim and tasks.nvim
         run: |
           commit="$(sed -n 's/^commit *= *//p' engine.lock)"

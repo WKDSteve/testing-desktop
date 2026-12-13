@@ -32,7 +32,13 @@ const state = join(folder, 'state');
 // passes it on to the runs it starts), never in the person's.
 const metrics = join(folder, 'metrics.jsonl');
 const repos = join(folder, 'repos');
-for (const dir of [config, state, repos]) mkdirSync(dir, { recursive: true });
+// The temp folder of the hub and of the runs it starts. The engine queues a heavy run (a suite started from the page)
+// behind any other on the machine, through a lock file in the temp folder (testing.nvim `testing.queue`), and the hub
+// passes neither `TESTING_QUEUE` nor `CI` on, only `TEMP`/`TMP`. With the person's temp folder a run of the page waited
+// behind a `ci commit` of another session and the sheet ran out of time (live-results, step 11); a job of the hosted
+// CI has a temp folder of its own (ci.yml, "Temp dir of this job"). An empty machine has nobody else's runs.
+const tmp = join(folder, 'tmp');
+for (const dir of [config, state, repos, tmp]) mkdirSync(dir, { recursive: true });
 const areas = {};
 const script = join(engine, 'scripts', 'testing.lua');
 // A run of a repository of the fixture as a terminal starts one: a real run into the state of the run, counted in the
@@ -143,6 +149,9 @@ writeFileSync(
 
 const env = {
   ...process.env,
+  TEMP: tmp,
+  TMP: tmp,
+  TMPDIR: tmp,
   TESTING_DESKTOP_CONFIG_DIR: config,
   TESTING_DESKTOP_PORT: port,
   TESTING_RUNNER_ROOT: join(folder, 'runners'),

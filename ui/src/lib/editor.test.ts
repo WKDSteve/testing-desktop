@@ -536,6 +536,14 @@ describe('the draft of an open case', () => {
     await editor.catalogFor('manual');
     expect(asked).toEqual(['manual']);
   });
+
+  it('offers the engines of the catalog, and every engine (pty too) before one is read', async () => {
+    const { source, editor } = await opened();
+    expect(editor.engines).toContain('pty');
+    source.caseCatalog = (engine: string) => Promise.resolve({ engine, engines: ['rpc', 'pty', 'manual'], steps: [] });
+    await editor.catalogFor('pty');
+    expect(editor.engines).toEqual(['rpc', 'pty', 'manual']);
+  });
 });
 
 describe('a module used in the open case', () => {

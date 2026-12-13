@@ -20,6 +20,17 @@ export interface HeadField {
 /** The engines whose sizes are pixels (width × height) and that run an app of `.testing.lua`. */
 export const PIXEL_ENGINES: readonly string[] = ['browser', 'desktop', 'webview'];
 const RPC: readonly string[] = ['rpc'];
+/** The engines whose target is the child editor (`pty`: the rpc child seen through a real terminal); what starts and
+ * sets up that child belongs to both, `prompts` and `ui` to rpc alone (`sheet/init.lua` of testing.nvim). */
+const CHILD: readonly string[] = ['rpc', 'pty'];
+
+/** The engines of a case while no catalog has been read, in the order the page offers them. */
+export const CASE_ENGINES: readonly string[] = ['browser', 'webview', 'desktop', 'rpc', 'pty', 'manual'];
+
+/** The engines a case can have: those the catalog of the engine names, else `CASE_ENGINES`. */
+export function caseEngines(catalog: { engines: readonly string[] } | null): readonly string[] {
+  return catalog && catalog.engines.length > 0 ? catalog.engines : CASE_ENGINES;
+}
 
 const field = (name: string, input: HeadInput, engines: readonly string[] | null, values: readonly string[] = []): HeadField => ({
   name,
@@ -31,18 +42,18 @@ const field = (name: string, input: HeadInput, engines: readonly string[] | null
 /** The fields in the order the page shows them. */
 export const HEAD_FIELDS: readonly HeadField[] = [
   field('app', 'id', PIXEL_ENGINES),
-  field('sizes', 'sizes', [...PIXEL_ENGINES, 'rpc']),
+  field('sizes', 'sizes', [...PIXEL_ENGINES, ...CHILD]),
   field('task', 'text', null),
   field('feature', 'id', null),
   field('judge', 'lines', null),
   field('manual', 'lines', null),
   field('notes', 'longtext', null),
-  field('minit', 'text', RPC),
-  field('config', 'choice', RPC, ['user']),
-  field('args', 'lines', RPC),
+  field('minit', 'text', CHILD),
+  field('config', 'choice', CHILD, ['user']),
+  field('args', 'lines', CHILD),
   field('prompts', 'choice', RPC, ['cancel', 'real']),
   field('ui', 'choice', RPC, ['after-start', 'before-enter']),
-  field('fakes', 'lines', RPC),
+  field('fakes', 'lines', CHILD),
 ];
 
 /**

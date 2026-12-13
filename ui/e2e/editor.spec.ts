@@ -97,6 +97,8 @@ test('a new case, a rename with F2, a move in a list and a delete are files the 
   await expect(page.getByText('The id takes letters')).toBeVisible();
   await id.fill('checkout');
   await page.getByRole('textbox', { name: 'Title' }).fill('Check out a cart');
+  // the engines are those of the catalog of the pinned engine, in its order (pty too), not a list of the page's own
+  await expect(page.getByRole('combobox', { name: 'Engine' }).getByRole('option')).toHaveText(['rpc', 'pty', 'browser', 'webview', 'desktop', 'manual'], ENGINE);
   await page.getByRole('combobox', { name: 'Engine' }).selectOption('browser');
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(said(page)).toContainText('checkout.case.json created.', ENGINE);

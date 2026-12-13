@@ -8,7 +8,7 @@
   import { actionOf, moreFields, newStep, problemsAt, specOf, targetsOf, withAction, withField, type FieldSpec, type Use } from '../lib/steps';
   import { moduleActions, stepForSlot, tableRows, type TableRow } from '../lib/modules';
   import type { StepStatus } from '../lib/step';
-  import { HEAD_FIELDS, problemsOfField } from '../lib/head';
+  import { caseEngines, HEAD_FIELDS, problemsOfField } from '../lib/head';
   import FieldInput from './FieldInput.svelte';
   import HeadFields from './HeadFields.svelte';
 
@@ -102,7 +102,7 @@
   const headProblems = $derived(problems.filter((p) => p.step === null));
   // the problems of the head no field below shows (the further fields show their own)
   const listedHead = $derived(headProblems.filter((p) => !HEAD_FIELDS.some((f) => problemsOfField([p], f.name).length > 0)));
-  const engines = $derived(catalog?.engines ?? ['browser', 'webview', 'desktop', 'rpc', 'manual']);
+  const engines = $derived(caseEngines(catalog));
   const valueField = (fields: readonly FieldSpec[]): FieldSpec | undefined => fields.find((f) => f.name === 'value');
   const NOTE: FieldSpec = { name: 'note', type: 'string', summary: null, required: false, min: null, max: null, values: [] };
 </script>

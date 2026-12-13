@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HEAD_FIELDS, belongs, headFieldsFor, linesValue, problemsOfField, sizeRows, sizesValue, textOf, textValue } from './head';
+import catalogJson from '../../../crates/testcase-core/testing-sheet-steps.json';
+import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, problemsOfField, sizeRows, sizesValue, textOf, textValue } from './head';
 
 describe('the further fields of the head of a case', () => {
   const names = (engine: string, doc: Record<string, unknown> | null = null): string[] => headFieldsFor(engine, doc).map((f) => f.name);
@@ -9,11 +10,21 @@ describe('the further fields of the head of a case', () => {
     expect(names('desktop')).toEqual(names('browser'));
     expect(names('rpc')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes']);
     expect(names('manual')).toEqual(['task', 'feature', 'judge', 'manual', 'notes']);
+    // pty is the child editor of rpc seen through a terminal: what starts it is its too, prompts and ui are rpc's alone
+    expect(names('pty')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'fakes']);
     // a field of another engine the file has shows, so that it can be taken out
     expect(names('manual', { app: 'demo', prompts: 'real' })).toEqual(['app', 'task', 'feature', 'judge', 'manual', 'notes', 'prompts']);
     const app = HEAD_FIELDS.find((f) => f.name === 'app');
     expect(app && belongs(app, 'browser')).toBe(true);
     expect(app && belongs(app, 'rpc')).toBe(false);
+  });
+
+  it('belong to the engines of the catalog, and the page knows every engine of the pinned one before a catalog is read', () => {
+    // the catalog the engine writes (`testing call steps`), plus the person of a manual case the core adds
+    for (const engine of [...catalogJson.engines, 'manual']) expect(CASE_ENGINES).toContain(engine);
+    expect(caseEngines(null)).toBe(CASE_ENGINES);
+    expect(caseEngines({ engines: [] })).toBe(CASE_ENGINES);
+    expect(caseEngines({ engines: ['rpc', 'pty', 'manual'] })).toEqual(['rpc', 'pty', 'manual']);
   });
 
   it('take what is typed: an empty field goes, a list is one item per line', () => {

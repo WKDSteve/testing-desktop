@@ -4,6 +4,7 @@
 
 import { ApiError } from 'appkit-ui/client';
 import { casesOf, changedFrom, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, resultsFrom, rowsFrom, withChanged, type FileKind, type FileRow, type LastResult, type Loaded, type Problem } from './editor';
+import { caseEngines, CASE_ENGINES } from './head';
 import { stepsForModule } from './modules';
 import { catalogFrom, targetsOf, type Catalog } from './steps';
 import { messageOf } from './reader.svelte';
@@ -77,6 +78,8 @@ export class Editor {
   checked = $state<{ problems: Problem[]; refused: Problem | null }>({ problems: [], refused: null });
   /** The catalog of the engine of the open case; `null` until read, and for a file that is no case. */
   catalog = $state<Catalog | null>(null);
+  /** The engines a case can have: those of the first catalog read (the engine's own list), `CASE_ENGINES` before. */
+  engines = $state<readonly string[]>(CASE_ENGINES);
   /** The modules of the folder as read, by id (their targets are what a step can take). */
   modules = $state<Record<string, Loaded>>({});
   /** A file the person asked to open while the draft had changes: the page asks what to do with them. */
@@ -238,7 +241,10 @@ export class Editor {
     if (held) return held;
     try {
       const catalog = catalogFrom(await this.source.caseCatalog(engine));
-      if (catalog) this.catalogs[engine] = catalog;
+      if (catalog) {
+        this.catalogs[engine] = catalog;
+        this.engines = caseEngines(catalog);
+      }
       return catalog;
     } catch {
       return null;

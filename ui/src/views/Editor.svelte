@@ -31,7 +31,6 @@
     leave?: { label: string; go: () => void } | null;
   } = $props();
 
-  const ENGINES = ['browser', 'webview', 'desktop', 'rpc', 'manual'] as const;
   const MODULE_ENGINES = ['browser', 'webview', 'desktop'] as const;
 
   const repoName = $derived(name ?? app?.fleet?.repos.find((r) => r.key === editor.key)?.name ?? editor.key);
@@ -79,6 +78,8 @@
     formId = next.kind === 'rename' ? (kindOf(next.file)?.id ?? '') : '';
     formTitle = '';
     formEngine = 'browser';
+    // the engines a case can have are the catalog's: read once, the list offers them as soon as it is there
+    if (next.kind === 'create') void editor.catalogFor(formEngine);
     await tick();
     formEl?.querySelector<HTMLElement>('input, button.danger')?.focus();
   }
@@ -361,7 +362,7 @@
               <label data-hint={t('hint.form.editor.engine')}>
                 {t('editor.form.engine')}
                 <select bind:value={formEngine}>
-                  {#each pending.holds === 'module' ? MODULE_ENGINES : ENGINES as engine (engine)}
+                  {#each pending.holds === 'module' ? MODULE_ENGINES : editor.engines as engine (engine)}
                     <option value={engine}>{engine}</option>
                   {/each}
                 </select>

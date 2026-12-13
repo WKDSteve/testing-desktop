@@ -1,4 +1,4 @@
--- A stand-in for `testing sheets step <sheet> --root <root>` (tests/sheetstep.rs): it speaks
+-- A stand-in for `testing sheets step <sheet> --root <root>` (tests/it/sheetstep.rs): it speaks
 -- `testing-sheet-session/1` on stdout and reads commands on stdin, as the engine does, and what it
 -- does is chosen by the name of the sheet. Every command line it reads goes into `<root>/commands.txt`,
 -- so a test can say exactly what reached the child's stdin. Run as the hub runs the engine:

@@ -138,7 +138,7 @@ test(`a run under way can be aborted from the page, and then reads as stopped ($
   await page.emulateMedia({ colorScheme: scheme });
   const seen = await watch(page);
   // What the hub does with an abort (the run and every process it started end) is its own test, against a stand-in
-  // that starts a process (crates/testing-hub/tests/launch.rs). Here the hub's state is stood in, so that the run is
+  // that starts a process (crates/testing-hub/tests/it/launch.rs). Here the hub's state is stood in, so that the run is
   // under way for as long as the page needs: the real suite of the fixture ends within a second.
   const key = alphaKey(page);
   let running = true;

@@ -18,7 +18,7 @@ use testing_hub::engine::Ask;
 use testing_hub::loginentry::LoginEntry;
 use testing_hub::Origins;
 
-mod common;
+use crate::common;
 
 use common::{get, post, session};
 

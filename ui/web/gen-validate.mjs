@@ -6,7 +6,7 @@
 //
 // In: src/web/testing-export.schema.json (the documents of an export) and src/web/testing-sheet-session.schema.json
 // (the lines of the recording of a stepped run, `events.jsonl`), copies of the engine's at the commit of engine.lock
-// (crates/testing-hub/tests/golden_copy.rs compares them). `web/web.test.mjs` fails when a file is not what this writes.
+// (crates/testing-hub/tests/it/golden_copy.rs compares them). `web/web.test.mjs` fails when a file is not what this writes.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';

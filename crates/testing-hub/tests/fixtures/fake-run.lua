@@ -1,4 +1,4 @@
--- A stand-in for the engine's command line in a run from the app (tests/launch.rs): `run --root <root> [--file
+-- A stand-in for the engine's command line in a run from the app (tests/it/launch.rs): `run --root <root> [--file
 -- <text>]` and `sheets run --task <id> --root <root>`, run as the hub runs the engine:
 -- `nvim --headless -u NONE -i NONE -n -l fake-run.lua <args>`. It writes its arguments, one per line, and its working
 -- folder into `<root>/argv.txt`, so a test can say exactly what the hub asked, and what it does is chosen by the file

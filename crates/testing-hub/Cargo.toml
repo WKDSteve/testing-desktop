@@ -42,7 +42,7 @@ tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-t
 test-priority = { path = "../test-priority" }
 appkit-scratch.workspace = true
 appkit-testkit.workspace = true
-# A test phone signs its login and the confirmation of a rerun (tests/phone.rs), as the hub checks them.
+# A test phone signs its login and the confirmation of a rerun (tests/it/phone.rs), as the hub checks them.
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 sha2 = "0.11"
 serde_json = "1"

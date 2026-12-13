@@ -2,7 +2,7 @@
 -- debug binary and the real engine, but `testing ci release` answered by the stand-in of the Rust tests,
 -- crates/testing-hub/tests/fixtures/fake-release.lua, so no GitHub and no list of reviewed commits of the person;
 -- tools/sheet-hub.mjs). ui/e2e/release.spec.ts checks the page with the hub's answers stood in for, and
--- crates/testing-hub/tests/release.rs what the hub asks of the engine; this sheet goes the whole way through the hub
+-- crates/testing-hub/tests/it/release.rs what the hub asks of the engine; this sheet goes the whole way through the hub
 -- and leaves a shot of each step and the questions for what only a person judges.
 -- The steps find what they need by its place, its class and its role, not its words: the page speaks the browser's
 -- language. The assistant is the third choice of the menu View (overview, stepped run, release) on a hub that runs

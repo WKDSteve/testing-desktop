@@ -42,7 +42,7 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
   und den Blattlauf oben (`sheets run --all --strict`). Ein CLEAN von `full` allein reicht dann nicht:
   `testing-desktop@9fe48cf` (e2e) und `@9f9ed17` (Blatt `release-assistant`) waren so CLEAN und in der CI rot.
 - Umgebung für Engine- und Browser-Tests: `TESTING_ENGINE_DIR`, `LIB_NVIM_DIR`, `TASKS_NVIM_DIR` (der Blattlauf mit
-  Vault in `tests/engine.rs`), `TESTING_HUB_REQUIRE_ENGINE=1`. Ohne
+  Vault in `tests/it/engine.rs`), `TESTING_HUB_REQUIRE_ENGINE=1`. Ohne
   die letzte werden Tests mit Engine **still übersprungen** und die Suite ist grün, ohne etwas geprüft zu haben.
 - Gegen den **gepinnten** Stand testen, nicht gegen den Haupt-Checkout der Engine (der hinkt `origin` oft hinterher
   oder trägt lokale Commits anderer Sitzungen): eigener Git-Worktree je Repo auf dem Commit aus `engine.lock`
@@ -52,12 +52,17 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
   Haupt-Checkouts nie mitbenutzen. `pnpm e2e` nimmt das Binary aus dem Target-Ordner, den `cargo metadata` nennt
   (`CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR`, `build.target-dir` einer `.cargo/config.toml`; `ui/e2e/exe.ts`), ohne
   cargo aus `CARGO_TARGET_DIR` bzw. `target/debug`: dieselbe Umgebung für `cargo build` und `pnpm e2e` nehmen.
+- Die Integrationstests von testing-hub sind **ein** Programm: eine neue Testdatei kommt nach
+  `crates/testing-hub/tests/it/` und als `mod <name>;` in `tests/it/main.rs` (geteilte Helfer: `use crate::common;`,
+  ein Makro, das `crate::<Typ>` sucht, bekommt `super::<Typ>`), nie direkt nach `tests/` (jede Datei dort ist ein
+  eigenes Programm, und cargo lässt die Programme nacheinander laufen). Einzeln: `cargo test -p testing-hub --test it
+  <modul>::`. Eigenes Programm bleibt nur `window_program.rs` (Profil `release-test`).
 - Ein Fix ohne Test, der ohne den Fix rot wird, gilt nicht als fertig (Sabotage-Probe: Fix kurz entfernen).
 - Die Maschine ist der Engpass (mehrere Sitzungen, die Runner laufen auf demselben Rechner): schwere Läufe
   (`cargo test`, `pnpm e2e`) nacheinander und im Hintergrund. Unter Last flackern einzelne Tests: erst einzeln
   wiederholen und den Trace lesen (`ui/test-results*/`), dann ändern.
 - Ausnahme von der niedrigen Priorität: `pnpm e2e` hebt sich unter Windows vor dem Start des Hubs selbst auf Normal
-  (`ui/e2e/priority.ts`, geprüft von `e2e/priority.spec.ts`), ebenso jeder Test von `tests/engine.rs` in seiner
+  (`ui/e2e/priority.ts`, geprüft von `e2e/priority.spec.ts`), ebenso jeder Test von `tests/it/engine.rs` in seiner
   Fixture (`crates/test-priority`, die einzige Crate mit `unsafe`: nur Dev-Abhängigkeit, nie im ausgelieferten
   Programm), auch wenn sie über den Starter mit niedriger Priorität laufen. Ein BelowNormal-Prozess bekommt unter Windows keine CPU, solange Prozesse normaler Priorität jeden Kern füllen,
   und Hub und Engine erben die Priorität: ein Engine-Aufruf von 0,2 s dauerte so bis zu 78 s (24 Brenner auf 12
@@ -81,7 +86,7 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
 
 - `engine.lock` pinnt testing.nvim, lib.nvim und tasks.nvim (nur für die Tests) per Commit, und nur auf einen Commit, der auf `origin/main` liegt
   (nie `rev-parse HEAD` eines lokalen Checkouts: die CI scheitert mit "not our ref").
-- Kopien der Engine liegen hier byte-genau und werden in `crates/testing-hub/tests/golden_copy.rs` gegen den
+- Kopien der Engine liegen hier byte-genau und werden in `crates/testing-hub/tests/it/golden_copy.rs` gegen den
   gepinnten Commit verglichen: die Goldens unter `crates/testing-hub/tests/fixtures/golden*`, `ui/src/lib/contract.d.ts`,
   `ui/src/web/testing-export.schema.json` und `ui/src/web/testing-sheet-session.schema.json`. Nach einem Sprung des
   Pins alle aus dem neuen Commit holen (`git show <commit>:<pfad>`, LF) und `pnpm web:gen` laufen lassen: die

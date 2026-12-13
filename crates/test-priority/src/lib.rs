@@ -4,7 +4,7 @@
 //! below it inherits that class: the test binary and each Neovim of the real engine it starts. Under Windows a
 //! `BelowNormal` process gets no CPU at all while processes of normal priority fill every core: a call of the engine
 //! that takes 0.2 s took up to 78 s (24 busy editors on 12 cores, 2026-11-29), and 9 of the 12 tests of
-//! `tests/engine.rs` failed, at normal priority none. No time limit holds against that, so the tests that start the
+//! `tests/it/engine.rs` failed, at normal priority none. No time limit holds against that, so the tests that start the
 //! real engine raise their process first, as testing.nvim does for a run of chosen files.
 //!
 //! Why this crate may hold unsafe code while the workspace forbids it: the priority class of a process is read and

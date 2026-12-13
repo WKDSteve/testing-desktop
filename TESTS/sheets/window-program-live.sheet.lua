@@ -1,6 +1,6 @@
 -- The hand check of testing-hub as a window program in the real profile: the installed Rolling build, its Start menu
 -- link and a login with the autostart. A Claude session may not install or switch the autostart (it sees a redirected
--- AppData and HKCU), so a person does it in a normal terminal. What a machine checks runs elsewhere: testing-hub's tests/cli.rs (--version, --help) and tests/window_program.rs, appkit's
+-- AppData and HKCU), so a person does it in a normal terminal. What a machine checks runs elsewhere: testing-hub's tests/it/cli.rs (--version, --help) and tests/window_program.rs, appkit's
 -- tests/window_program.rs (from a terminal the output reaches it, --version, --help and autostart status print there)
 -- and the sheet link-start-error (an error of a start from a link is a message box).
 --   testing sheets step window-program-live

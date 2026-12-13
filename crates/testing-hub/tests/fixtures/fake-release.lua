@@ -1,4 +1,4 @@
--- A stand-in for the engine's `testing ci release ... --json` (tests/release.rs), run as the hub runs the engine:
+-- A stand-in for the engine's `testing ci release ... --json` (tests/it/release.rs), run as the hub runs the engine:
 -- `nvim --headless -u NONE -i NONE -n -l fake-release.lua ci release <step args> --json`. It appends its arguments
 -- (one line per call, joined by blanks) to `$FAKE_RELEASE_DIR/argv.txt`, and the names of the variables it was given
 -- to `env.txt`, so a test can say exactly what the hub asked and with what. A release is written to `released.txt`:

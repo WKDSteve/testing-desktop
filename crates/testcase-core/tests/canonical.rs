@@ -1,6 +1,6 @@
 //! The canonical form is the one of testing.nvim: its examples (copies in `fixtures/`, from
 //! `testing.nvim/schemas/testing-case/1/examples` at the commit of `engine.lock`, compared by
-//! `testing-hub/tests/golden_copy.rs`; `testing-sheet-steps.json` of the crate is `testing call steps` there,
+//! `testing-hub/tests/it/golden_copy.rs`; `testing-sheet-steps.json` of the crate is `testing call steps` there,
 //! compared by `tests/catalog_source.rs`) are written back byte for byte, and a file written otherwise comes out as
 //! `testing.case.encode` writes it (the same input and expectation as `TESTS/testing/case_spec.lua` there).
 

@@ -9,7 +9,7 @@ import { chooseView } from './menu';
 // empty list, no GitHub: nothing to release). The other steps need GitHub, so the hub's answers for them are stood in
 // for here (`page.route`): what is tested is the page: that the way to the release leads through the review aid and
 // the question, what it sends, the keyboard, and that it reads well in both colour schemes. What the hub asks of the
-// engine for these routes is `crates/testing-hub/tests/release.rs`.
+// engine for these routes is `crates/testing-hub/tests/it/release.rs`.
 
 test.use({ locale: 'en-US' });
 

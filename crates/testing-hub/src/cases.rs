@@ -1005,7 +1005,7 @@ pub(crate) async fn rename(State(st): State<Arc<Shared>>, body: Bytes) -> Respon
 mod tests {
     use super::*;
 
-    /// The golden answer of `testing call cases` (a copy of testing.nvim's, `tests/golden_copy.rs`).
+    /// The golden answer of `testing call cases` (a copy of testing.nvim's, `tests/it/golden_copy.rs`).
     fn golden_cases() -> Value {
         serde_json::from_str(include_str!("../tests/fixtures/golden/cases.json")).unwrap()
     }

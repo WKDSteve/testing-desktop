@@ -391,9 +391,10 @@ jobs:
       - name: engine
         if: ${{ !cancelled() }}
         run: cargo test -p testing-hub --locked --test engine
+      # As in rust; Neovim on Unix keeps its own temp folder as nvim.<user> (nvim.runner here), not nvim or nvim.0.
       - name: The tests left nothing in the temp dir
         if: ${{ !cancelled() }}
-        run: python3 tools/check-temp-leftovers.py --dir "$JOB_TEMP" --strict --allow nvim --allow nvim.0 --allow testing
+        run: python3 tools/check-temp-leftovers.py --dir "$JOB_TEMP" --strict --allow "nvim.$(id -un)" --allow testing
 
   # testing mobil (mobile/, a Cargo project of its own): the shell on this machine's target and its tests. Its supply
   # chain is checked in hygiene. The Android build itself runs on the private machine by hand (docs/MOBILE.md, MREL-06).

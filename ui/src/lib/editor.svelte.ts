@@ -82,6 +82,11 @@ export class Editor {
   engines = $state<readonly string[]>(CASE_ENGINES);
   /** The modules of the folder as read, by id (their targets are what a step can take). */
   modules = $state<Record<string, Loaded>>({});
+  /**
+   * The catalog and the modules of the file just opened are being read (`prepare`); `null` once they are. Until then a
+   * module the table names is not said to be missing, and a module dropped in waits for them.
+   */
+  preparing = $state<Promise<void> | null>(null);
   /** A file the person asked to open while the draft had changes: the page asks what to do with them. */
   leaving = $state<string | null>(null);
   /** Where the person asked to go from the editor (back, the overview, another repository) while the draft had
@@ -183,7 +188,13 @@ export class Editor {
       this.leaving = null;
       this.error = null;
       this.take(loaded);
-      await this.prepare();
+      const preparing = this.prepare();
+      this.preparing = preparing;
+      try {
+        await preparing;
+      } finally {
+        if (this.preparing === preparing) this.preparing = null;
+      }
     } catch (error) {
       this.error = errorOf(error);
     }
@@ -337,9 +348,16 @@ export class Editor {
   /**
    * Use a module in the open case: a module step at `at` (the end without), its first target with the first action that
    * takes a target, its other targets as rows to give an action. A module of another engine, or one without a target,
-   * is refused and says so.
+   * is refused and says so. Dropped in while the catalog and the modules of the file are still being read, it waits for
+   * them (a module step needs both); a file opened in the meantime takes none.
    */
-  insertModule(id: string, at?: number): boolean {
+  async insertModule(id: string, at?: number): Promise<boolean> {
+    const preparing = this.preparing;
+    if (preparing) {
+      const file = this.open?.file;
+      await preparing;
+      if (this.open?.file !== file) return false;
+    }
     if (this.draft?.['kind'] !== 'case') return false;
     const module = this.modules[id]?.doc ?? null;
     if (module && module['engine'] !== this.draft['engine']) {

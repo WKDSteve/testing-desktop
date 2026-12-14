@@ -559,13 +559,72 @@ describe('a module used in the open case', () => {
     await editor.load();
     await editor.openFile('a.case.json');
     expect(editor.targets).toEqual({ app: ['ok'], login: ['pass', 'user'], none: [] });
-    expect(editor.insertModule('login', 0)).toBe(true);
+    expect(await editor.insertModule('login', 0)).toBe(true);
     expect(editor.steps).toEqual([{ click: { module: 'login', target: 'pass' } }, { open: 'x' }]);
-    expect(editor.insertModule('app')).toBe(false);
+    expect(await editor.insertModule('app')).toBe(false);
     expect(editor.error).toEqual({ code: 'module_engine', message: 'app' });
-    expect(editor.insertModule('none')).toBe(false);
+    expect(await editor.insertModule('none')).toBe(false);
     expect(editor.error).toEqual({ code: 'module_empty', message: 'none' });
     expect(editor.steps).toHaveLength(2);
+  });
+
+  it('takes a module dropped in before the modules are read, once they are', async () => {
+    const source = folder();
+    source.put('a.case.json', { ...newDoc('case', 'a', 'A', 'browser'), steps: [{ click: { module: 'login', target: 'user' } }] });
+    source.put('login.module.json', { ...newDoc('module', 'login', 'Login', 'browser'), targets: { user: '#u', pass: '#p' } });
+    source.caseCatalog = (engine: string) =>
+      Promise.resolve({ engine, engines: [engine], steps: [{ action: 'click', fields: [{ name: 'click', type: 'target', required: true }] }] });
+    // the module answers late: the case is open (and its table shown) before the modules are read
+    let answer = (): void => {};
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    const read = source.caseFile.bind(source);
+    source.caseFile = async (key: string, file: string) => {
+      if (file === 'login.module.json') await late;
+      return read(key, file);
+    };
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    const opening = editor.openFile('a.case.json');
+    await vi.waitFor(() => expect(editor.open?.file).toBe('a.case.json'));
+    expect(editor.preparing).not.toBeNull();
+    expect(editor.targets).toEqual({});
+    const inserted = editor.insertModule('login', 0);
+    answer();
+    expect(await inserted).toBe(true);
+    await opening;
+    expect(editor.preparing).toBeNull();
+    expect(editor.error).toBeNull();
+    expect(editor.steps).toEqual([{ click: { module: 'login', target: 'pass' } }, { click: { module: 'login', target: 'user' } }]);
+  });
+
+  it('drops a module dropped in while the modules are read when another file is opened meanwhile', async () => {
+    const source = folder();
+    source.put('login.module.json', { ...newDoc('module', 'login', 'Login', 'browser'), targets: { user: '#u' } });
+    source.caseCatalog = (engine: string) =>
+      Promise.resolve({ engine, engines: [engine], steps: [{ action: 'click', fields: [{ name: 'click', type: 'target', required: true }] }] });
+    let answer = (): void => {};
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    const read = source.caseFile.bind(source);
+    let first = true;
+    source.caseFile = async (key: string, file: string) => {
+      if (file === 'login.module.json' && first) {
+        first = false;
+        await late;
+      }
+      return read(key, file);
+    };
+    const editor = new Editor(source, 'k');
+    await editor.load();
+    const opening = editor.openFile('a.case.json');
+    await vi.waitFor(() => expect(editor.open?.file).toBe('a.case.json'));
+    const inserted = editor.insertModule('login');
+    await editor.openFile('b.case.json');
+    answer();
+    expect(await inserted).toBe(false);
+    await opening;
+    expect(editor.open?.file).toBe('b.case.json');
+    expect(editor.steps).toEqual([]);
+    expect(editor.error).toBeNull();
   });
 
   it('follows a rename of the module: the open case changed along is read again, and saves on its new digest', async () => {

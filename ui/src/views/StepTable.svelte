@@ -68,6 +68,8 @@
 
   // the rows: the steps, a head over each module step and the targets of the module no step of it uses yet
   const rows = $derived(tableRows(steps, catalog, editor.targets));
+  // the catalog and the modules of the file are still being read
+  const reading = $derived(editor.preparing !== null);
   const keyed = $derived(
     rows.map((row, r): { row: TableRow; key: string } => {
       if (row.kind === 'step') return { row, key: `s:${editor.stepKeys[row.index] ?? row.index}` };
@@ -96,7 +98,7 @@
     event.preventDefault();
     const row = (event.target instanceof Element ? event.target : null)?.closest('tr[data-at]');
     const at = row ? Number(row.getAttribute('data-at')) : undefined;
-    editor.insertModule(id, Number.isInteger(at) ? at : undefined);
+    void editor.insertModule(id, Number.isInteger(at) ? at : undefined);
   }
 
   const headProblems = $derived(problems.filter((p) => p.step === null));
@@ -151,8 +153,9 @@
       {#each keyed as { row, key } (key)}
         {#if row.kind === 'head'}
           <tr class="group">
-            <th colspan="7" scope="colgroup" class={{ bad: !row.known }} translate="no">
-              {row.known ? t('editor.group.head', { module: row.module }) : t('editor.group.missing', { module: row.module })}
+            <!-- a module not read yet is not missing: it is named until the modules are read -->
+            <th colspan="7" scope="colgroup" class={{ bad: !row.known && !reading }} translate="no">
+              {row.known || reading ? t('editor.group.head', { module: row.module }) : t('editor.group.missing', { module: row.module })}
             </th>
           </tr>
         {:else if row.kind === 'slot'}

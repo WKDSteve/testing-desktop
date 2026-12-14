@@ -749,6 +749,37 @@ test('the engine scans a page for a module; a case on the picked target runs gre
   expect(await violations(page)).toEqual([]);
 });
 
+test('a module dropped in before the editor has read the modules is taken once it has, and is never said to be missing', async ({ page }) => {
+  const seen = await watch(page);
+  // the module login answers only when the test says so: the case sign-in, which uses it, is open before
+  let answer = (): void => {};
+  const late = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/testing/cases/file?*', async (route) => {
+    if (route.request().method() !== 'GET' || !route.request().url().includes('login.module.json')) return route.fallback();
+    await late;
+    return route.fallback();
+  });
+  // the tree and the whole table in the window: Chrome starts no drag onto a target it has to scroll into view
+  await page.setViewportSize({ width: 1300, height: 1600 });
+  await openEditor(page);
+  await item(page, /^sign-in/).click();
+  const table = page.getByRole('group', { name: /^Steps \(\d+\)$/ });
+  await expect(table).toBeVisible(ENGINE);
+  const before = Number(/\((\d+)\)/.exec((await table.getAttribute('aria-label')) ?? '')?.[1]);
+  expect(before).toBeGreaterThan(0);
+  // while it is read, the head names the module and does not call it missing
+  await expect(page.getByRole('row', { name: 'Module login', exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Module login: there is no such module')).toHaveCount(0);
+  await item(page, /^login/).dragTo(table);
+  answer();
+  await expect(page.getByRole('group', { name: `Steps (${before + 1})` })).toBeVisible(ENGINE);
+  await expect(page.getByText('The module login has no target yet.')).toHaveCount(0);
+  await expect(page.getByText('Module login: there is no such module')).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('a case with a step that is no object shows what the core says, and the page stays whole', async ({ page }) => {
   const seen = await watch(page);
   // The core reads such a file with the problem "a step is an object"; the answer of the real hub is stood in for, so

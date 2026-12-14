@@ -86,9 +86,8 @@ return {
     { wait = "document.querySelector('" .. TABLE .. "') !== null", timeout = 15000 },
     { expect = STEPS .. " > 0" },
     {
-      wait = "document.querySelectorAll('table.steps .bad').length === 0",
-      timeout = 15000,
-      note = "the editor has read the module login: until then it refuses a drop of it (it has no target yet)",
+      expect = "document.querySelectorAll('table.steps tr.group .bad').length === 0",
+      note = "the head of the module login names it, also while the editor still reads the modules",
     },
     { expect = "(window.__stepsBefore = " .. STEPS .. ", true)" },
     { expect = over(TABLE, "application/x-testing-module", "login") },

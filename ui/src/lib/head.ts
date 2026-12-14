@@ -23,6 +23,9 @@ const RPC: readonly string[] = ['rpc'];
 /** The engines whose target is the child editor (`pty`: the rpc child seen through a real terminal); what starts and
  * sets up that child belongs to both, `prompts` and `ui` to rpc alone (`sheet/init.lua` of testing.nvim). */
 const CHILD: readonly string[] = ['rpc', 'pty'];
+/** Only a page in this machine's Chromium: an extension, the test devices of camera, microphone and screen, a picked
+ * folder, a phone over adb (`docs/SHEETS.md` of testing.nvim). */
+const BROWSER: readonly string[] = ['browser'];
 
 /** The engines of a case while no catalog has been read, in the order the page offers them. */
 export const CASE_ENGINES: readonly string[] = ['browser', 'webview', 'desktop', 'rpc', 'pty', 'manual'];
@@ -54,6 +57,13 @@ export const HEAD_FIELDS: readonly HeadField[] = [
   field('prompts', 'choice', RPC, ['cancel', 'real']),
   field('ui', 'choice', RPC, ['after-start', 'before-enter']),
   field('fakes', 'lines', CHILD),
+  // the rest in the order of the canonical form; `native_host` (an object, name and path) has no field here yet
+  field('extension', 'text', BROWSER),
+  field('media', 'lines', BROWSER),
+  field('pick_dir', 'text', BROWSER),
+  field('device', 'choice', BROWSER, ['android']),
+  // the real clipboard of the machine: the steps copy and clipboard run in every engine that runs steps
+  field('clipboard', 'choice', [...PIXEL_ENGINES, ...CHILD], ['real']),
 ];
 
 /**

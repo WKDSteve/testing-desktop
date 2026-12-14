@@ -1,22 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import catalogJson from '../../../crates/testcase-core/testing-sheet-steps.json';
+import { EDITOR_DICTIONARIES } from './i18n-editor';
 import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, problemsOfField, sizeRows, sizesValue, textOf, textValue } from './head';
 
 describe('the further fields of the head of a case', () => {
   const names = (engine: string, doc: Record<string, unknown> | null = null): string[] => headFieldsFor(engine, doc).map((f) => f.name);
 
   it('are those of the engine of the case', () => {
-    expect(names('browser')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes']);
-    expect(names('desktop')).toEqual(names('browser'));
-    expect(names('rpc')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes']);
+    // extension, media, pick_dir and device need this machine's Chromium (or a phone): browser only
+    expect(names('browser')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'extension', 'media', 'pick_dir', 'device', 'clipboard']);
+    // the real clipboard belongs to every engine that runs steps
+    expect(names('desktop')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'clipboard']);
+    expect(names('webview')).toEqual(names('desktop'));
+    expect(names('rpc')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes', 'clipboard']);
     expect(names('manual')).toEqual(['task', 'feature', 'judge', 'manual', 'notes']);
     // pty is the child editor of rpc seen through a terminal: what starts it is its too, prompts and ui are rpc's alone
-    expect(names('pty')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'fakes']);
+    expect(names('pty')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'fakes', 'clipboard']);
     // a field of another engine the file has shows, so that it can be taken out
     expect(names('manual', { app: 'demo', prompts: 'real' })).toEqual(['app', 'task', 'feature', 'judge', 'manual', 'notes', 'prompts']);
+    const choice = (name: string) => HEAD_FIELDS.find((f) => f.name === name);
+    expect(choice('device')).toMatchObject({ input: 'choice', values: ['android'] });
+    expect(choice('clipboard')).toMatchObject({ input: 'choice', values: ['real'] });
+    expect(choice('media')?.input).toBe('lines');
     const app = HEAD_FIELDS.find((f) => f.name === 'app');
     expect(app && belongs(app, 'browser')).toBe(true);
     expect(app && belongs(app, 'rpc')).toBe(false);
+  });
+
+  it('each have a label and a hint in every language', () => {
+    for (const [lang, words] of Object.entries(EDITOR_DICTIONARIES)) {
+      for (const f of HEAD_FIELDS) {
+        if (f.input === 'sizes') continue; // a fieldset of its own, with the words of its numbers
+        expect(words, `${lang}: ${f.name}`).toHaveProperty([`editor.head.field.${f.name}`]);
+        expect(words, `${lang}: ${f.name}`).toHaveProperty([`hint.form.editor.head.${f.name}`]);
+      }
+    }
   });
 
   it('belong to the engines of the catalog, and the page knows every engine of the pinned one before a catalog is read', () => {

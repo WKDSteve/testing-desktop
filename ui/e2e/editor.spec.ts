@@ -524,6 +524,11 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   // the further fields of the head: those of a browser case, none of an rpc case
   await page.getByText('More fields of the test case').click();
   await expect(page.getByRole('textbox', { name: 'Minimal init' })).toHaveCount(0);
+  // the fields of a page in this machine's Chromium (left empty: the case runs below, on CI too)
+  await expect(page.getByRole('textbox', { name: 'Camera, microphone, screen' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Picked folder' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Device' }).locator('option')).toHaveText(['—', 'android']);
+  await expect(page.getByRole('combobox', { name: 'Clipboard' }).locator('option')).toHaveText(['—', 'real']);
   await page.getByRole('textbox', { name: 'Task' }).fill('testing-desktop/editor-kopf-felder-eines-testfalls-bearbeiten-app-sizes');
   await page.getByRole('textbox', { name: 'Criteria for a person' }).fill('the page of the hub shows\n\nits title is not empty\n');
   // an app that is no name of .testing.lua: the core marks the field before anything is saved; emptied, it goes

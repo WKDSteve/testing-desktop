@@ -1,7 +1,7 @@
 # testing-desktop (Rust-Hub + Svelte-Oberfläche zu testing.nvim)
 
-CI, Rolling-Bau und Release laufen auf dem selbst gehosteten Windows-Runner (nur Windows, kein
-`pull_request`-Trigger; siehe `docs/RELEASING.md`). Hub und Oberfläche werten keine Ergebnisse selbst aus und starten
+Die CI (`ci.yml`) läuft auf GitHub-gehosteten Runnern (Linux und Windows, kein `pull_request`-Trigger); Rolling-Bau
+und Release bauen ihren Windows-Teil auf dem selbst gehosteten Windows-Runner (siehe `docs/RELEASING.md`). Hub und Oberfläche werten keine Ergebnisse selbst aus und starten
 nichts Eigenes: alles kommt aus der Engine (`testing.nvim`, Verträge `testing-export/1`, `testing-sheet-session/1`,
 `testing-ci-release/1`), die Seite zeigt nur. Was der Hub startet, ist die Kommandozeile der Engine mit festem argv
 (`docs/SECURITY.md`, Abschnitt "What is the testing hub's own").

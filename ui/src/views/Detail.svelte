@@ -206,7 +206,9 @@
           {/if}
           {#if run.output}
             <p class="label">{t('run.output')}</p>
-            <pre translate="no">{shown(run.output)}</pre>
+            <!-- The end of what the engine wrote can be taller than its box: it scrolls, so the keyboard must reach it. -->
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <pre translate="no" tabindex="0" aria-label={t('run.output')}>{shown(run.output)}</pre>
           {/if}
         {/if}
       {/if}

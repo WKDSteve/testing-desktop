@@ -32,13 +32,17 @@ const state = join(folder, 'state');
 // passes it on to the runs it starts), never in the person's.
 const metrics = join(folder, 'metrics.jsonl');
 const repos = join(folder, 'repos');
-// The temp folder of the hub and of the runs it starts. The engine queues a heavy run (a suite started from the page)
-// behind any other on the machine, through a lock file in the temp folder (testing.nvim `testing.queue`), and the hub
-// passes neither `TESTING_QUEUE` nor `CI` on, only `TEMP`/`TMP`. With the person's temp folder a run of the page waited
-// behind a `ci commit` of another session and the sheet ran out of time (live-results, step 11); a job of the hosted
-// CI has a temp folder of its own (ci.yml, "Temp dir of this job"). An empty machine has nobody else's runs.
+// The temp folder and the state folder of the hub and of the runs it starts. The engine queues a heavy run (a suite
+// started from the page) behind any other on the machine, through a lock file in the state folder
+// (`$XDG_STATE_HOME/testing`, else `~/.local/state/testing`; testing.nvim `testing.queue`, `M.state_home`), and the
+// hub passes neither `TESTING_QUEUE` nor `CI` on, only `TEMP`/`TMP` and `XDG_STATE_HOME`. With the person's state
+// folder a run of the page waits behind a `ci commit` of another session and the sheet runs out of time
+// (live-results, step 11); a job of ci.yml runs on a hosted runner, a machine of its own with nobody else's runs.
+// The state folder lies beside the temp folder, not below it: the engine passes over a state folder below the temp
+// folder (the throwaway one of a fleet's test.sh).
 const tmp = join(folder, 'tmp');
-for (const dir of [config, state, repos, tmp]) mkdirSync(dir, { recursive: true });
+const stateHome = join(folder, 'state-home');
+for (const dir of [config, state, repos, tmp, stateHome]) mkdirSync(dir, { recursive: true });
 const areas = {};
 const script = join(engine, 'scripts', 'testing.lua');
 // A run of a repository of the fixture as a terminal starts one: a real run into the state of the run, counted in the
@@ -152,6 +156,7 @@ const env = {
   TEMP: tmp,
   TMP: tmp,
   TMPDIR: tmp,
+  XDG_STATE_HOME: stateHome,
   TESTING_DESKTOP_CONFIG_DIR: config,
   TESTING_DESKTOP_PORT: port,
   TESTING_RUNNER_ROOT: join(folder, 'runners'),

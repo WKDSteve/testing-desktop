@@ -435,15 +435,15 @@ jobs:
       - name: The browser tests left nothing in the temp dir
         if: ${{ !cancelled() && steps.e2e.outcome == 'success' && steps.web.outcome == 'success' }}
         run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP"
-      # The test sheets (TESTS/sheets, .testing.lua) at a fixed version of testing.nvim; --strict: a sheet that could
-      # not run is red here. Its lib.nvim is the one of engine.lock (`lib_commit`): the apps of the sheets start the
+      # The test sheets (TESTS/sheets, .testing.lua) with the testing.nvim of engine.lock (`commit`, by ref: a checkout
+      # of the action; tests/it/golden_copy.rs holds the two the same); --strict: a sheet that could not run is red here. Its lib.nvim is the one of engine.lock (`lib_commit`): the apps of the sheets start the
       # engine of engine.lock with it (tools/sheet-hub.mjs), and that engine refuses an older lib.nvim. They run from the repository root (the sheet's build is `pnpm --dir ui web:build`). A red
       # browser test does not hide them: they wait for the build.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/testing.nvim
-          ref: 10dcc98a63d41a2870572cd81e14c4ab2ca548ee
+          ref: 4bec01401ae874ef0628e45f1efacfed981ac85f
           path: .deps/testing.nvim
           persist-credentials: false
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}

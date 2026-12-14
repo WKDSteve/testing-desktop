@@ -190,40 +190,52 @@ fn every_pin_of_engine_lock_is_a_whole_commit_that_the_ci_fetches() {
     }
 }
 
-/// A lib.nvim the CI checks out by `ref:` (the one of the test sheets, `.deps/lib.nvim`) is the `lib_commit` of
-/// `engine.lock`: the apps of the sheets start the engine of `engine.lock` with it, and that engine refuses an older
-/// lib.nvim (the e2e job of 3a29eda: "the run of alpha.nvim failed (3)").
-#[test]
-fn every_lib_nvim_the_ci_checks_out_is_the_lib_of_engine_lock() {
+/// Every checkout of `repository: WKDSteve/<name>` in `ci.yml` is by `ref:` at the pin `key` of `engine.lock`; the
+/// number of them.
+fn ci_checkouts_are_the_pin(name: &str, key: &str) -> usize {
     let text = std::fs::read_to_string(repo_root().join("engine.lock")).unwrap();
-    let lib = text
+    let pin = text
         .lines()
         .filter_map(|l| l.split_once('='))
-        .find(|(k, _)| k.trim() == "lib_commit")
+        .find(|(k, _)| k.trim() == key)
         .map(|(_, v)| v.trim().to_owned())
-        .expect("engine.lock names lib_commit");
+        .unwrap_or_else(|| panic!("engine.lock names {key}"));
     let ci = std::fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();
     let lines: Vec<&str> = ci.lines().collect();
     let mut seen = 0;
     for (i, line) in lines.iter().enumerate() {
-        if line.trim() == "repository: WKDSteve/lib.nvim" {
+        if line.trim() == format!("repository: WKDSteve/{name}") {
             let reference = lines[i + 1..]
                 .iter()
                 .take(3)
                 .find_map(|l| l.trim().strip_prefix("ref: "))
                 .unwrap_or_else(|| {
-                    panic!("ci.yml line {}: a checkout of lib.nvim without ref", i + 1)
+                    panic!("ci.yml line {}: a checkout of {name} without ref", i + 1)
                 });
-            assert_eq!(
-                reference,
-                lib,
-                "ci.yml line {}: lib.nvim is not lib_commit",
-                i + 1
-            );
+            assert_eq!(reference, pin, "ci.yml line {}: {name} is not {key}", i + 1);
             seen += 1;
         }
     }
+    seen
+}
+
+/// A lib.nvim the CI checks out by `ref:` (the one of the test sheets, `.deps/lib.nvim`) is the `lib_commit` of
+/// `engine.lock`: the apps of the sheets start the engine of `engine.lock` with it, and that engine refuses an older
+/// lib.nvim (the e2e job of 3a29eda: "the run of alpha.nvim failed (3)").
+#[test]
+fn every_lib_nvim_the_ci_checks_out_is_the_lib_of_engine_lock() {
+    let seen = ci_checkouts_are_the_pin("lib.nvim", "lib_commit");
     assert!(seen >= 1, "ci.yml checks out no lib.nvim by ref");
+}
+
+/// The testing.nvim the CI runs the test sheets with (`.deps/testing.nvim`) is the `commit` of `engine.lock`: a sheet
+/// is then checked by the engine the hub is built and tested against. Pinned apart, it stayed at 10dcc98 while
+/// engine.lock moved on, and a fix of the engine (the drag of d21d77f, the `pick_dir` of 7e8cf4a) reached the hub's
+/// tests but not the sheets.
+#[test]
+fn the_testing_nvim_of_the_sheets_is_the_engine_of_engine_lock() {
+    let seen = ci_checkouts_are_the_pin("testing.nvim", "commit");
+    assert!(seen >= 1, "ci.yml checks out no testing.nvim by ref");
 }
 
 /// The words in double quotes of the Lua table `<kind> = { ... }` inside `M.ORDER = { ... }` of `lua/testing/case.lua`.

@@ -108,17 +108,21 @@
             </div>
             {#if c.message}
               <p class="label">{t('detail.message')}</p>
-              <pre translate="no">{shown(c.message)}</pre>
+              <!-- What the engine wrote can be taller than its box (20rem): every such box scrolls, so the keyboard must reach it. -->
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <pre translate="no" tabindex="0" aria-label={t('detail.message')}>{shown(c.message)}</pre>
             {/if}
             {#if c.expected !== null || c.actual !== null}
               <div class="pair">
                 <div>
                   <p class="label">{t('detail.expected')}</p>
-                  <pre translate="no">{shown(c.expected) ?? ''}</pre>
+                  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                  <pre translate="no" tabindex="0" aria-label={t('detail.expected')}>{shown(c.expected) ?? ''}</pre>
                 </div>
                 <div>
                   <p class="label">{t('detail.actual')}</p>
-                  <pre translate="no">{shown(c.actual) ?? ''}</pre>
+                  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                  <pre translate="no" tabindex="0" aria-label={t('detail.actual')}>{shown(c.actual) ?? ''}</pre>
                 </div>
               </div>
             {/if}
@@ -261,11 +265,14 @@
               {/if}
             </div>
             {#if f.excerpt}
-              <pre translate="no">{shown(f.excerpt)}</pre>
+              <!-- What the engine wrote can be taller than its box (20rem): every such box scrolls, so the keyboard must reach it. -->
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <pre translate="no" tabindex="0" aria-label={t('findings.excerpt')}>{shown(f.excerpt)}</pre>
             {/if}
             {#if f.repro}
               <p class="label">{t('findings.repro')}</p>
-              <pre translate="no">{shown(f.repro)}</pre>
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <pre translate="no" tabindex="0" aria-label={t('findings.repro')}>{shown(f.repro)}</pre>
             {/if}
             {#if f.rule}
               <p class="label">{t('findings.rule')}: <span class="mono" translate="no">{shown(f.rule)}</span></p>

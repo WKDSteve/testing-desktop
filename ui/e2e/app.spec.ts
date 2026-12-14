@@ -170,6 +170,63 @@ test('a repository shows its red cases with what was expected and what came', as
   expect(await violations(page)).toEqual([]);
 });
 
+for (const scheme of ['light', 'dark'] as const) {
+  test(`the text of the engine in a box taller than it scrolls and takes the focus, ${scheme}`, async ({ page }) => {
+    const seen = await watch(page);
+    await page.emulateMedia({ colorScheme: scheme });
+    // what the engine wrote, stood in for as more lines than the 20rem of a box hold
+    const tall = (what: string): string => Array.from({ length: 60 }, (_, i) => `${what} line ${i + 1}`).join('\n');
+    await page.route('**/api/testing/repo?*', async (route) => {
+      const response = await route.fetch();
+      const doc = (await response.json()) as { cases?: Record<string, unknown>[] };
+      for (const c of doc.cases ?? []) {
+        c['message'] = tall('message');
+        if (c['expected'] !== null || c['actual'] !== null) {
+          c['expected'] = tall('expected');
+          c['actual'] = tall('actual');
+        }
+      }
+      await route.fulfill({ response, json: doc });
+    });
+    await page.route('**/api/testing/finding?*', async (route) => {
+      const response = await route.fetch();
+      const doc = (await response.json()) as { findings?: Record<string, unknown>[] };
+      for (const f of doc.findings ?? []) {
+        f['excerpt'] = tall('excerpt');
+        f['repro'] = tall('repro');
+      }
+      await route.fulfill({ response, json: doc });
+    });
+    await openPaired(page);
+    await page.getByRole('button', { name: 'alpha.nvim' }).click();
+    await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible(ENGINE);
+    await expect(page.locator('ul.findings > li').first()).toBeVisible(ENGINE);
+    // the boxes by the label above them (the excerpt has none: the first box of a finding)
+    const labelled = (name: string) => page.locator('main p.label').filter({ hasText: new RegExp(`^${name}$`) }).first().locator('xpath=following-sibling::pre[1]');
+    const boxes: [string, Locator][] = [
+      ['Message', labelled('Message')],
+      ['Expected', labelled('Expected')],
+      ['Actual', labelled('Actual')],
+      ['Excerpt', page.locator('ul.findings > li pre').first()],
+      ['Reproduce', labelled('Reproduce')],
+    ];
+    for (const [name, box] of boxes) {
+      await expect(box, name).toBeVisible();
+      expect(await box.evaluate((e) => e.scrollHeight > e.clientHeight), `${name} scrolls`).toBe(true);
+    }
+    // axe: a box that scrolls is reached by the keyboard (scrollable-region-focusable)
+    await expectAccessible(page, `boxes of the engine's text that scroll, ${scheme}`);
+    for (const [name, box] of boxes) {
+      await expect(box, name).toHaveAttribute('aria-label', name);
+      await box.focus();
+      await expect(box, name).toBeFocused();
+    }
+    expect(seen.errors).toEqual([]);
+    expect(seen.foreign).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  });
+}
+
 test('hostile output of a test is shown as text: no markup runs, reordering characters are made visible', async ({ page }) => {
   const seen = await watch(page);
   await openPaired(page);

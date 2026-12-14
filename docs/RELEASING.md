@@ -102,7 +102,7 @@ release says what it is: `.github/rolling-notes.md`.
 `engine.lock` names the commits of `testing.nvim` and `lib.nvim` this app is built and tested
 against, and of `tasks.nvim`, through which the engine writes the block of a task in `tests/engine.rs` (only the
 tests use it; the hub never starts it itself). CI checks all three out at exactly these commits (`TASKS_NVIM_DIR` in
-the job `rust`), so a typo in a pin fails the build, and `tests/it/golden_copy.rs` fails when a pin is not a whole commit
+the jobs `rust` and `rust-linux`), so a typo in a pin fails the build, and `tests/it/golden_copy.rs` fails when a pin is not a whole commit
 or a job that fetches the engine leaves one out; with
 `TESTING_HUB_REQUIRE_ENGINE=1` a missing engine is a failure, not a skip (rule `TST-16`). The golden documents of
 `crates/testing-hub/tests/fixtures/golden` and `ui/src/lib/contract.d.ts` are copies of the pinned commit's
@@ -134,10 +134,12 @@ kit) live in the repository [appkit](https://github.com/WKDSteve/appkit):
 
 ## The runner
 
-CI (`ci.yml`), the rolling build (`rolling.yml`) and the release (`release.yml`) run on the maintainer's
-self-hosted Windows runner (`runs-on: [self-hosted, windows]`, Git Bash by its full path); only the Linux and macOS
-legs of the rolling build and the release run on GitHub-hosted runners. That is a choice, not a
-limit: the builds use the same Neovim, Chrome and toolchain the app is used with. Without a running runner a push or
+CI (`ci.yml`) runs on GitHub-hosted runners: `plan`, `hygiene`, `lock-age`, `ui` and `rust-linux` (the Unix branch
+of the hub: `tests/it/launch.rs`, `tests/it/sheetstep.rs` and `tests/engine.rs` against a real Neovim and the pinned
+engine) on `ubuntu-24.04`, `rust`, `mobile` and `e2e` on `windows-2025`. The rolling build (`rolling.yml`) and the
+release (`release.yml`) build their Windows leg on the maintainer's self-hosted Windows runner (`runs-on:
+[self-hosted, windows]`, Git Bash by its full path), their Linux and macOS legs on GitHub-hosted runners. That is a
+choice, not a limit: the Windows builds use the same Neovim, Chrome and toolchain the app is used with. Without a running runner a push or
 a tag stays "queued" (no red mark, discarded after 24 h).
 
 - The workflows start only on a push to `main`, a pushed tag, or a finished CI run of such a push. None of them has a

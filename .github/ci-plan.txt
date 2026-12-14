@@ -10,6 +10,8 @@ visibility: public
 ui = @common,ui
 # The Rust tests compare the goldens and the page's types of the contract with those of the pinned engine.
 rust = @common,crates,scripts,assets,ui
+# The Unix branch of the hub (launch, sheetstep, engine) against the pinned engine; no page.
+rust-linux = @common,crates,scripts,assets
 # testing mobil bundles the page (ui/dist-mobile).
 mobile = @common,mobile,ui,scripts
 # The browser tests, the web variant and the test sheets run the built binary and the page.

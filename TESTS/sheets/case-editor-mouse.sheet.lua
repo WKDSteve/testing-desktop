@@ -40,10 +40,10 @@ return {
   task = "testing-desktop/abnahme-testfall-editor-im-echten-hub-mit-maus-tastatur-und",
   engine = "browser",
   app = "hub-fixture",
-  -- one size: the pairing link of the app is good for one pairing, and the app runs once for all sizes. Tall enough
-  -- that the first row of the table of sign-in is in view: a drag whose target has to be scrolled to while the pointer
-  -- is down never starts in Chrome (no dragstart at all)
-  sizes = { { cols = 1300, rows = 1150 } },
+  -- one size: the pairing link of the app is good for one pairing, and the app runs once for all sizes. Low enough
+  -- that the first row of the table of sign-in is below the window: the drag onto it has to scroll it into view while
+  -- the pointer is down, which never started in Chrome before testing.nvim@d21d77f (no dragstart at all)
+  sizes = { { cols = 1300, rows = 1000 } },
   steps = {
     { scheme = "light" },
     { open = "${link}", note = "the pairing link the hub printed" },
@@ -95,6 +95,10 @@ return {
     { wait = "document.querySelector('" .. TABLE .. "').classList.contains('dropping')", timeout = 5000 },
     { shot = "drop-table-light", note = "the frame where the module would land" },
     { expect = leave(TABLE) },
+    {
+      expect = "document.querySelector('table.steps tr[data-at=\"0\"]').getBoundingClientRect().top >= innerHeight",
+      note = "the row the module lands on is below the window: the drag scrolls it into view while the pointer is down",
+    },
     {
       drag = { from = '[data-key="file:login.module.json"]', to = 'table.steps tr[data-at="0"]' },
       note = "login onto the first row of the table: a module step before it",

@@ -764,8 +764,9 @@ test('a module dropped in before the editor has read the modules is taken once i
     await late;
     return route.fallback();
   });
-  // the tree and the whole table in the window: Chrome starts no drag onto a target it has to scroll into view
-  await page.setViewportSize({ width: 1300, height: 1600 });
+  // the tree and the whole table in the window: Chrome starts no drag onto a target it has to scroll into view (the
+  // head of sign-in is open, with every field of a browser case: the table ends near 1800 px)
+  await page.setViewportSize({ width: 1300, height: 2000 });
   await openEditor(page);
   await item(page, /^sign-in/).click();
   const table = page.getByRole('group', { name: /^Steps \(\d+\)$/ });

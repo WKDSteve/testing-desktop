@@ -8,14 +8,17 @@
 -- (format of both Cargo projects, the repository's own checks, svelte-check and vitest), `full` adds the builds of the
 -- page (the hub embeds ui/dist, testing mobil ui/dist-mobile) with their budgets, clippy and the Rust tests of both
 -- projects against the pinned engine, as the jobs hygiene, ui, rust and mobile. `browser` is the e2e tests of the hub
--- and of the web page (Playwright, the Chrome of the machine): not in `full`; run it by name (`--profile=browser`), and
--- before a push that touches ui/, the hub or TESTS/sheets also the sheets with --strict (CLAUDE.md, "Prüftakt").
--- Left to the hosted CI: cargo audit / deny and the age of the locks (they ask the network), shellcheck, the release
--- build as a window program, and the test sheets (`testing sheets run` inside `testing ci` would wait on the queue it
--- holds).
+-- and of the web page (Playwright, the Chrome of the machine) and the test sheets of the browser engine with --strict,
+-- as the job e2e runs them: not in `full`; run it by name (`--profile=browser`) before a push that touches ui/, the hub
+-- or TESTS/sheets (CLAUDE.md, "Prüftakt"). The sheets run in the process of `testing ci` (the preset `sheets`), so
+-- they do not wait on the queue the run holds; the hubs of the sheets queue in a state folder of their own
+-- (tools/sheet-hub.mjs). Left to the hosted CI: cargo audit / deny and the age of the locks (they ask the network),
+-- shellcheck, the release build as a window program and its sheet link-start-error (a desktop sheet).
 -- The engine: `engine` puts the checkouts of engine.lock under engine/ of the tree (tools/fetch-engine.py, the local
 -- checkouts under $REPOS_DIR as a reference), and the steps that start it get its folders and
--- TESTING_HUB_REQUIRE_ENGINE=1: without the engine they would skip in silence. A worktree has no `target/` and no
+-- TESTING_HUB_REQUIRE_ENGINE=1: without the engine they would skip in silence. The step `sheets` too: an in-process
+-- preset sets its `env` for the duration of the step (testing.nvim docs/CI.md), and the apps of the sheets inherit it
+-- (tools/sheet-hub.mjs takes TESTING_ENGINE_DIR, the hub LIB_NVIM_DIR), as the job e2e sets them. A worktree has no `target/` and no
 -- `node_modules`: start the run with CARGO_TARGET_DIR set to the target of the main checkout (cargo locks it), pnpm
 -- links from its store; ui/e2e/exe.ts finds the binary where cargo put it (no stage step). cargo and node live on
 -- Windows, not in WSL2: start a quick run with `--no-wsl`.
@@ -64,7 +67,7 @@ return {
         "mobile-test",
       },
       -- web-e2e also checks the page of the phone (e2e-web/mobile.spec.ts), so it needs ui/dist-mobile
-      browser = { "ui-install", "ui-build", "engine", "build", "e2e", "mobile-build", "web-build", "web-e2e" },
+      browser = { "ui-install", "ui-build", "engine", "build", "e2e", "mobile-build", "web-build", "web-e2e", "sheets" },
     },
     steps = {
       fmt = { run = { "cargo", "fmt", "--all", "--check" } },
@@ -114,6 +117,9 @@ return {
       e2e = { run = { pnpm, "--dir", "ui", "e2e" }, env = engine, timeout = "30m" },
       ["web-build"] = { run = { pnpm, "--dir", "ui", "web:build" }, timeout = "10m" },
       ["web-e2e"] = { run = { pnpm, "--dir", "ui", "web:e2e" }, timeout = "30m" },
+      -- the test sheets of the browser engine, as the job e2e runs them (link-start-error, a desktop sheet, stays out),
+      -- with the pinned engine of the tree
+      sheets = { preset = "sheets", args = { "--all", "--engine", "browser", "--strict" }, env = engine },
     },
   },
   sheets = {

@@ -12,7 +12,10 @@ if (!folder || !/^\d+$/.test(port ?? '') || (mode !== undefined && !['fixture', 
   process.exit(2);
 }
 
-const exe = resolve('target', 'debug', process.platform === 'win32' ? 'testing-hub.exe' : 'testing-hub');
+// The debug build where the build step of the app put it: `cargo build` honours CARGO_TARGET_DIR (relative to the
+// folder it runs in, the root), as ui/e2e/exe.ts finds it for the browser tests
+const target = process.env.CARGO_TARGET_DIR || process.env.CARGO_BUILD_TARGET_DIR || 'target';
+const exe = resolve(target, 'debug', process.platform === 'win32' ? 'testing-hub.exe' : 'testing-hub');
 const engine = [process.env.TESTING_ENGINE_DIR, resolve('.deps', 'testing.nvim'), join(process.env.REPOS_DIR ?? '', 'testing.nvim')].find(
   (dir) => dir && existsSync(join(dir, 'scripts', 'testing.lua')),
 );

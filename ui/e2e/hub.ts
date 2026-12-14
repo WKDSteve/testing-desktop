@@ -24,7 +24,22 @@ const repo = resolve(here, '..', '..');
 export const port = (): number => e2ePort(process.env);
 export const origin = (): string => `http://127.0.0.1:${port()}`;
 
-const exe = hubExe(repo);
+/** Looked for when the hub starts, not when this file is loaded: the unit tests of this file need no build. */
+const exe = (): string => hubExe(repo);
+
+/**
+ * The environment of a run of the engine (a fixture's run, a run of a sheet) and of the hub: `base` with `extra`, but
+ * without TESTING_HEAVY_RUN. Inside a heavy run (the step `e2e` of `testing ci commit`) the engine marks its children
+ * with it (testing.nvim `testing.queue`), and a run so marked writes no line of metrics (`testing.metrics`, `from_env`):
+ * it counts as part of the outer run. The runs of the tests and of their hub are runs of their own, counted in the
+ * tests' metrics file; without this the fleet of the tests had no cost inside a `ci commit` only (as the sheets had,
+ * testing-desktop@34a1f00).
+ */
+export function ownRunEnv(extra: NodeJS.ProcessEnv, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ...base, ...extra };
+  delete out['TESTING_HEAVY_RUN'];
+  return out;
+}
 
 /** The checkout of testing.nvim the tests run: `TESTING_ENGINE_DIR`, else `$REPOS_DIR/testing.nvim`. */
 function engineDir(): string {
@@ -154,7 +169,7 @@ export function writeRun(root: string, name: string, spec: string): void {
       // Not in testing.nvim's queue of heavy runs: a run of one spec file of the tests must not wait behind a whole
       // suite of another session on this machine (it did, past the time limit of a test). It counts in the tests'
       // own metrics file, never in the person's.
-      env: { ...process.env, CI: 'true', TESTING_QUEUE: 'off', TESTING_METRICS_FILE: metricsOf(root) },
+      env: ownRunEnv({ CI: 'true', TESTING_QUEUE: 'off', TESTING_METRICS_FILE: metricsOf(root) }),
       stdio: 'ignore',
     });
   } catch (error) {
@@ -190,14 +205,13 @@ export function runSheet(dir: string, id: string): { status: number; result: Rec
   const args = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'sheets', 'run', '--sheet', id, '--root', dir, '--state-dir', join(dirname(dirname(dir)), 'state'), '--strict', '--result'];
   // the repositories of the tests have no node_modules: without the playwright-core of the UI a browser case would be a
   // skip (a missing prerequisite), never a run
-  const env = {
-    ...process.env,
+  const env = ownRunEnv({
     CI: 'true',
     TESTING_QUEUE: 'off',
     TESTING_PLAYWRIGHT_DIR: resolve(here, '..'),
     XDG_STATE_HOME: xdgStateOf(dirname(dirname(dir))),
     TESTING_METRICS_FILE: metricsOf(dirname(dirname(dir))),
-  };
+  });
   const done = spawnSync('nvim', args, { cwd: dir, env, encoding: 'utf8', timeout: 180_000 });
   const output = `${done.stdout ?? ''}${done.stderr ?? ''}`;
   const last = (done.stdout ?? '').trim().split(/\r?\n/).pop() ?? '';
@@ -285,24 +299,26 @@ function fill(root: string): { root: string; config: string } {
   return { root, config };
 }
 
-export function env(config: string): NodeJS.ProcessEnv {
+export function env(config: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   // The repositories of the tests are trusted for a stepped run of a sheet: the hub passes the trust on to
   // `testing sheets step`, which reads it as from a terminal. The role of the machine is left as it is.
-  const out: NodeJS.ProcessEnv = {
-    ...process.env,
-    TESTING_DESKTOP_CONFIG_DIR: config,
-    TESTING_DESKTOP_PORT: String(port()),
-    TESTING_TRUST_ROOTS: join(dirname(config), 'repos'),
-    // The list of reviewed commits of the runner guard, for the release assistant: a folder of the tests (it is not
-    // there, so the list is empty), never the list of whoever runs them.
-    TESTING_RUNNER_ROOT: join(dirname(config), 'runners'),
-    // what `testing sheets run` keeps (the last result of each case) is read from the tests' own folder
-    XDG_STATE_HOME: xdgStateOf(dirname(config)),
-    // the cost the hub shows and where the runs it starts count (it passes the variable on): the tests' own file
-    TESTING_METRICS_FILE: metricsOf(dirname(config)),
-    // the browser of `testing sheets scan` (cases/scan): the Playwright of this package
-    TESTING_PLAYWRIGHT_DIR: resolve(here, '..'),
-  };
+  const out = ownRunEnv(
+    {
+      TESTING_DESKTOP_CONFIG_DIR: config,
+      TESTING_DESKTOP_PORT: String(port()),
+      TESTING_TRUST_ROOTS: join(dirname(config), 'repos'),
+      // The list of reviewed commits of the runner guard, for the release assistant: a folder of the tests (it is not
+      // there, so the list is empty), never the list of whoever runs them.
+      TESTING_RUNNER_ROOT: join(dirname(config), 'runners'),
+      // what `testing sheets run` keeps (the last result of each case) is read from the tests' own folder
+      XDG_STATE_HOME: xdgStateOf(dirname(config)),
+      // the cost the hub shows and where the runs it starts count (it passes the variable on): the tests' own file
+      TESTING_METRICS_FILE: metricsOf(dirname(config)),
+      // the browser of `testing sheets scan` (cases/scan): the Playwright of this package
+      TESTING_PLAYWRIGHT_DIR: resolve(here, '..'),
+    },
+    base,
+  );
   // The places of the settings file, not those of whoever runs the tests.
   delete out['TESTING_DESKTOP_STATE_DIR'];
   delete out['TESTING_DESKTOP_AREAS'];
@@ -318,7 +334,7 @@ export async function startHub(): Promise<Running & { root: string }> {
   );
   if (taken) throw new Error(`port ${port()} is in use: stop the hub that runs there`);
   const { root, config } = prepare();
-  const child = spawn(exe, ['serve'], { env: env(config), stdio: 'ignore' });
+  const child = spawn(exe(), ['serve'], { env: env(config), stdio: 'ignore' });
   const stop = async (): Promise<void> => {
     await stopChild(child);
     await removeTree(root);
@@ -365,7 +381,7 @@ async function waitUntilReady(config: string): Promise<void> {
 }
 
 /** What `appkit-web/e2e-node` needs of this app's hub for the pairing. */
-const target = (): HubTarget => ({ exe, env, origin: origin() });
+const target = (): HubTarget => ({ exe: exe(), env, origin: origin() });
 
 /** A pairing link, as `testing-desktop link` prints it. */
 export const pairingLink = (config: string): string => pairing(config, target());

@@ -396,3 +396,32 @@ test('the built file names no address in its shell', () => {
   const shell = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
   expect(shell).not.toMatch(/https?:\/\//);
 });
+
+test('the export of the view is a download made in the page and a copy, under its policy', async ({ page }) => {
+  const seen = await watchPage(page);
+  await page.addInitScript(() => {
+    (window as unknown as { __copied: string[] }).__copied = [];
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      value: (text: string) => ((window as unknown as { __copied: string[] }).__copied.push(text), Promise.resolve()),
+    });
+  });
+  await fakePicker(page, exportFiles());
+  await openExport(page);
+  const view = page.getByRole('menubar').getByRole('menuitem', { name: /^View/ });
+  await view.click();
+  await page.getByRole('menuitem', { name: /^Export/ }).click();
+  const menu = page.getByRole('menu', { name: /^Export/ });
+  await expect(menu.getByText('Export of: All repositories')).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent('download'), menu.getByRole('menuitem', { name: 'Save as CSV' }).click()]);
+  expect(download.suggestedFilename()).toBe('testing-overview.csv');
+  expect(readFileSync(await download.path(), 'utf8').split('\r\n').slice(1, -1).map((l) => l.split(',')[0])).toEqual(['beta.nvim', 'alpha.nvim', 'gamma.nvim']);
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  await expect(page.getByRole('heading', { name: 'beta.nvim' })).toBeVisible();
+  await view.click();
+  await page.getByRole('menuitem', { name: /^Export/ }).click();
+  await menu.getByRole('menuitem', { name: 'Copy as CSV' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Copied.' })).toBeVisible();
+  const copied = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
+  expect(copied[0]?.split('\r\n')[0]).toBe('file,line,status,describe,name,flaky,duration_ms,message,expected,actual');
+  await clean(page, seen);
+});

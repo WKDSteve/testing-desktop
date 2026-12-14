@@ -274,23 +274,32 @@ export function csvCell(value: string | number | boolean | null): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/**
+ * A table as CSV: the header line, then one line per row, each cell through `csvCell`; lines end in CRLF. The one form
+ * of every CSV of the page (the history, the export of the view).
+ */
+export function csvText(head: readonly string[], rows: readonly (readonly (string | number | boolean | null)[])[]): string {
+  const lines = [head.join(','), ...rows.map((r) => r.map(csvCell).join(','))];
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+/** A value as JSON, indented by two, with a newline at the end: the one form of every JSON of the page. */
+export function jsonText(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
 /** The runs as CSV, one line per run (the red cases joined by a space), with a header line; lines end in CRLF. */
 export function runsCsv(runs: readonly HistoryRun[]): string {
   const head = ['ts', 'kind', 'scope', 'verdict', 'ms', 'sha', 'dirty', 'profile', 'red', 'red_more'];
-  const lines = [head.join(',')];
-  for (const r of runs) {
-    lines.push(
-      [r.ts, r.kind, r.scope, r.verdict, r.ms, r.sha, r.dirty, r.profile, r.red.join(' '), r.red_more]
-        .map(csvCell)
-        .join(','),
-    );
-  }
-  return `${lines.join('\r\n')}\r\n`;
+  return csvText(
+    head,
+    runs.map((r) => [r.ts, r.kind, r.scope, r.verdict, r.ms, r.sha, r.dirty, r.profile, r.red.join(' '), r.red_more]),
+  );
 }
 
 /** The runs as JSON: the entries of the log as the engine wrote them, under the repository they belong to. */
 export function runsJson(repo: string, runs: readonly HistoryRun[]): string {
-  return `${JSON.stringify({ repo, runs }, null, 2)}\n`;
+  return jsonText({ repo, runs });
 }
 
 /** How long ago a time of a document was, for a page that shows an old state; `null`: it is no time, or in the future. */

@@ -5,7 +5,9 @@
   import { defaultKeymap, resolveKey, type ChordState } from 'appkit-ui/keymap';
   import MenuBar, { type Menu, type MenuItem } from 'appkit-ui/MenuBar.svelte';
   import type { Snippet } from 'svelte';
+  import type { ExportFormat } from '../lib/exportView';
   import type { Key } from '../lib/i18n';
+  import { rowsOf } from '../lib/model';
   import type { Reader } from '../lib/reader.svelte';
   import { shownView, viewMenu, type ViewId } from '../lib/viewTabMenu';
   import Palette from './Palette.svelte';
@@ -50,10 +52,63 @@
     }),
   );
 
+  // The submenu Export of the tab View (after tasks-desktop's): the view shown, the overview or an open repository's
+  // page, to a file, the clipboard or the printer. The texts come from a chunk of their own (lib/exportView.ts), loaded
+  // as the tab opens, so a copy is written close to the click; the print is the browser's, with the print rules below.
+  let exporter: Promise<typeof import('../lib/exportView')> | null = null;
+  const loadExport = (): Promise<typeof import('../lib/exportView')> => (exporter ??= import('../lib/exportView'));
+  const exported = $derived.by((): { kind: 'overview' | 'repo'; label: string } | null => {
+    if (shown === 'overview' && app.fleet) return { kind: 'overview', label: t('menu.overview') };
+    if (shown === null && app.repo !== null && app.repo.repo.key === app.openKey) return { kind: 'repo', label: app.repo.repo.name };
+    return null;
+  });
+  let said = $state('');
+  let saidTimer: ReturnType<typeof setTimeout> | undefined;
+  function say(text: string): void {
+    said = text;
+    clearTimeout(saidTimer);
+    saidTimer = setTimeout(() => (said = ''), 4000);
+  }
+  /** A copy the browser refused: the text to select by hand. */
+  let fallback = $state<{ text: string; label: string } | null>(null);
+  async function exportView(format: ExportFormat, how: 'save' | 'copy'): Promise<void> {
+    const what = exported;
+    const m = await loadExport();
+    const doc =
+      what?.kind === 'overview' && app.fleet
+        ? m.overviewExport(app.fleet, rowsOf(app.fleet, { onlyRed: app.onlyRed, query: app.query }), format)
+        : what?.kind === 'repo' && app.repo
+          ? m.repoExport(app.repo, format)
+          : null;
+    if (!what || !doc) return;
+    if (how === 'save') m.saveDoc(doc);
+    else if (await m.copyDoc(doc)) say(t('copy.copied'));
+    else fallback = { text: doc.text, label: t('export.text_of', { view: what.label, format: format.toUpperCase() }) };
+  }
+  const exportItems = (label: string): MenuItem[] => [
+    { kind: 'info', label: t('menu.export_of', { view: label }) },
+    { kind: 'section', label: t('menu.sec.save') },
+    { kind: 'action', label: t('menu.save_csv'), onselect: () => void exportView('csv', 'save') },
+    { kind: 'action', label: t('menu.save_json'), onselect: () => void exportView('json', 'save') },
+    { kind: 'section', label: t('menu.sec.copy') },
+    { kind: 'action', label: t('menu.copy_csv'), onselect: () => void exportView('csv', 'copy') },
+    { kind: 'action', label: t('menu.copy_json'), onselect: () => void exportView('json', 'copy') },
+    { kind: 'section', label: t('menu.sec.print') },
+    { kind: 'action', label: t('menu.print_view'), onselect: () => window.print() },
+  ];
+
   // The tab Options (no tab of its own for the display, decision D1 of the concept): what the overview shows, what the
   // hub does by itself (the start with the login, where there is one), and reading the page again.
   const menus = $derived<Menu[]>([
-    { id: 'view', label: t('menu.view'), current: shown === null ? null : t(VIEW_WORDS[shown]), items: viewItems },
+    {
+      id: 'view',
+      label: t('menu.view'),
+      current: shown === null ? null : t(VIEW_WORDS[shown]),
+      items: exported ? [...viewItems, { kind: 'submenu', label: t('menu.sub.export'), items: exportItems(exported.label) }] : viewItems,
+      onopen: () => {
+        if (exported) void loadExport();
+      },
+    },
     {
       id: 'options',
       label: t('menu.options'),
@@ -95,6 +150,7 @@
   {#if app.phase === 'ready'}
     <MenuBar {menus} label={t('menu.label')} labels={{ submenuCurrent: t('menu.current') }} />
   {/if}
+  <span class="said" role="status">{said}</span>
   {#if signOut}
     <button type="button" class="sign-out" onclick={signOut}>{t('session.sign_out')}</button>
   {/if}
@@ -102,6 +158,11 @@
 
 {#if app.phase === 'ready'}
   <Palette {app} {t} />
+{/if}
+{#if fallback}
+  {#await import('./ExportText.svelte') then { default: ExportText }}
+    <ExportText text={fallback.text} label={fallback.label} {t} onclose={() => (fallback = null)} />
+  {/await}
 {/if}
 
 <main>
@@ -140,5 +201,22 @@
   main {
     padding: 1rem;
     max-width: 80rem;
+  }
+  .said:empty {
+    display: none;
+  }
+  /* The print of the view: the view alone, without the bar and what is only for the screen (forms, buttons, the
+     filter of the overview); the names of the repositories are buttons that read as links and stay. */
+  @media print {
+    header {
+      display: none;
+    }
+    main {
+      padding: 0;
+      max-width: none;
+    }
+    main :global(:is(form, button:not(.link), .filter, .search, details:not([open]))) {
+      display: none;
+    }
   }
 </style>

@@ -18,10 +18,10 @@
 -- checkouts under $REPOS_DIR as a reference), and the steps that start it get its folders and
 -- TESTING_HUB_REQUIRE_ENGINE=1: without the engine they would skip in silence. The step `sheets` too: an in-process
 -- preset sets its `env` for the duration of the step (testing.nvim docs/CI.md), and the apps of the sheets inherit it
--- (tools/sheet-hub.mjs takes TESTING_ENGINE_DIR, the hub LIB_NVIM_DIR), as the job e2e sets them. A worktree has no `target/` and no
--- `node_modules`: start the run with CARGO_TARGET_DIR set to the target of the main checkout (cargo locks it), pnpm
--- links from its store; ui/e2e/exe.ts finds the binary where cargo put it (no stage step). cargo and node live on
--- Windows, not in WSL2: start a quick run with `--no-wsl`.
+-- (tools/sheet-hub.mjs takes TESTING_ENGINE_DIR, the hub LIB_NVIM_DIR), as the job e2e sets them. A worktree has no
+-- `target/` and no `node_modules`: start the run with CARGO_TARGET_DIR set to the target of the main checkout (cargo
+-- locks it), pnpm links from its store; ui/e2e/exe.ts and tools/sheet-hub.mjs find the binary where cargo put it (no
+-- stage step). cargo and node live on Windows, not in WSL2: start a quick run with `--no-wsl`.
 
 -- On Windows pnpm is a shell script libuv cannot spawn, so the step starts the pnpm.cmd shim; elsewhere it is `pnpm`.
 local windows = package.config:sub(1, 1) == "\\"
@@ -67,7 +67,17 @@ return {
         "mobile-test",
       },
       -- web-e2e also checks the page of the phone (e2e-web/mobile.spec.ts), so it needs ui/dist-mobile
-      browser = { "ui-install", "ui-build", "engine", "build", "e2e", "mobile-build", "web-build", "web-e2e", "sheets" },
+      browser = {
+        "ui-install",
+        "ui-build",
+        "engine",
+        "build",
+        "e2e",
+        "mobile-build",
+        "web-build",
+        "web-e2e",
+        "sheets",
+      },
     },
     steps = {
       fmt = { run = { "cargo", "fmt", "--all", "--check" } },

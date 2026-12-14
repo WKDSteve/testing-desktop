@@ -53,6 +53,11 @@ const script = join(engine, 'scripts', 'testing.lua');
 // sessions on this machine.
 const runArgs = ['-n', '-i', 'NONE', '--headless', '-u', 'NONE', '-l', script, 'run', '.', '--state-dir', state];
 const runEnv = { ...process.env, CI: 'true', TESTING_QUEUE: 'off', TESTING_METRICS_FILE: metrics };
+// Inside a heavy run (the step `sheets` of `testing ci commit`) the engine marks its children with TESTING_HEAVY_RUN
+// (testing.nvim `testing.queue`), and a run so marked writes no line of metrics (`testing.metrics`, `from_env`): it
+// counts as part of the outer run. The runs of the fixture and of the hub are runs of their own, counted in the run's
+// file; without this the fleet had no cost (the sheets cost and live-results).
+delete runEnv.TESTING_HEAVY_RUN;
 if (seeded) {
   const fixture = [
     { name: 'alpha.nvim', class: 'public', spec: 'describe("alpha", function()\n  it("adds", function()\n    assert.are.equal(3, 1 + 1)\n  end)\nend)\n' },
@@ -165,7 +170,9 @@ const env = {
   TESTING_RUNNER_ROOT: join(folder, 'runners'),
   TESTING_METRICS_FILE: metrics,
 };
-for (const name of ['TESTING_DESKTOP_STATE_DIR', 'TESTING_DESKTOP_AREAS', 'TESTING_REPOS_ROOT']) delete env[name];
+for (const name of ['TESTING_DESKTOP_STATE_DIR', 'TESTING_DESKTOP_AREAS', 'TESTING_REPOS_ROOT', 'TESTING_HEAVY_RUN']) {
+  delete env[name];
+}
 // lib.nvim is looked for next to the engine's checkout: the one of the release sheet has none beside it
 const lib = join(dirname(engine), 'lib.nvim');
 if (mode === 'release' && !env.LIB_NVIM_DIR && !env.LIB_NVIM_PATH && existsSync(lib)) env.LIB_NVIM_DIR = lib;

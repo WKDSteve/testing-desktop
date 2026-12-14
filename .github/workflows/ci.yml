@@ -234,8 +234,12 @@ jobs:
       # the dialog RunOffer, lib/runlink.ts, its words in English and German, the states of the offer in app.svelte.ts.
       # 2026-12-12, 420 kB kept: the editor's words (219 keys a language) moved into a dictionary of their own that comes
       # with the editor's chunk (lib/i18n-editor.ts): the start chunk 284.6 -> 256.8 kB, the sum stays (414.2 -> 414.4 kB).
+      # 2026-12-14, 420 -> 430 kB (Stefan's decision): 418.0 -> 424.3 kB with the export of the view (submenu Export of
+      # the tab View). lib/exportView.ts and the box of a refused copy are chunks of their own (3.3 kB, loaded when the
+      # tab opens); the start chunk grew by 2.8 kB, the menu and its words in English and German. The budget counts the
+      # sum of ui/dist, so a chunk of its own leaves less room only at the start.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 420
+        run: python3 ../tools/check-dist-size.py dist --budget 430
       - id: mobile_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm mobile:build

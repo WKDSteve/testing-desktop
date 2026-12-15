@@ -53,7 +53,7 @@ test('the core marks a problem before anything is saved, and a file changed behi
   await openCases(page);
   await item(page, /^sign-in/).first().click();
   // an app that is no name the core takes, marked at its field by the core in the page (WebAssembly)
-  const app = page.locator('details.more-head .cell:first-child input');
+  const app = page.locator('details.more-head > .grid > .cell:first-child input');
   await app.fill('not an app');
   await expect(page.getByText('The core finds problems: 1. They are marked where they are.')).toBeVisible();
   await expect(app).toHaveAttribute('aria-invalid', 'true');

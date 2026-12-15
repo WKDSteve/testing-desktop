@@ -4,7 +4,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tempRoot } from './cleanup';
-import { hubLog, keepHubLog, type Outcome } from './hublog';
+import { HIDDEN, hubLog, keepHubLog, type Outcome } from './hublog';
 
 const made: string[] = [];
 afterEach(() => {
@@ -15,13 +15,15 @@ afterEach(() => {
 function hubRoot(log = true): string {
   const root = tempRoot('hublog-test');
   made.push(root);
-  if (log) writeFileSync(hubLog(root), 'engine: the engine could not answer\n');
+  if (log) writeFileSync(hubLog(root), LOG);
   return root;
 }
 
+const LOG = 'engine: the engine could not answer\n';
+
 /** A test's info that ended with `status`, and what was attached to it. */
-function outcome(status: string, expectedStatus = 'passed'): Outcome & { attached: { name: string; path: string; contentType: string }[] } {
-  const attached: { name: string; path: string; contentType: string }[] = [];
+function outcome(status: string, expectedStatus = 'passed'): Outcome & { attached: { name: string; body: string; contentType: string }[] } {
+  const attached: { name: string; body: string; contentType: string }[] = [];
   return {
     status,
     expectedStatus,
@@ -38,7 +40,7 @@ describe('the log of the hub of the browser tests', () => {
       const root = hubRoot();
       const info = outcome(status);
       expect(await keepHubLog(info, root)).toBe(true);
-      expect(info.attached).toEqual([{ name: 'hub-log', path: hubLog(root), contentType: 'text/plain' }]);
+      expect(info.attached).toEqual([{ name: 'hub-log', body: LOG, contentType: 'text/plain' }]);
     }
   });
 
@@ -57,6 +59,15 @@ describe('the log of the hub of the browser tests', () => {
     expect(await keepHubLog(info, null)).toBe(false);
     expect(await keepHubLog(info, hubRoot(false))).toBe(false);
     expect(info.attached).toEqual([]);
+  });
+
+  it('names no secret of the hub', async () => {
+    const root = hubRoot(false);
+    const token = 'a1b2c3d4e5f6';
+    writeFileSync(hubLog(root), `start\nGET /?token=${token}\nagain ${token}\n`);
+    const info = outcome('failed');
+    expect(await keepHubLog(info, root, ['', token])).toBe(true);
+    expect(info.attached[0]?.body).toBe(`start\nGET /?token=${HIDDEN}\nagain ${HIDDEN}\n`);
   });
 
   it('lies in the folder of the hub', () => {

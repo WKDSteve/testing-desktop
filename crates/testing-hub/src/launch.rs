@@ -436,16 +436,26 @@ pub enum ScanError {
     Unreadable,
 }
 
-/// The document of a scan in what the engine wrote to stdout (`None`: the stream was not at its end within
-/// [`DRAIN`] after the engine ended): its last line that is not empty, JSON of [`SCAN_SCHEMA`]. Else why not, for the
-/// log of the hub.
-fn scan_document(out: Option<&[u8]>) -> Result<Value, String> {
-    let Some(out) = out else {
-        return Err(format!(
+/// What the reader of the engine's stdout gave within [`DRAIN`] after the engine ended, or why it gave nothing, for
+/// the log of the hub: the stream was still open (a process the engine started holds it), or the reader itself ended
+/// without its bytes (it panicked or was cancelled). A read that fails ends the reader with the bytes so far
+/// ([`read_capped`]); those are then judged as the document.
+fn drained(
+    got: Result<Result<Vec<u8>, tokio::task::JoinError>, tokio::time::error::Elapsed>,
+) -> Result<Vec<u8>, String> {
+    match got {
+        Ok(Ok(out)) => Ok(out),
+        Ok(Err(e)) => Err(format!("the reader of stdout ended without its bytes: {e}")),
+        Err(_) => Err(format!(
             "stdout was still open {} s after the engine ended (a process it started holds it)",
             DRAIN.as_secs()
-        ));
-    };
+        )),
+    }
+}
+
+/// The document of a scan in what the engine wrote to stdout: its last line that is not empty, JSON of
+/// [`SCAN_SCHEMA`]. Else why not, for the log of the hub.
+fn scan_document(out: &[u8]) -> Result<Value, String> {
     if out.len() > MAX_SCAN_BYTES {
         return Err(format!("stdout is larger than {MAX_SCAN_BYTES} bytes"));
     }
@@ -676,11 +686,7 @@ impl Launch {
                 return Err(ScanError::TimedOut);
             }
         };
-        // `None`: the stream was still open when the time was over (a process the engine started holds it)
-        let out = tokio::time::timeout(DRAIN, out)
-            .await
-            .ok()
-            .and_then(Result::ok);
+        let out = drained(tokio::time::timeout(DRAIN, out).await);
         let err = tokio::time::timeout(DRAIN, err)
             .await
             .ok()
@@ -697,7 +703,7 @@ impl Launch {
                 why: stderr(),
             });
         }
-        scan_document(out.as_deref()).map_err(|why| {
+        out.and_then(|out| scan_document(&out)).map_err(|why| {
             // the page says only "unreadable": why stands in the log of the hub, with what the engine said besides
             let said = stderr();
             let said = said.lines().last().unwrap_or_default();
@@ -972,13 +978,9 @@ mod tests {
     #[test]
     fn the_scan_is_the_last_line_of_stdout_and_each_way_to_miss_it_is_named() {
         let scan = format!(r#"{{"schema":"{SCAN_SCHEMA}","elements":[]}}"#);
-        let doc = scan_document(Some(format!("a note\n{scan}\n\n").as_bytes())).unwrap();
+        let doc = scan_document(format!("a note\n{scan}\n\n").as_bytes()).unwrap();
         assert_eq!(doc["schema"], SCAN_SCHEMA);
-        let why = |out: Option<&[u8]>| scan_document(out).unwrap_err();
-        assert_eq!(
-            why(None),
-            "stdout was still open 2 s after the engine ended (a process it started holds it)"
-        );
+        let why = |out: Option<&[u8]>| scan_document(out.unwrap()).unwrap_err();
         assert_eq!(why(Some(b"\n \n")), "stdout is empty (3 bytes)");
         assert!(why(Some(format!("{scan}\n{{\"schema\":").as_bytes()))
             .starts_with("the last line of stdout (10 of "));
@@ -989,6 +991,33 @@ mod tests {
         assert_eq!(
             why(Some(&vec![b' '; MAX_SCAN_BYTES + 1])),
             format!("stdout is larger than {MAX_SCAN_BYTES} bytes")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_reader_that_gave_nothing_is_named_apart_from_one_still_waiting() {
+        // the bytes when the reader ended in time
+        let read = tokio::spawn(async { b"x".to_vec() });
+        assert_eq!(
+            drained(tokio::time::timeout(DRAIN, read).await),
+            Ok(b"x".to_vec())
+        );
+        // the stream still open when the time is over
+        let open = tokio::spawn(std::future::pending::<Vec<u8>>());
+        assert_eq!(
+            drained(tokio::time::timeout(Duration::from_millis(10), open).await),
+            Err(
+                "stdout was still open 2 s after the engine ended (a process it started holds it)"
+                    .to_owned()
+            )
+        );
+        // the reader itself gone: not the same as a stream that is still open
+        let gone = tokio::spawn(std::future::pending::<Vec<u8>>());
+        gone.abort();
+        let why = drained(tokio::time::timeout(DRAIN, gone).await).unwrap_err();
+        assert!(
+            why.starts_with("the reader of stdout ended without its bytes: "),
+            "{why}"
         );
     }
 

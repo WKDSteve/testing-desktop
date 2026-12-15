@@ -8,11 +8,14 @@ import { STATE } from './global';
 import { keepHubLog } from './hublog';
 import { launchWithRetry } from './launch';
 
-/** The folder of the hub of this run, as the global setup wrote it; `null` before it did. */
-function hubRoot(): string | null {
-  if (!existsSync(STATE)) return null;
-  const root = (JSON.parse(readFileSync(STATE, 'utf8')) as { root?: unknown }).root;
-  return typeof root === 'string' ? root : null;
+/** The folder of the hub of this run and its session token, as the global setup wrote them; no folder before it did. */
+function hubOfRun(): { root: string | null; secrets: string[] } {
+  if (!existsSync(STATE)) return { root: null, secrets: [] };
+  const state = JSON.parse(readFileSync(STATE, 'utf8')) as { root?: unknown; token?: unknown };
+  return {
+    root: typeof state.root === 'string' ? state.root : null,
+    secrets: typeof state.token === 'string' ? [state.token] : [],
+  };
 }
 
 export { expect, type Page } from '@playwright/test';
@@ -21,7 +24,8 @@ export const test = base.extend<{ hubLog: void }>({
   hubLog: [
     async ({}, use, testInfo) => {
       await use();
-      await keepHubLog(testInfo, hubRoot());
+      const { root, secrets } = hubOfRun();
+      await keepHubLog(testInfo, root, secrets);
     },
     { auto: true },
   ],

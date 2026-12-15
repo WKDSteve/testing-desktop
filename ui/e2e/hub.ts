@@ -4,7 +4,7 @@
 // the hub is given that root, that state folder and a data classes file of the tests.
 
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -16,6 +16,7 @@ import {
 } from 'appkit-web/e2e-node';
 import { failAfterCleanup, tempRoot } from './cleanup';
 import { hubExe } from './exe';
+import { hubLog } from './hublog';
 import { e2ePort } from './port';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -334,7 +335,15 @@ export async function startHub(): Promise<Running & { root: string }> {
   );
   if (taken) throw new Error(`port ${port()} is in use: stop the hub that runs there`);
   const { root, config } = prepare();
-  const child = spawn(exe(), ['serve'], { env: env(config), stdio: 'ignore' });
+  // what the hub writes (stderr: a child the kit ended, an engine that could not answer) goes into its folder; a red test
+  // takes it into its results (e2e/hublog.ts), the folder itself goes with the run
+  const log = openSync(hubLog(root), 'a');
+  let child: ChildProcess;
+  try {
+    child = spawn(exe(), ['serve'], { env: env(config), stdio: ['ignore', log, log] });
+  } finally {
+    closeSync(log);
+  }
   const stop = async (): Promise<void> => {
     await stopChild(child);
     await removeTree(root);

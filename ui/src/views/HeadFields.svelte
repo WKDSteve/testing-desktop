@@ -2,9 +2,10 @@
   // The further fields of the head of the open test case (app, sizes, task, feature, judge, manual, notes, and the
   // fields of an rpc case): those of the case's engine, and any other the file has, so that it can be taken out. An
   // empty field is taken out of the file. What the core says is wrong with a field is marked at it before anything is
-  // saved; a size that is no whole number is marked here and not handed on.
+  // saved; a size that is no whole number is marked here and not handed on. A rare field (`rare` in HEAD_FIELDS) that is
+  // empty and has no problem waits in a folded group of its own, so that the table of steps is not pushed down.
   import type { Editor } from '../lib/editor.svelte';
-  import { belongs, headFieldsFor, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, type HeadField, type SizeRow } from '../lib/head';
+  import { belongs, headFieldsFor, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, type HeadField, type SizeRow } from '../lib/head';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
 
@@ -16,6 +17,16 @@
   const fields = $derived(headFieldsFor(engine, doc));
   const pixels = $derived(PIXEL_ENGINES.includes(engine));
   const problems = $derived(editor.checked.problems);
+  // a rare field typed in while it is folded stays there until the view starts again (it would lose the focus)
+  let kept = $state(new Set<string>());
+  const split = $derived(splitRare(fields, doc, problems, kept));
+  function keep(f: HeadField): void {
+    if (!kept.has(f.name) && split.folded.includes(f)) kept = new Set([...kept, f.name]);
+  }
+  const setHead = (f: HeadField, value: unknown): void => {
+    keep(f);
+    editor.setHead(f.name, value);
+  };
   const messagesOf = (f: HeadField): string[] => problemsOfField(problems, f.name).map((p) => shown(p.message) ?? '');
 
   // open at the start when the file has one of the fields already, or the core finds a problem in one
@@ -30,7 +41,7 @@
   const textIn = (f: HeadField): string => raw[f.name] ?? textOf(doc?.[f.name]);
   function typed(f: HeadField, text: string): void {
     raw = { ...raw, [f.name]: text };
-    editor.setHead(f.name, f.input === 'lines' ? linesValue(text) : textValue(text));
+    setHead(f, f.input === 'lines' ? linesValue(text) : textValue(text));
   }
   function settled(f: HeadField): void {
     const { [f.name]: _, ...rest } = raw;
@@ -53,69 +64,79 @@
   const removeSize = (i: number): void => setSizes(sizes.filter((_, n) => n !== i));
 </script>
 
+{#snippet cell(f: HeadField)}
+  {@const messages = messagesOf(f)}
+  {@const invalid = messages.length > 0 || (f.input === 'sizes' && badSizes.length > 0)}
+  {@const describedBy = invalid ? `${id}-${f.name}-p` : undefined}
+  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' }]}>
+    {#if f.input === 'sizes'}
+      <fieldset class={{ invalid }} aria-describedby={describedBy} data-hint={t('hint.form.editor.head.sizes')}>
+        <legend>{t('editor.head.field.sizes')}</legend>
+        {#each sizes as s, i (i)}
+          <div class="size">
+            <label data-hint={t(pixels ? 'hint.form.editor.head.width' : 'hint.form.editor.head.cols')}>
+              {t(pixels ? 'editor.head.width' : 'editor.head.cols', { n: i + 1 })}
+              <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-invalid={badSizes.includes(i)} value={s.cols} oninput={(e) => setSize(i, 'cols', e.currentTarget.value)} />
+            </label>
+            <span aria-hidden="true">×</span>
+            <label data-hint={t(pixels ? 'hint.form.editor.head.height' : 'hint.form.editor.head.rows')}>
+              {t(pixels ? 'editor.head.height' : 'editor.head.rows', { n: i + 1 })}
+              <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-invalid={badSizes.includes(i)} value={s.rows} oninput={(e) => setSize(i, 'rows', e.currentTarget.value)} />
+            </label>
+            <button type="button" onclick={() => removeSize(i)}>{t('editor.head.size.remove', { n: i + 1 })}</button>
+          </div>
+        {/each}
+        <button type="button" onclick={addSize}>{t('editor.head.size.add')}</button>
+      </fieldset>
+    {:else}
+      <label data-hint={t(`hint.form.editor.head.${f.name}` as Key)}>
+        {t(`editor.head.field.${f.name}` as Key)}
+        {#if !belongs(f, engine)}<span class="muted">{t('editor.head.other_engine')}</span>{/if}
+        {#if f.input === 'choice'}
+          <select aria-invalid={invalid} aria-describedby={describedBy} value={typeof doc?.[f.name] === 'string' ? doc[f.name] : ''} onchange={(e) => setHead(f, e.currentTarget.value || undefined)}>
+            <option value="">—</option>
+            {#each f.values as v (v)}<option value={v}>{v}</option>{/each}
+          </select>
+        {:else if f.input === 'lines' || f.input === 'longtext'}
+          <textarea rows="3" aria-invalid={invalid} aria-describedby={describedBy} value={textIn(f)} oninput={(e) => typed(f, e.currentTarget.value)} onblur={() => settled(f)}></textarea>
+        {:else}
+          <input
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            class={{ mono: f.input === 'id' }}
+            aria-invalid={invalid}
+            aria-describedby={describedBy}
+            value={textIn(f)}
+            oninput={(e) => typed(f, e.currentTarget.value)}
+            onblur={() => settled(f)}
+          />
+        {/if}
+      </label>
+    {/if}
+    {#if f.input === 'lines'}<span class="muted small">{t('editor.head.lines')}</span>{/if}
+    {#if invalid}
+      <span class="problem" id={`${id}-${f.name}-p`}>
+        {#if f.input === 'sizes' && badSizes.length > 0}{t('editor.head.size.bad')}{/if}
+        {#each messages as m, i (i)}{i > 0 || (f.input === 'sizes' && badSizes.length > 0) ? ' · ' : ''}{m}{/each}
+      </span>
+    {/if}
+  </div>
+{/snippet}
+
 {#if fields.length > 0}
   <details class="more-head" bind:open>
     <summary>{t('editor.head.more')}</summary>
     <div class="grid">
-      {#each fields as f (f.name)}
-        {@const messages = messagesOf(f)}
-        {@const invalid = messages.length > 0 || (f.input === 'sizes' && badSizes.length > 0)}
-        {@const describedBy = invalid ? `${id}-${f.name}-p` : undefined}
-        <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' }]}>
-          {#if f.input === 'sizes'}
-            <fieldset class={{ invalid }} aria-describedby={describedBy} data-hint={t('hint.form.editor.head.sizes')}>
-              <legend>{t('editor.head.field.sizes')}</legend>
-              {#each sizes as s, i (i)}
-                <div class="size">
-                  <label data-hint={t(pixels ? 'hint.form.editor.head.width' : 'hint.form.editor.head.cols')}>
-                    {t(pixels ? 'editor.head.width' : 'editor.head.cols', { n: i + 1 })}
-                    <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-invalid={badSizes.includes(i)} value={s.cols} oninput={(e) => setSize(i, 'cols', e.currentTarget.value)} />
-                  </label>
-                  <span aria-hidden="true">×</span>
-                  <label data-hint={t(pixels ? 'hint.form.editor.head.height' : 'hint.form.editor.head.rows')}>
-                    {t(pixels ? 'editor.head.height' : 'editor.head.rows', { n: i + 1 })}
-                    <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-invalid={badSizes.includes(i)} value={s.rows} oninput={(e) => setSize(i, 'rows', e.currentTarget.value)} />
-                  </label>
-                  <button type="button" onclick={() => removeSize(i)}>{t('editor.head.size.remove', { n: i + 1 })}</button>
-                </div>
-              {/each}
-              <button type="button" onclick={addSize}>{t('editor.head.size.add')}</button>
-            </fieldset>
-          {:else}
-            <label data-hint={t(`hint.form.editor.head.${f.name}` as Key)}>
-              {t(`editor.head.field.${f.name}` as Key)}
-              {#if !belongs(f, engine)}<span class="muted">{t('editor.head.other_engine')}</span>{/if}
-              {#if f.input === 'choice'}
-                <select aria-invalid={invalid} aria-describedby={describedBy} value={typeof doc?.[f.name] === 'string' ? doc[f.name] : ''} onchange={(e) => editor.setHead(f.name, e.currentTarget.value || undefined)}>
-                  <option value="">—</option>
-                  {#each f.values as v (v)}<option value={v}>{v}</option>{/each}
-                </select>
-              {:else if f.input === 'lines' || f.input === 'longtext'}
-                <textarea rows="3" aria-invalid={invalid} aria-describedby={describedBy} value={textIn(f)} oninput={(e) => typed(f, e.currentTarget.value)} onblur={() => settled(f)}></textarea>
-              {:else}
-                <input
-                  type="text"
-                  autocomplete="off"
-                  spellcheck="false"
-                  class={{ mono: f.input === 'id' }}
-                  aria-invalid={invalid}
-                  aria-describedby={describedBy}
-                  value={textIn(f)}
-                  oninput={(e) => typed(f, e.currentTarget.value)}
-                  onblur={() => settled(f)}
-                />
-              {/if}
-            </label>
-          {/if}
-          {#if f.input === 'lines'}<span class="muted small">{t('editor.head.lines')}</span>{/if}
-          {#if invalid}
-            <span class="problem" id={`${id}-${f.name}-p`}>
-              {#if f.input === 'sizes' && badSizes.length > 0}{t('editor.head.size.bad')}{/if}
-              {#each messages as m, i (i)}{i > 0 || (f.input === 'sizes' && badSizes.length > 0) ? ' · ' : ''}{m}{/each}
-            </span>
-          {/if}
-        </div>
-      {/each}
+      {#each split.shown as f (f.name)}{@render cell(f)}{/each}
+      {#if split.folded.length > 0}
+        <details class="rare cell wide">
+          <summary>{t('editor.head.rare', { n: split.folded.length })}</summary>
+          <div class="grid">
+            {#each split.folded as f (f.name)}{@render cell(f)}{/each}
+          </div>
+        </details>
+      {/if}
     </div>
   </details>
 {/if}
@@ -141,6 +162,9 @@
   }
   .cell.wide {
     grid-column: 1 / -1;
+  }
+  .rare {
+    display: block;
   }
   label {
     display: flex;

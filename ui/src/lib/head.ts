@@ -15,6 +15,8 @@ export interface HeadField {
   engines: readonly string[] | null;
   /** The values of a choice. */
   values: readonly string[];
+  /** A field few cases have: while it is empty and the core finds nothing at it, it waits in a folded group. */
+  rare: boolean;
 }
 
 /** The engines whose sizes are pixels (width × height) and that run an app of `.testing.lua`. */
@@ -35,12 +37,14 @@ export function caseEngines(catalog: { engines: readonly string[] } | null): rea
   return catalog && catalog.engines.length > 0 ? catalog.engines : CASE_ENGINES;
 }
 
-const field = (name: string, input: HeadInput, engines: readonly string[] | null, values: readonly string[] = []): HeadField => ({
+const field = (name: string, input: HeadInput, engines: readonly string[] | null, values: readonly string[] = [], rare = false): HeadField => ({
   name,
   input,
   engines,
   values,
+  rare,
 });
+const NONE: readonly string[] = [];
 
 /** The fields in the order the page shows them. */
 export const HEAD_FIELDS: readonly HeadField[] = [
@@ -58,12 +62,12 @@ export const HEAD_FIELDS: readonly HeadField[] = [
   field('ui', 'choice', RPC, ['after-start', 'before-enter']),
   field('fakes', 'lines', CHILD),
   // the rest in the order of the canonical form; `native_host` (an object, name and path) has no field here yet
-  field('extension', 'text', BROWSER),
-  field('media', 'lines', BROWSER),
-  field('pick_dir', 'text', BROWSER),
-  field('device', 'choice', BROWSER, ['android']),
+  field('extension', 'text', BROWSER, NONE, true),
+  field('media', 'lines', BROWSER, NONE, true),
+  field('pick_dir', 'text', BROWSER, NONE, true),
+  field('device', 'choice', BROWSER, ['android'], true),
   // the real clipboard of the machine: the steps copy and clipboard run in every engine that runs steps
-  field('clipboard', 'choice', [...PIXEL_ENGINES, ...CHILD], ['real']),
+  field('clipboard', 'choice', [...PIXEL_ENGINES, ...CHILD], ['real'], true),
 ];
 
 /**
@@ -72,6 +76,20 @@ export const HEAD_FIELDS: readonly HeadField[] = [
  */
 export function headFieldsFor(engine: string, doc: Record<string, unknown> | null): HeadField[] {
   return HEAD_FIELDS.filter((f) => f.engines === null || f.engines.includes(engine) || (doc !== null && doc[f.name] !== undefined));
+}
+
+/**
+ * The fields of `fields` split in those always shown and the rare ones that wait folded: a rare field the file does not
+ * have and the core finds nothing at. A field in `kept` stays folded while it is typed in (so that it keeps the focus).
+ */
+export function splitRare(
+  fields: readonly HeadField[],
+  doc: Record<string, unknown> | null,
+  problems: readonly Problem[],
+  kept: ReadonlySet<string> = new Set(),
+): { shown: HeadField[]; folded: HeadField[] } {
+  const folded = (f: HeadField): boolean => f.rare && (kept.has(f.name) || (doc?.[f.name] === undefined && problemsOfField(problems, f.name).length === 0));
+  return { shown: fields.filter((f) => !folded(f)), folded: fields.filter(folded) };
 }
 
 /** Whether a field belongs to the engine (one that does not shows only while the file has it). */

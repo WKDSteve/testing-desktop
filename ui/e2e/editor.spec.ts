@@ -524,7 +524,12 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   // the further fields of the head: those of a browser case, none of an rpc case
   await page.getByText('More fields of the test case').click();
   await expect(page.getByRole('textbox', { name: 'Minimal init' })).toHaveCount(0);
-  // the fields of a page in this machine's Chromium (left empty: the case runs below, on CI too)
+  // the fields of a page in this machine's Chromium (left empty: the case runs below, on CI too): rare, so while they are
+  // empty they wait in a folded group the keyboard opens
+  const rare = page.getByText('Rare fields (5, empty)', { exact: true });
+  await expect(page.getByRole('textbox', { name: 'Picked folder' })).toBeHidden();
+  await rare.focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: 'Camera, microphone, screen' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Picked folder' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Device' }).locator('option')).toHaveText(['—', 'android']);
@@ -765,8 +770,8 @@ test('a module dropped in before the editor has read the modules is taken once i
     return route.fallback();
   });
   // the tree and the whole table in the window: Chrome starts no drag onto a target it has to scroll into view (the
-  // head of sign-in is open, with every field of a browser case: the table ends near 1800 px)
-  await page.setViewportSize({ width: 1300, height: 2000 });
+  // head of sign-in is open; its empty rare fields are folded)
+  await page.setViewportSize({ width: 1300, height: 1600 });
   await openEditor(page);
   await item(page, /^sign-in/).click();
   const table = page.getByRole('group', { name: /^Steps \(\d+\)$/ });

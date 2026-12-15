@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import catalogJson from '../../../crates/testcase-core/testing-sheet-steps.json';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
-import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, problemsOfField, sizeRows, sizesValue, textOf, textValue } from './head';
+import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, problemsOfField, sizeRows, sizesValue, splitRare, textOf, textValue } from './head';
 
 describe('the further fields of the head of a case', () => {
   const names = (engine: string, doc: Record<string, unknown> | null = null): string[] => headFieldsFor(engine, doc).map((f) => f.name);
@@ -72,6 +72,26 @@ describe('the further fields of the head of a case', () => {
     });
     // no row: the field goes
     expect(sizesValue([])).toEqual({ value: undefined, bad: [] });
+  });
+
+  it('fold the rare fields that are empty and have no problem, and show a filled or faulted one', () => {
+    const p = (at: string) => ({ step: null, field: null, at, message: at });
+    const names = (fs: { name: string }[]): string[] => fs.map((f) => f.name);
+    const rare = ['extension', 'media', 'pick_dir', 'device', 'clipboard'];
+    expect(HEAD_FIELDS.filter((f) => f.rare).map((f) => f.name)).toEqual(expect.arrayContaining(rare));
+    const fields = headFieldsFor('browser', null);
+    const empty = splitRare(fields, {}, []);
+    expect(names(empty.folded)).toEqual(rare);
+    expect(names(empty.shown)).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes']);
+    // a value in the file or a problem of the core: shown
+    const some = splitRare(fields, { media: ['camera'] }, [p('device'), p('steps[1].target')]);
+    expect(names(some.folded)).toEqual(['extension', 'pick_dir', 'clipboard']);
+    expect(names(some.shown)).toContain('media');
+    expect(names(some.shown)).toContain('device');
+    // typed in while folded: stays folded, filled or not
+    expect(names(splitRare(fields, { media: ['camera'] }, [], new Set(['media'])).folded)).toEqual(rare);
+    // a field that is not rare is never folded
+    expect(names(splitRare(fields, {}, []).folded)).not.toContain('app');
   });
 
   it('find the problems the core names at a field or below it', () => {

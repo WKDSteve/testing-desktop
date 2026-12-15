@@ -526,7 +526,7 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   await expect(page.getByRole('textbox', { name: 'Minimal init' })).toHaveCount(0);
   // the fields of a page in this machine's Chromium (left empty: the case runs below, on CI too): rare, so while they are
   // empty they wait in a folded group the keyboard opens
-  const rare = page.getByText('Rare fields (5, empty)', { exact: true });
+  const rare = page.getByText('Rare fields (6, empty)', { exact: true });
   await expect(page.getByRole('textbox', { name: 'Picked folder' })).toBeHidden();
   await rare.focus();
   await page.keyboard.press('Enter');
@@ -534,6 +534,21 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   await expect(page.getByRole('textbox', { name: 'Picked folder' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Device' }).locator('option')).toHaveText(['—', 'android']);
   await expect(page.getByRole('combobox', { name: 'Clipboard' }).locator('option')).toHaveText(['—', 'real']);
+  // the native host is a name and a path; the core says it goes only with an extension, at the field, and a name that
+  // breaks Chromium's rule at the name; emptied, it goes
+  const hostName = page.getByRole('textbox', { name: 'Name of the host', exact: true });
+  const hostPath = page.getByRole('textbox', { name: 'Program of the host', exact: true });
+  await hostPath.fill('target/debug/host${exe}');
+  await hostName.fill('Not.Valid');
+  await expect(page.getByText('belongs to a browser case with an extension')).toBeVisible(ENGINE);
+  await expect(page.getByText("dot-separated parts of a-z, 0-9 and _ (Chromium's rule for a host)")).toBeVisible(ENGINE);
+  await expect(hostName).toHaveAttribute('aria-invalid', 'true');
+  await expect(hostName).toHaveAccessibleDescription(/Chromium's rule for a host/);
+  await expect(hostPath).not.toHaveAccessibleDescription(/Chromium's rule/);
+  await hostName.fill('');
+  await hostPath.fill('');
+  await expect(page.getByText('belongs to a browser case with an extension')).toHaveCount(0, ENGINE);
+  await expect(hostName).toHaveAttribute('aria-invalid', 'false');
   await page.getByRole('textbox', { name: 'Task' }).fill('testing-desktop/editor-kopf-felder-eines-testfalls-bearbeiten-app-sizes');
   await page.getByRole('textbox', { name: 'Criteria for a person' }).fill('the page of the hub shows\n\nits title is not empty\n');
   // an app that is no name of .testing.lua: the core marks the field before anything is saved; emptied, it goes

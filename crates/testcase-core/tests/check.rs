@@ -276,6 +276,61 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
 }
 
 #[test]
+fn the_native_host_is_checked_at_its_parts_and_only_goes_with_an_extension() {
+    let host = |v: &str| {
+        head_problems(
+            "browser",
+            &format!(r#""extension":"ext","native_host":{v},"#),
+        )
+    };
+    assert_eq!(
+        host(
+            r#"{"name":"io.example.app_1","path":"target/debug/host${exe}","env":{"HOST_MODE":"test"}}"#
+        ),
+        Vec::<String>::new()
+    );
+    // without an extension the engine refuses the sheet
+    assert_eq!(
+        head_problems(
+            "browser",
+            r#""native_host":{"name":"io.example","path":"host"},"#
+        ),
+        ["native_host: belongs to a browser case with an extension"]
+    );
+    // each part where it is wrong
+    assert_eq!(
+        host(r#"{"name":"Io.Example","path":"host"}"#),
+        ["native_host.name: dot-separated parts of a-z, 0-9 and _ (Chromium's rule for a host)"]
+    );
+    for path in [
+        r#""""#,
+        r#""/abs""#,
+        r#""C:/x""#,
+        r#""a/../b""#,
+        r#""..\\b""#,
+        "3",
+    ] {
+        assert_eq!(
+            host(&format!(r#"{{"name":"io.example","path":{path}}}"#)),
+            ["native_host.path: the host program, relative to the project root (no '..', not absolute)"],
+            "{path}"
+        );
+    }
+    assert_eq!(
+        host(r#"{"name":"a..b","path":"x","port":1,"env":{"NVIM_X":"1"}}"#),
+        [
+            "native_host: unknown field port (name, path and env)",
+            "native_host.env: an object { NAME = text }: letters, digits, _ (not NVIM*), text without control characters",
+            "native_host.name: dot-separated parts of a-z, 0-9 and _ (Chromium's rule for a host)",
+        ]
+    );
+    assert_eq!(
+        host(r#""io.example""#),
+        ["native_host: an object { name, path }"]
+    );
+}
+
+#[test]
 fn a_target_of_a_module_is_looked_up_next_to_the_case_and_checked_as_its_value() {
     // login.module.json (browser): targets user, password, submit
     assert!(problems_of(

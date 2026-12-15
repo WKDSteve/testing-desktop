@@ -299,6 +299,36 @@ impl Modules {
     }
 }
 
+/// Chromium's rule for the name of a native messaging host: dot-separated parts of `a-z`, `0-9` and `_`, at most 200
+/// bytes (`testing.sheet.native_host.valid_name`).
+fn is_host_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 200
+        && s.split('.').all(|p| {
+            !p.is_empty()
+                && p.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
+}
+
+/// A path relative to the project root: not empty, not absolute, no drive, no control character, no part `..`.
+fn is_project_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    !s.is_empty()
+        && !matches!(b[0], b'/' | b'\\')
+        && !(b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+        && !s.chars().any(char::is_control)
+        && !s.split(['/', '\\']).any(|p| p == "..")
+}
+
+/// The name of an environment variable: a letter or `_`, then letters, digits and `_`.
+fn is_variable(s: &str) -> bool {
+    let mut b = s.bytes();
+    b.next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
+        && b.all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+
 /// Whether a value names a target of a module: `{ "module": <id>, "target": <name> }`, nothing else.
 #[must_use]
 pub fn is_use(v: &Value) -> bool {
@@ -516,6 +546,16 @@ impl Checker<'_> {
         self.choice(doc, "ui", &["after-start", "before-enter"]);
         // a case of a headless way (a CLI): `testing perf` counts its starts apart
         self.choice(doc, "perf", &["cli"]);
+        if let Some(host) = doc.get("native_host") {
+            if !doc.contains_key("extension") {
+                self.problem(
+                    None,
+                    Some("native_host"),
+                    "belongs to a browser case with an extension",
+                );
+            }
+            self.native_host(host);
+        }
         let pixels = engine.is_some_and(|e| PIXEL_ENGINES.contains(&e));
         if let Some(sizes) = doc.get("sizes") {
             let max = if pixels { MAX_PIXELS } else { MAX_CELLS };
@@ -563,6 +603,63 @@ impl Checker<'_> {
                 None,
                 Some("minit"),
                 "config \"user\" runs the user's init: no minit",
+            );
+        }
+    }
+
+    /// The extension's native messaging host, as `testing.sheet.native_host.check` takes it: `{ name, path }` and an
+    /// `env`, the name by Chromium's rule, the path a program of the project. Each problem is at its own part.
+    fn native_host(&mut self, host: &Value) {
+        let Some(m) = host.as_object() else {
+            self.problem(None, Some("native_host"), "an object { name, path }");
+            return;
+        };
+        for k in m
+            .keys()
+            .filter(|k| !["name", "path", "env"].contains(&k.as_str()))
+        {
+            self.problem(
+                None,
+                Some("native_host"),
+                format!("unknown field {k} (name, path and env)"),
+            );
+        }
+        if let Some(env) = m.get("env") {
+            let ok = env.as_object().is_some_and(|e| {
+                e.iter().all(|(k, v)| {
+                    is_variable(k)
+                        && !k.to_uppercase().starts_with("NVIM")
+                        && v.as_str().is_some_and(|v| !v.chars().any(char::is_control))
+                })
+            });
+            if !ok {
+                self.problem(
+                    None,
+                    Some("native_host.env"),
+                    "an object { NAME = text }: letters, digits, _ (not NVIM*), text without control characters",
+                );
+            }
+        }
+        if !m
+            .get("name")
+            .and_then(Value::as_str)
+            .is_some_and(is_host_name)
+        {
+            self.problem(
+                None,
+                Some("native_host.name"),
+                "dot-separated parts of a-z, 0-9 and _ (Chromium's rule for a host)",
+            );
+        }
+        if !m
+            .get("path")
+            .and_then(Value::as_str)
+            .is_some_and(is_project_path)
+        {
+            self.problem(
+                None,
+                Some("native_host.path"),
+                "the host program, relative to the project root (no '..', not absolute)",
             );
         }
     }

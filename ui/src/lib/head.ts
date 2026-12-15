@@ -5,8 +5,9 @@
 
 import type { Problem } from './editor';
 
-/** How a field is typed in: one line, an id, several lines (a list of texts), a longer text, a choice, sizes. */
-export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes';
+/** How a field is typed in: one line, an id, several lines (a list of texts), a longer text, a choice, sizes, a host
+ * (name and path). */
+export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host';
 
 export interface HeadField {
   name: string;
@@ -61,8 +62,10 @@ export const HEAD_FIELDS: readonly HeadField[] = [
   field('prompts', 'choice', RPC, ['cancel', 'real']),
   field('ui', 'choice', RPC, ['after-start', 'before-enter']),
   field('fakes', 'lines', CHILD),
-  // the rest in the order of the canonical form; `native_host` (an object, name and path) has no field here yet
+  // the rest in the order of the canonical form
   field('extension', 'text', BROWSER, NONE, true),
+  // the extension's native messaging host, `{ name, path }`: only with an extension, which the core says
+  field('native_host', 'host', BROWSER, NONE, true),
   field('media', 'lines', BROWSER, NONE, true),
   field('pick_dir', 'text', BROWSER, NONE, true),
   field('device', 'choice', BROWSER, ['android'], true),
@@ -147,6 +150,33 @@ export function sizesValue(rows: readonly SizeRow[]): { value: { rows: number; c
     else value.push({ rows: rr, cols: cc });
   });
   return { value: value.length > 0 ? value : undefined, bad };
+}
+
+/** The two parts of a host the page types in. */
+export type HostPart = 'name' | 'path';
+export const HOST_PARTS: readonly HostPart[] = ['name', 'path'];
+
+/** A part of a host as typed: a text as it is, anything else as JSON (nothing is hidden). */
+export function hostText(value: unknown, part: HostPart): string {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return '';
+  return textOf((value as Record<string, unknown>)[part]);
+}
+
+/**
+ * The host with `part` typed as `text`: what else it has stays (its `env`); an empty part goes, and with nothing left
+ * the field goes.
+ */
+export function hostValue(value: unknown, part: HostPart, text: string): Record<string, unknown> | undefined {
+  const { [part]: _, ...rest } = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const next = text === '' ? rest : { ...rest, [part]: text };
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
+/** What the core says of a host, at the part it names (`native_host.name`) or at the whole (`native_host`, its `env`). */
+export function hostProblems(problems: readonly Problem[], name: string): Record<HostPart | 'whole', Problem[]> {
+  const all = problemsOfField(problems, name);
+  const at = (part: HostPart): Problem[] => all.filter((p) => p.at === `${name}.${part}`);
+  return { name: at('name'), path: at('path'), whole: all.filter((p) => !HOST_PARTS.some((part) => p.at === `${name}.${part}`)) };
 }
 
 /** What the core says of a field of the head: a problem without a step at the field or below it (`sizes[1].rows`). */

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import catalogJson from '../../../crates/testcase-core/testing-sheet-steps.json';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
-import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, problemsOfField, sizeRows, sizesValue, splitRare, textOf, textValue } from './head';
+import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, hostProblems, hostText, hostValue, problemsOfField, sizeRows, sizesValue, splitRare, textOf, textValue } from './head';
 
 describe('the further fields of the head of a case', () => {
   const names = (engine: string, doc: Record<string, unknown> | null = null): string[] => headFieldsFor(engine, doc).map((f) => f.name);
 
   it('are those of the engine of the case', () => {
     // extension, media, pick_dir and device need this machine's Chromium (or a phone): browser only
-    expect(names('browser')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'extension', 'media', 'pick_dir', 'device', 'clipboard']);
+    expect(names('browser')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'extension', 'native_host', 'media', 'pick_dir', 'device', 'clipboard']);
     // the real clipboard belongs to every engine that runs steps
     expect(names('desktop')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'clipboard']);
     expect(names('webview')).toEqual(names('desktop'));
@@ -77,7 +77,7 @@ describe('the further fields of the head of a case', () => {
   it('fold the rare fields that are empty and have no problem, and show a filled or faulted one', () => {
     const p = (at: string) => ({ step: null, field: null, at, message: at });
     const names = (fs: { name: string }[]): string[] => fs.map((f) => f.name);
-    const rare = ['extension', 'media', 'pick_dir', 'device', 'clipboard'];
+    const rare = ['extension', 'native_host', 'media', 'pick_dir', 'device', 'clipboard'];
     expect(HEAD_FIELDS.filter((f) => f.rare).map((f) => f.name)).toEqual(expect.arrayContaining(rare));
     const fields = headFieldsFor('browser', null);
     const empty = splitRare(fields, {}, []);
@@ -85,13 +85,37 @@ describe('the further fields of the head of a case', () => {
     expect(names(empty.shown)).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes']);
     // a value in the file or a problem of the core: shown
     const some = splitRare(fields, { media: ['camera'] }, [p('device'), p('steps[1].target')]);
-    expect(names(some.folded)).toEqual(['extension', 'pick_dir', 'clipboard']);
+    expect(names(some.folded)).toEqual(['extension', 'native_host', 'pick_dir', 'clipboard']);
     expect(names(some.shown)).toContain('media');
     expect(names(some.shown)).toContain('device');
     // typed in while folded: stays folded, filled or not
     expect(names(splitRare(fields, { media: ['camera'] }, [], new Set(['media'])).folded)).toEqual(rare);
     // a field that is not rare is never folded
     expect(names(splitRare(fields, {}, []).folded)).not.toContain('app');
+  });
+
+  it('take a native host as its name and path: what else it has stays, and with nothing left it goes', () => {
+    expect(HEAD_FIELDS.find((f) => f.name === 'native_host')).toMatchObject({ input: 'host', engines: ['browser'], rare: true });
+    for (const words of Object.values(EDITOR_DICTIONARIES)) {
+      for (const key of ['editor.head.host.name', 'editor.head.host.path', 'hint.form.editor.head.host.name', 'hint.form.editor.head.host.path']) expect(words).toHaveProperty([key]);
+    }
+    expect(hostValue(undefined, 'name', 'io.example')).toEqual({ name: 'io.example' });
+    expect(hostValue({ name: 'io.example' }, 'path', 'host${exe}')).toEqual({ name: 'io.example', path: 'host${exe}' });
+    expect(hostValue({ name: 'io.example', path: 'host' }, 'name', '')).toEqual({ path: 'host' });
+    expect(hostValue({ path: 'host' }, 'path', '')).toBeUndefined();
+    // its env is kept: the page has no field for it, and it is not dropped behind the person's back
+    expect(hostValue({ name: 'a', env: { X: '1' } }, 'name', '')).toEqual({ env: { X: '1' } });
+    // what is no object is typed over
+    expect(hostValue('io.example', 'name', 'b')).toEqual({ name: 'b' });
+    expect(hostText({ name: 'a', path: 7 }, 'name')).toBe('a');
+    expect(hostText({ name: 'a', path: 7 }, 'path')).toBe('7');
+    expect(hostText('io.example', 'name')).toBe('');
+    // the core's problems at the part they name, the others at the whole
+    const p = (at: string) => ({ step: null, field: at, at, message: at });
+    const got = hostProblems([p('native_host'), p('native_host.name'), p('native_host.path'), p('native_host.env'), p('extension')], 'native_host');
+    expect(got.name.map((x) => x.at)).toEqual(['native_host.name']);
+    expect(got.path.map((x) => x.at)).toEqual(['native_host.path']);
+    expect(got.whole.map((x) => x.at)).toEqual(['native_host', 'native_host.env']);
   });
 
   it('find the problems the core names at a field or below it', () => {

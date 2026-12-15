@@ -5,7 +5,7 @@
   // saved; a size that is no whole number is marked here and not handed on. A rare field (`rare` in HEAD_FIELDS) that is
   // empty and has no problem waits in a folded group of its own, so that the table of steps is not pushed down.
   import type { Editor } from '../lib/editor.svelte';
-  import { belongs, headFieldsFor, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, type HeadField, type SizeRow } from '../lib/head';
+  import { belongs, HOST_PARTS, headFieldsFor, hostProblems, hostText, hostValue, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, type HeadField, type SizeRow } from '../lib/head';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
 
@@ -27,7 +27,8 @@
     keep(f);
     editor.setHead(f.name, value);
   };
-  const messagesOf = (f: HeadField): string[] => problemsOfField(problems, f.name).map((p) => shown(p.message) ?? '');
+  const messagesOf = (f: HeadField): string[] =>
+    (f.input === 'host' ? hostProblems(problems, f.name).whole : problemsOfField(problems, f.name)).map((p) => shown(p.message) ?? '');
 
   // open at the start when the file has one of the fields already, or the core finds a problem in one
   let open = $state(startsOpen());
@@ -68,8 +69,38 @@
   {@const messages = messagesOf(f)}
   {@const invalid = messages.length > 0 || (f.input === 'sizes' && badSizes.length > 0)}
   {@const describedBy = invalid ? `${id}-${f.name}-p` : undefined}
-  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' }]}>
-    {#if f.input === 'sizes'}
+  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' || f.input === 'host' }]}>
+    {#if f.input === 'host'}
+      {@const hp = hostProblems(problems, f.name)}
+      <fieldset class={{ invalid: invalid || hp.name.length > 0 || hp.path.length > 0 }} aria-describedby={describedBy} data-hint={t(`hint.form.editor.head.${f.name}` as Key)}>
+        <legend>{t(`editor.head.field.${f.name}` as Key)}</legend>
+        {#if !belongs(f, engine)}<span class="muted">{t('editor.head.other_engine')}</span>{/if}
+        <div class="host">
+          {#each HOST_PARTS as part (part)}
+            {@const own = hp[part].length > 0}
+            {@const bad = own || hp.whole.length > 0}
+            {@const refs = [own ? `${id}-${f.name}-${part}-p` : '', hp.whole.length > 0 ? `${id}-${f.name}-p` : ''].filter(Boolean).join(' ')}
+            <div class="part">
+              <label data-hint={t(`hint.form.editor.head.host.${part}`)}>
+                {t(`editor.head.host.${part}`)}
+                <input
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  class="mono"
+                  translate="no"
+                  aria-invalid={bad}
+                  aria-describedby={refs || undefined}
+                  value={hostText(doc?.[f.name], part)}
+                  oninput={(e) => setHead(f, hostValue(doc?.[f.name], part, e.currentTarget.value))}
+                />
+              </label>
+              {#if own}<span class="problem" id={`${id}-${f.name}-${part}-p`}>{hp[part].map((p) => shown(p.message) ?? '').join(' · ')}</span>{/if}
+            </div>
+          {/each}
+        </div>
+      </fieldset>
+    {:else if f.input === 'sizes'}
       <fieldset class={{ invalid }} aria-describedby={describedBy} data-hint={t('hint.form.editor.head.sizes')}>
         <legend>{t('editor.head.field.sizes')}</legend>
         {#each sizes as s, i (i)}
@@ -186,6 +217,17 @@
     align-items: end;
     gap: 0.4rem;
     margin-bottom: 0.4rem;
+  }
+  .part {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    flex: 1 1 14rem;
+  }
+  .host {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
   }
   .size input {
     inline-size: 7ch;

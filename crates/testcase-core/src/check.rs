@@ -26,6 +26,10 @@ pub const MANUAL: &str = "manual";
 /// The engine that drives a Neovim of its own: the only one with `minit`, `config`, `args`, `prompts`, `ui`, `fakes`.
 const RPC: &str = "rpc";
 
+/// The engines whose target is the child editor (`pty`: the rpc child seen through a real terminal): what starts and
+/// sets up that child (`config`, `args`, `fakes`) belongs to both, as does an `app` (`testing.sheet.CHILD_ENGINES`).
+const CHILD_ENGINES: [&str; 2] = [RPC, "pty"];
+
 /// The engines whose sizes are pixels and that run an app of `.testing.lua` (`testing.sheet.PIXEL_ENGINES`).
 const PIXEL_ENGINES: [&str; 3] = ["browser", "desktop", "webview"];
 
@@ -329,6 +333,111 @@ fn is_variable(s: &str) -> bool {
         && b.all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
+/// A control character as Lua's `%c` finds it in a text: a byte below 32, or 127.
+fn has_control(s: &str) -> bool {
+    s.bytes().any(|b| b < 32 || b == 127)
+}
+
+/// The most arguments of `args`, bytes of one, commands (`+cmd`, `-c cmd`) and `--cmd cmd` (`testing.sheet.MAX_ARGS`,
+/// `MAX_ARG_BYTES`, `MAX_ARG_COMMANDS`, `MAX_ARG_PRE_COMMANDS`; the first `--cmd` is the harness's).
+const MAX_ARGS: usize = 20;
+const MAX_ARG_BYTES: usize = 1000;
+const MAX_ARG_COMMANDS: usize = 10;
+const MAX_ARG_PRE_COMMANDS: usize = 9;
+
+/// Why `args` (the child's command line) is wrong, as `testing.sheet.check_args` says it: `+cmd`, `-c cmd`,
+/// `--cmd cmd` and file names, nothing else (the harness owns the rest of the command line).
+fn args_problem(v: &Value) -> Option<String> {
+    let Some(list) = v.as_array() else {
+        return Some("a list of texts".to_owned());
+    };
+    if list.len() > MAX_ARGS {
+        return Some(format!("at most {MAX_ARGS} arguments"));
+    }
+    let (mut commands, mut pre, mut i) = (0, 0, 0);
+    while i < list.len() {
+        let n = i + 1;
+        let Some(a) = list[i].as_str().filter(|a| !a.is_empty()) else {
+            return Some(format!("argument {n}: a text, not empty"));
+        };
+        if a.len() > MAX_ARG_BYTES || has_control(a) {
+            return Some(format!(
+                "argument {n}: at most {MAX_ARG_BYTES} bytes, no control character"
+            ));
+        }
+        if a == "-c" || a == "--cmd" {
+            let command = list.get(i + 1).and_then(Value::as_str);
+            if !command
+                .is_some_and(|c| !c.is_empty() && !has_control(c) && c.len() <= MAX_ARG_BYTES)
+            {
+                return Some(format!("argument {n}: {a} takes a command after it"));
+            }
+            if a == "-c" {
+                commands += 1;
+            } else {
+                pre += 1;
+            }
+            i += 2;
+        } else if a.starts_with('+') {
+            commands += 1;
+            i += 1;
+        } else if a.starts_with('-') {
+            return Some(format!(
+                "argument {n}: {a} is refused (only +cmd, -c, --cmd and file names)"
+            ));
+        } else {
+            i += 1;
+        }
+    }
+    if commands > MAX_ARG_COMMANDS {
+        return Some(format!("at most {MAX_ARG_COMMANDS} commands (+cmd, -c)"));
+    }
+    if pre > MAX_ARG_PRE_COMMANDS {
+        return Some(format!(
+            "at most {MAX_ARG_PRE_COMMANDS} --cmd (the first is the case's size)"
+        ));
+    }
+    None
+}
+
+/// The most stand-ins of `fakes` and bytes of one name (`testing.sheet.MAX_FAKES`).
+const MAX_FAKES: usize = 8;
+const MAX_FAKE_BYTES: usize = 40;
+
+/// Why `fakes` (programs the child finds as recording stand-ins) is wrong, as `testing.sheet.check_fakes` says it:
+/// 1 to 8 program names, each once; a name is a letter, then letters, digits, `_` and `-`, with `.exe` allowed at the
+/// end (what WSL calls through Windows interop).
+fn fakes_problem(v: &Value) -> Option<String> {
+    let list = v.as_array().filter(|l| (1..=MAX_FAKES).contains(&l.len()));
+    let Some(list) = list else {
+        return Some(format!("a list of 1 to {MAX_FAKES} program names"));
+    };
+    let mut seen = Vec::new();
+    for (i, name) in list.iter().enumerate() {
+        let n = i + 1;
+        let ok = name.as_str().is_some_and(|name| {
+            let bare = name.strip_suffix(".exe").unwrap_or(name);
+            let mut b = bare.bytes();
+            name.len() <= MAX_FAKE_BYTES
+                && b.next().is_some_and(|c| c.is_ascii_alphabetic())
+                && b.all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        });
+        if !ok {
+            return Some(format!(
+                "program {n}: a program name (letters, digits, '_', '-'; no path, no extension but .exe)"
+            ));
+        }
+        if seen.contains(name) {
+            return Some(format!(
+                "program {n}: {} twice",
+                name.as_str().unwrap_or_default()
+            ));
+        }
+        seen.push(name.clone());
+    }
+    None
+}
+
 /// Whether a value names a target of a module: `{ "module": <id>, "target": <name> }`, nothing else.
 #[must_use]
 pub fn is_use(v: &Value) -> bool {
@@ -475,18 +584,21 @@ impl Checker<'_> {
         }
     }
 
+    /// A list of texts that are not empty, when it is there (`check_strings` of `testing.sheet`).
     fn strings(&mut self, doc: &Map<String, Value>, field: &str) {
         if let Some(v) = doc.get(field)
-            && !v.as_array().is_some_and(|a| a.iter().all(Value::is_string))
+            && !v
+                .as_array()
+                .is_some_and(|a| a.iter().all(|s| s.as_str().is_some_and(|s| !s.is_empty())))
         {
-            self.problem(None, Some(field), "a list of texts");
+            self.problem(None, Some(field), "a list of texts, none empty");
         }
     }
 
     fn case(&mut self, doc: &Map<String, Value>, modules: &mut Modules) {
         self.text(doc, "title", true);
         let engine = self.engine(doc, true);
-        for field in ["args", "fakes", "judge", "manual"] {
+        for field in ["judge", "manual"] {
             self.strings(doc, field);
         }
         if let Some(f) = doc.get("feature")
@@ -525,11 +637,11 @@ impl Checker<'_> {
     /// The fields of the head besides title and engine, as `testing.sheet` checks a sheet: their types, and which
     /// engine each belongs to (`engine` is `None` when the case names none it knows).
     fn head(&mut self, doc: &Map<String, Value>, engine: Option<&str>) {
-        for field in ["task", "minit"] {
-            self.text(doc, field, false);
-        }
-        if doc.get("notes").is_some_and(|v| !v.is_string()) {
-            self.problem(None, Some("notes"), "a text");
+        // texts that may be empty: `testing.sheet` asks only for their type
+        for field in ["task", "minit", "notes"] {
+            if doc.get(field).is_some_and(|v| !v.is_string()) {
+                self.problem(None, Some(field), "a text");
+            }
         }
         if doc
             .get("app")
@@ -565,9 +677,10 @@ impl Checker<'_> {
                         s.as_object().is_some_and(|m| {
                             m.len() == 2
                                 && ["rows", "cols"].iter().all(|k| {
-                                    m.get(*k)
-                                        .and_then(Value::as_u64)
-                                        .is_some_and(|n| (1..=max).contains(&n))
+                                    // whole also with a fraction of zero (`24.0`), as `pos_int` takes it
+                                    m.get(*k).and_then(Value::as_f64).is_some_and(|n| {
+                                        n.fract() == 0.0 && (1.0..=max as f64).contains(&n)
+                                    })
                                 })
                         })
                     })
@@ -580,25 +693,42 @@ impl Checker<'_> {
                 );
             }
         }
-        let Some(engine) = engine else { return };
-        if engine != RPC {
-            for field in ["config", "args", "prompts", "ui", "fakes"] {
-                if doc.contains_key(field) {
-                    self.problem(None, Some(field), "belongs to an rpc case");
-                }
+        // what starts the child editor is checked where it belongs (or where the engine is unknown)
+        let child = engine.is_none_or(|e| CHILD_ENGINES.contains(&e));
+        if child {
+            if let Some(args) = doc.get("args")
+                && let Some(why) = args_problem(args)
+            {
+                self.problem(None, Some("args"), why);
+            }
+            if let Some(fakes) = doc.get("fakes")
+                && let Some(why) = fakes_problem(fakes)
+            {
+                self.problem(None, Some("fakes"), why);
             }
         }
-        if doc.contains_key("app") && !pixels {
+        let Some(engine) = engine else { return };
+        for field in ["prompts", "ui"] {
+            if engine != RPC && doc.contains_key(field) {
+                self.problem(None, Some(field), "belongs to an rpc case");
+            }
+        }
+        for field in ["config", "args", "fakes"] {
+            if !child && doc.contains_key(field) {
+                self.problem(None, Some(field), "belongs to an rpc or pty case");
+            }
+        }
+        if doc.contains_key("app") && !pixels && !child {
             self.problem(
                 None,
                 Some("app"),
-                "belongs to a browser, desktop or webview case",
+                "belongs to an rpc, pty, browser, desktop or webview case",
             );
         }
         if (engine == "desktop" || engine == "webview") && !doc.contains_key("app") {
             self.problem(None, Some("app"), format!("a {engine} case names its app"));
         }
-        if engine == RPC && doc.contains_key("config") && doc.contains_key("minit") {
+        if child && doc.contains_key("config") && doc.contains_key("minit") {
             self.problem(
                 None,
                 Some("minit"),

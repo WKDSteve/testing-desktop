@@ -213,7 +213,7 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
     assert_eq!(
         head_problems(
             "rpc",
-            r#""minit":"TESTS/minimal_init.lua","args":["-n"],"prompts":"real","ui":"before-enter","fakes":["xdg-open"],"sizes":[{"rows":24,"cols":80}],"perf":"cli","#
+            r#""minit":"TESTS/minimal_init.lua","args":["-c","echo"],"prompts":"real","ui":"before-enter","fakes":["xdg-open"],"sizes":[{"rows":24,"cols":80}],"perf":"cli","#
         ),
         Vec::<String>::new()
     );
@@ -221,7 +221,7 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
     assert_eq!(
         head_problems(
             "rpc",
-            r#""task":"","minit":3,"notes":7,"config":"mine","prompts":"yes","ui":"late","perf":"gui","#
+            r#""task":4,"minit":3,"notes":7,"config":"mine","prompts":"yes","ui":"late","perf":"gui","#
         ),
         [
             "task: a text",
@@ -232,6 +232,25 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
             "ui: must be \"after-start\" or \"before-enter\"",
             "perf: must be \"cli\"",
             "minit: config \"user\" runs the user's init: no minit",
+        ]
+    );
+    // the command line of the child and its stand-ins, as `check_args` and `check_fakes` of testing.sheet
+    assert_eq!(
+        head_problems(
+            "pty",
+            r#""args":["-c","echo","--clean"],"fakes":["git","git"],"#
+        ),
+        [
+            "args: argument 3: --clean is refused (only +cmd, -c, --cmd and file names)",
+            "fakes: program 2: git twice",
+        ]
+    );
+    assert_eq!(
+        head_problems("rpc", r#""args":["-c"],"fakes":[],"judge":[""],"#),
+        [
+            "judge: a list of texts, none empty",
+            "args: argument 1: -c takes a command after it",
+            "fakes: a list of 1 to 8 program names",
         ]
     );
     assert_eq!(
@@ -254,16 +273,16 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
             r#""config":"user","args":[],"prompts":"real","ui":"after-start","fakes":[],"#
         ),
         [
-            "config: belongs to an rpc case",
-            "args: belongs to an rpc case",
             "prompts: belongs to an rpc case",
             "ui: belongs to an rpc case",
-            "fakes: belongs to an rpc case",
+            "config: belongs to an rpc or pty case",
+            "args: belongs to an rpc or pty case",
+            "fakes: belongs to an rpc or pty case",
         ]
     );
     assert_eq!(
-        head_problems("rpc", r#""app":"demo","#),
-        ["app: belongs to a browser, desktop or webview case"]
+        head_problems("manual", r#""app":"demo","#),
+        ["app: belongs to an rpc, pty, browser, desktop or webview case"]
     );
     assert_eq!(
         head_problems("desktop", ""),

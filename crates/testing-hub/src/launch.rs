@@ -436,6 +436,39 @@ pub enum ScanError {
     Unreadable,
 }
 
+/// The document of a scan in what the engine wrote to stdout (`None`: the stream was not at its end within
+/// [`DRAIN`] after the engine ended): its last line that is not empty, JSON of [`SCAN_SCHEMA`]. Else why not, for the
+/// log of the hub.
+fn scan_document(out: Option<&[u8]>) -> Result<Value, String> {
+    let Some(out) = out else {
+        return Err(format!(
+            "stdout was still open {} s after the engine ended (a process it started holds it)",
+            DRAIN.as_secs()
+        ));
+    };
+    if out.len() > MAX_SCAN_BYTES {
+        return Err(format!("stdout is larger than {MAX_SCAN_BYTES} bytes"));
+    }
+    let text = String::from_utf8_lossy(out);
+    let Some(last) = text.lines().rev().find(|l| !l.trim().is_empty()) else {
+        return Err(format!("stdout is empty ({} bytes)", out.len()));
+    };
+    let doc: Value = serde_json::from_str(last).map_err(|e| {
+        format!(
+            "the last line of stdout ({} of {} bytes) is no JSON: {e}",
+            last.len(),
+            out.len()
+        )
+    })?;
+    if doc["schema"] != SCAN_SCHEMA {
+        return Err(format!(
+            "the last line of stdout is no {SCAN_SCHEMA} (schema {})",
+            doc["schema"]
+        ));
+    }
+    Ok(doc)
+}
+
 /// What the engine said of a run of sheets: the document of [`SHEET_RUN_SCHEMA`] in the last line of its kind of the
 /// output. `None`: it printed none (the run was refused or did not start, an engine that does not know `--result`),
 /// or a higher schema this hub does not read.
@@ -643,39 +676,34 @@ impl Launch {
                 return Err(ScanError::TimedOut);
             }
         };
+        // `None`: the stream was still open when the time was over (a process the engine started holds it)
         let out = tokio::time::timeout(DRAIN, out)
             .await
             .ok()
-            .and_then(Result::ok)
-            .unwrap_or_default();
+            .and_then(Result::ok);
         let err = tokio::time::timeout(DRAIN, err)
             .await
             .ok()
             .and_then(Result::ok)
             .unwrap_or_default();
+        let stderr = || {
+            scrub(&String::from_utf8_lossy(&err), &[root])
+                .trim()
+                .to_owned()
+        };
         if code != Some(0) {
             return Err(ScanError::Ended {
                 exit: code,
-                why: scrub(&String::from_utf8_lossy(&err), &[root])
-                    .trim()
-                    .to_owned(),
+                why: stderr(),
             });
         }
-        if out.len() > MAX_SCAN_BYTES {
-            return Err(ScanError::Unreadable);
-        }
-        // the document is the last line of stdout
-        let text = String::from_utf8_lossy(&out);
-        let doc: Value = text
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .and_then(|l| serde_json::from_str(l).ok())
-            .ok_or(ScanError::Unreadable)?;
-        if doc["schema"] != SCAN_SCHEMA {
-            return Err(ScanError::Unreadable);
-        }
-        Ok(doc)
+        scan_document(out.as_deref()).map_err(|why| {
+            // the page says only "unreadable": why stands in the log of the hub, with what the engine said besides
+            let said = stderr();
+            let said = said.lines().last().unwrap_or_default();
+            eprintln!("scan: the engine ended with 0 and the hub reads no scan: {why}; its stderr ends: {said}");
+            ScanError::Unreadable
+        })
     }
 
     /// Can this hub start a run?
@@ -940,6 +968,29 @@ fn scrub_tail(output: &[u8], root: &Path, vault: Option<&Path>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_scan_is_the_last_line_of_stdout_and_each_way_to_miss_it_is_named() {
+        let scan = format!(r#"{{"schema":"{SCAN_SCHEMA}","elements":[]}}"#);
+        let doc = scan_document(Some(format!("a note\n{scan}\n\n").as_bytes())).unwrap();
+        assert_eq!(doc["schema"], SCAN_SCHEMA);
+        let why = |out: Option<&[u8]>| scan_document(out).unwrap_err();
+        assert_eq!(
+            why(None),
+            "stdout was still open 2 s after the engine ended (a process it started holds it)"
+        );
+        assert_eq!(why(Some(b"\n \n")), "stdout is empty (3 bytes)");
+        assert!(why(Some(format!("{scan}\n{{\"schema\":").as_bytes()))
+            .starts_with("the last line of stdout (10 of "));
+        assert_eq!(
+            why(Some(b"{\"schema\":\"testing-export/1\"}")),
+            "the last line of stdout is no testing-scan/1 (schema \"testing-export/1\")"
+        );
+        assert_eq!(
+            why(Some(&vec![b' '; MAX_SCAN_BYTES + 1])),
+            format!("stdout is larger than {MAX_SCAN_BYTES} bytes")
+        );
+    }
 
     #[test]
     fn a_scan_is_of_an_app_or_an_address_and_nothing_else() {

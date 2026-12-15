@@ -143,6 +143,9 @@ neither, so it shows the overview alone); the menu's name says which view is sho
 repositories"), and so does a submenu. **Options** holds **Appearance** (**Only red**), **Behavior** (**Start with the
 login**, on the PC only; it was in **Help** before) and **Page** (**Read again**). **Help** names the keys, the engine and
 what the hub reads. The keys stay as they were: Ctrl+K opens the palette, and the addresses of the page did not change.
+On the overview and on a repository's page **View** also has the submenu **Export** for the view shown, as it shows it
+(filter and search applied): **Save** as CSV or JSON (a download), **Copy** as CSV or JSON (when the browser refuses
+the clipboard, the text shows to be selected) and **Print** (the print rules hide the bar).
 
 ### A run through testing.nvim
 
@@ -363,7 +366,11 @@ webview case the app (a name of `sheets.apps` in `.testing.lua`, which a desktop
 the arguments, the prompts, when the UI is attached and the stand-in programs; for every case the task, the feature,
 the criteria for a person and the manual steps (one per line) and the notes. An emptied field is taken out of the file;
 a field of another engine shows while the file has it, so that it can be taken out. The core marks a field that does
-not fit the engine, as `testing sheets run` would refuse it.
+not fit the engine, as `testing sheets run` would refuse it. A browser case also has the fields that need this
+machine's Chromium: the extension, its native messaging host (a name and the program, which go only with an
+extension), camera, microphone and screen, the picked folder and the device; a case that runs steps has the real
+clipboard. These rare fields wait in **Rare fields** inside the head while they are empty and the core finds nothing
+at them, so the table of steps is not pushed down; a filled or marked one always shows.
 **Save** writes the case (a case with problems is saved too, and says how many it has), **Discard changes** reads it
 again. Opening another file while a case has unsaved changes asks whether to save them, drop them or stay. When the
 file was changed elsewhere since it was read, **Save** writes nothing and asks what to do with the draft: read the file

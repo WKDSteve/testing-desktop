@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite build --watch",
-    "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
-    "test": "vitest run",
+    "build": "node ../tools/check-installed-kit.mjs && vite build",
+    "check": "node ../tools/check-installed-kit.mjs && svelte-check --tsconfig ./tsconfig.json",
+    "test": "node ../tools/check-installed-kit.mjs && vitest run",
     "e2e": "playwright test",
     "web:gen": "node web/gen-validate.mjs",
     "web:build": "vite build --mode web && node web/pack.mjs",

@@ -44,6 +44,7 @@ return {
         "fmt",
         "mobile-fmt",
         "tools-test",
+        "tools-node-test",
         "control-chars",
         "rolling-workflow",
         "color-literals",
@@ -86,6 +87,7 @@ return {
         run = { "python", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py" },
         timeout = "5m",
       },
+      ["tools-node-test"] = { run = { "node", "--test", "tools/check-installed-kit.test.mjs" }, timeout = "2m" },
       ["control-chars"] = { run = { "python", "tools/check-control-chars.py" }, timeout = "2m" },
       ["rolling-workflow"] = { run = { "python", "tools/check-rolling-workflow.py" }, timeout = "2m" },
       ["color-literals"] = {

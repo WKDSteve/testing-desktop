@@ -51,6 +51,10 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
   oder tr√§gt lokale Commits anderer Sitzungen): eigener Git-Worktree je Repo auf dem Commit aus `engine.lock`
   (`git -C E:/repos/testing.nvim worktree add --detach <pfad> <commit>`, ebenso lib.nvim mit `lib_commit` und
   tasks.nvim mit `tasks_commit`).
+- Ein frischer Worktree hat kein `ui/node_modules`: `pnpm --dir ui install --frozen-lockfile` (pnpm linkt aus seinem Store,
+  Sekunden), nie das `node_modules` eines anderen Checkouts borgen (sein Kit kann ‰lter als der Pin sein). `pnpm check`,
+  `test` und `build` brechen vorher ab, wenn das installierte Kit nicht das der `ui/pnpm-lock.yaml` ist
+  (`tools/check-installed-kit.mjs`, auch nach einem Pull, der den Pin hob; Test: `node --test tools/check-installed-kit.test.mjs`).
 - Ein frischer Worktree braucht ein eigenes `pnpm install` und einen eigenen `cargo build`; den `target`-Ordner des
   Haupt-Checkouts nie mitbenutzen. `pnpm e2e` nimmt das Binary aus dem Target-Ordner, den `cargo metadata` nennt
   (`CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR`, `build.target-dir` einer `.cargo/config.toml`; `ui/e2e/exe.ts`), ohne

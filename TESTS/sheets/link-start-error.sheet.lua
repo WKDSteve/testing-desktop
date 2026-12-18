@@ -14,6 +14,8 @@ return {
   sizes = { { cols = 640, rows = 240 } },
   steps = {
     { wait = "OK", timeout = 5000, note = "the message box of testing-hub is up, with its button" },
+    { expect = { contains = "EOF while parsing" }, note = "it says why: the broken config.json" },
+    { expect = { contains = "hub.log" }, note = "and where to read more" },
     { shot = "message" },
     { click = "OK", note = "the person closes it" },
   },

@@ -335,6 +335,13 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ("judge-not-list", "browser", r#""judge":"x","#),
     ("manual-ok", "manual", r#""manual":["look at it"],"#),
     ("manual-empty-text", "manual", r#""manual":[""],"#),
+    // an empty JSON object is no list (`vim.json.decode` makes both an empty table; the engine tells them apart
+    // since testing.nvim 7965d49), and the core refuses it
+    ("args-rpc-object", "rpc", r#""args":{},"#),
+    ("judge-object", "browser", r#""judge":{},"#),
+    ("manual-object", "manual", r#""manual":{},"#),
+    ("fakes-rpc-object", "rpc", r#""fakes":{},"#),
+    ("sizes-rpc-object", "rpc", r#""sizes":{},"#),
 ];
 
 /// `args` of 1001 bytes in one argument (the most is 1000).

@@ -514,7 +514,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/testing.nvim
-          ref: 57b83312868ee9d7c21f890bf585572c2f90bec0
+          ref: 7965d49c364ccc5e0ef15dc7b4fc3019268422b9
           path: .deps/testing.nvim
           persist-credentials: false
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}

@@ -264,7 +264,7 @@ jobs:
           test -f "dist/testing-hub-${VERSION}-x86_64-pc-windows-msvc.zip" || { echo "::error::no Windows archive"; exit 1; }
           test -f "dist/testing-hub-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || { echo "::error::no Linux archive"; exit 1; }
           test -f "dist/testing-hub-${VERSION}-aarch64-apple-darwin.tar.gz" || { echo "::error::no macOS archive"; exit 1; }
-      - uses: WKDSteve/appkit/release-kit/publish@31534a19e20178e03b3fa295f74bf7b37a39ffd9 # v0.113.4
+      - uses: WKDSteve/appkit/release-kit/publish@3e0e19e6c3a5fc5330a888a4a288adf1854c50bf # v0.114.0
         with:
           token: ${{ github.token }}
           tag: ${{ github.ref_name }}

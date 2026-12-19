@@ -362,7 +362,8 @@ What the core finds wrong is marked at its cell while you edit, before anything 
 value of the wrong type, a target of a module that is not there); a word in a number field is not taken at all.
 **More fields of the test case** below the title and engine sets the rest of the head: for a browser, desktop or
 webview case the app (a name of `sheets.apps` in `.testing.lua`, which a desktop or webview case needs) and the sizes
-(width × height in pixels, one run each); for an rpc or pty case the sizes (rows × columns), the minimal init,
+(width × height in pixels, one run each); for an rpc or pty case the app too (optional: a local server the child
+talks to, started before the child editor), the sizes (rows × columns), the minimal init,
 `config`, the arguments (`+cmd`, `-c cmd`, `--cmd cmd` and file names) and the stand-in programs, for an rpc case also
 the prompts and when the UI is attached; for every case the task, the feature,
 the criteria for a person and the manual steps (one per line) and the notes. An emptied field is taken out of the file;

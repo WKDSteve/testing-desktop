@@ -49,7 +49,7 @@ const NONE: readonly string[] = [];
 
 /** The fields in the order the page shows them. */
 export const HEAD_FIELDS: readonly HeadField[] = [
-  field('app', 'id', PIXEL_ENGINES),
+  field('app', 'id', [...PIXEL_ENGINES, ...CHILD]),
   field('sizes', 'sizes', [...PIXEL_ENGINES, ...CHILD]),
   field('task', 'text', null),
   field('feature', 'id', null),

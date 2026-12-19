@@ -12,10 +12,10 @@ describe('the further fields of the head of a case', () => {
     // the real clipboard belongs to every engine that runs steps
     expect(names('desktop')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'clipboard']);
     expect(names('webview')).toEqual(names('desktop'));
-    expect(names('rpc')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes', 'clipboard']);
+    expect(names('rpc')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes', 'clipboard']);
     expect(names('manual')).toEqual(['task', 'feature', 'judge', 'manual', 'notes']);
     // pty is the child editor of rpc seen through a terminal: what starts it is its too, prompts and ui are rpc's alone
-    expect(names('pty')).toEqual(['sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'fakes', 'clipboard']);
+    expect(names('pty')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'fakes', 'clipboard']);
     // a field of another engine the file has shows, so that it can be taken out
     expect(names('manual', { app: 'demo', prompts: 'real' })).toEqual(['app', 'task', 'feature', 'judge', 'manual', 'notes', 'prompts']);
     const choice = (name: string) => HEAD_FIELDS.find((f) => f.name === name);
@@ -24,7 +24,9 @@ describe('the further fields of the head of a case', () => {
     expect(choice('media')?.input).toBe('lines');
     const app = HEAD_FIELDS.find((f) => f.name === 'app');
     expect(app && belongs(app, 'browser')).toBe(true);
-    expect(app && belongs(app, 'rpc')).toBe(false);
+    expect(app && belongs(app, 'rpc')).toBe(true);
+    expect(app && belongs(app, 'pty')).toBe(true);
+    expect(app && belongs(app, 'manual')).toBe(false);
   });
 
   it('each have a label and a hint in every language', () => {

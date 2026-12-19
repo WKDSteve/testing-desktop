@@ -514,14 +514,14 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/testing.nvim
-          ref: 4bec01401ae874ef0628e45f1efacfed981ac85f
+          ref: 57b83312868ee9d7c21f890bf585572c2f90bec0
           path: .deps/testing.nvim
           persist-credentials: false
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/lib.nvim
-          ref: c6df0c7cf933e5852bfd40f0c1aebc6d8dc82490
+          ref: fcdfd963afacc17c43b7e15449466d45c2ba58fe
           path: .deps/lib.nvim
           persist-credentials: false
       - name: Test sheets (browser)

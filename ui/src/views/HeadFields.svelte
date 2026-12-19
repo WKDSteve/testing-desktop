@@ -243,8 +243,12 @@
     padding: 0.2rem 0.4rem;
   }
   textarea {
-    resize: vertical;
     min-block-size: 3lh;
+  }
+  @supports (resize: vertical) {
+    textarea {
+      resize: vertical;
+    }
   }
   .mono {
     font-family: ui-monospace, monospace;

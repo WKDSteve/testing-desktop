@@ -48,13 +48,15 @@
     box-shadow: var(--shadow);
   }
   /* Without both rules a scroll over the backdrop or inside the question scrolls the page behind it. */
-  .run-offer:modal {
-    overscroll-behavior: contain;
-  }
   .run-offer::backdrop {
     background: var(--backdrop);
     overflow: hidden;
-    overscroll-behavior: contain;
+  }
+  @supports (overscroll-behavior: contain) {
+    .run-offer:modal,
+    .run-offer::backdrop {
+      overscroll-behavior: contain;
+    }
   }
   h2 {
     margin-block-start: 0;

@@ -314,12 +314,17 @@
     color: var(--text);
   }
   /* In the top layer, centred; the browser's own popover rules centre it with margin auto */
-  .question:popover-open {
-    margin: auto;
-    width: min(32rem, calc(100vw - 2rem));
-    box-shadow: var(--shadow);
+  /* biome-ignore lint/suspicious/useBaseline: the @supports test is the feature detection; the rule after it only matches where :popover-open exists */
+  @supports selector(:popover-open) {
+    /* biome-ignore lint/suspicious/useBaseline: inside the @supports above */
+    .question:popover-open {
+      margin: auto;
+      width: min(32rem, calc(100vw - 2rem));
+      box-shadow: var(--shadow);
+    }
   }
   /* Without the popover API the element stays in the flow of the page, as before */
+  /* biome-ignore lint/suspicious/useBaseline: the feature detection itself */
   @supports not selector(:popover-open) {
     .question {
       margin-top: 1rem;

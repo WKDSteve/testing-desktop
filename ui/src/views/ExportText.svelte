@@ -32,13 +32,16 @@
     color: var(--text);
     box-shadow: var(--shadow);
   }
-  .export-text:modal {
-    overscroll-behavior: contain;
-  }
   .export-text::backdrop {
     background: var(--backdrop);
     overflow: hidden;
-    overscroll-behavior: contain;
+  }
+  /* Without it a scroll over the backdrop scrolls the page behind; a browser without it only loses that. */
+  @supports (overscroll-behavior: contain) {
+    .export-text:modal,
+    .export-text::backdrop {
+      overscroll-behavior: contain;
+    }
   }
   h2 {
     margin-block-start: 0;
@@ -49,6 +52,7 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 0.5rem;
+    -webkit-user-select: all;
     user-select: all;
   }
   form {

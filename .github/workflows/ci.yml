@@ -199,6 +199,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check
+      # Every CSS feature of the page against the target of .mwgrc (Biome's useBaseline, ui/biome.jsonc): a gate.
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint:css
       # A temp dir of this job, empty at the start, so the count after the tests sees only what they left.
       - name: Temp dir of this job
         id: job_temp

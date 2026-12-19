@@ -14,7 +14,7 @@ Dieselben Schritte wie `.github/workflows/ci.yml`, in dieser Reihenfolge (die Se
 `ui/dist` ein, `ui/e2e/hub.ts` lehnt ein Binary mit älterer Seite ab):
 
 ```
-cd ui && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build && pnpm mobile:build && cd ..
+cd ui && pnpm install --frozen-lockfile && pnpm check && pnpm lint:css && pnpm test && pnpm build && pnpm mobile:build && cd ..
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
@@ -135,7 +135,9 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
 
 ## Web platform
 
-- Browser Support: Baseline Widely available (`.mwgrc`, `browserslist`). Newer features only behind feature detection
+- Browser Support: Baseline Widely available (`.mwgrc`, `browserslist`). `pnpm lint:css` (in `ui/`, a CI gate) checks every CSS
+  feature of `ui/src` against it with Biome's `useBaseline` (`ui/biome.jsonc`, exact devDependency): a newer feature stands
+  behind `@supports` (not checked inside), an exception needs its fallback next to it and a reason. Newer features only behind feature detection
   with a fallback; polyfills where browsers still in use need them (rather one too many), run only after the check: dynamic `import()`, or bundled in a `file://` page.
 - Before writing or changing HTML, CSS or client-side JS, use the `modern-web-guidance` skill (`search` → `retrieve` →
   verify). Not for Rust, backend, CI or build config.

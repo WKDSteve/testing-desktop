@@ -53,6 +53,7 @@ return {
         "mobile-appkit-pin",
         "ui-install",
         "ui-check",
+        "lint-css",
         "ui-test",
       },
       full = {
@@ -105,6 +106,8 @@ return {
         timeout = "10m",
       },
       ["ui-check"] = { run = { pnpm, "--dir", "ui", "check" }, timeout = "10m" },
+      -- every CSS feature of the page against the target of .mwgrc (Biome useBaseline, ui/biome.jsonc)
+      ["lint-css"] = { run = { pnpm, "--dir", "ui", "lint:css" }, timeout = "5m" },
       ["ui-test"] = { run = { pnpm, "--dir", "ui", "test" }, timeout = "15m" },
       ["ui-build"] = { run = { pnpm, "--dir", "ui", "build" }, timeout = "10m" },
       -- the budgets of .github/workflows/ci.yml (job ui), with their reasons there

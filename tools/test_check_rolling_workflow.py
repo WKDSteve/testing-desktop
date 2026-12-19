@@ -23,6 +23,8 @@ GOOD = """jobs:
             experimental: false
     steps:
       - run: |
+          cp "target/release/$PROGRAM" LICENSE stage/
+          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           tar -tzf "dist/$ASSET" > stage.list
           grep -qx "./$PROGRAM" stage.list
       - uses: actions/upload-artifact@x
@@ -39,9 +41,12 @@ GOOD = """jobs:
           test -f dist/testing-hub-windows-x86_64.exe
           test -f dist/testing-hub-x86_64-unknown-linux-gnu.tar.gz
           test -f dist/testing-hub-aarch64-apple-darwin.tar.gz
+      - run: |
+          tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
           expect: 3
+          notices: notices/THIRD_PARTY_NOTICES.md
 """
 
 
@@ -79,6 +84,23 @@ class CheckRollingWorkflow(unittest.TestCase):
         self.assertEqual(check.problems("jobs:\n  build:\n    x: 1\n"), ["no publish job"])
 
 
+class CheckNotices(unittest.TestCase):
+    def test_an_archive_without_the_notices_copy_is_reported(self):
+        for text, check_it in ((GOOD, check.problems), (RELEASE, check.release_problems)):
+            bare = text.replace("          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/\n", "")
+            self.assertTrue(any("without" in p and "THIRD_PARTY_NOTICES" in p for p in check_it(bare)), text[:20])
+
+    def test_publish_without_the_notices_input_is_reported(self):
+        for text, check_it in ((GOOD, check.problems), (RELEASE, check.release_problems)):
+            bare = text.replace("          notices: notices/THIRD_PARTY_NOTICES.md\n", "")
+            self.assertIn("publish: no `notices: notices/THIRD_PARTY_NOTICES.md`", check_it(bare))
+
+    def test_publish_without_the_notices_unpack_is_reported(self):
+        for text, check_it in ((GOOD, check.problems), (RELEASE, check.release_problems)):
+            bare = text.replace("          tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices\n", "          true\n")
+            self.assertTrue(any("unpacks the Linux archive" in p for p in check_it(bare)))
+
+
 RELEASE = """jobs:
   build:
     runs-on: [self-hosted, windows]
@@ -94,6 +116,8 @@ RELEASE = """jobs:
             experimental: false
     steps:
       - run: |
+          cp target/release/testing-hub LICENSE stage/
+          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           tar -tzf "dist/$name" > stage.list
           grep -qx "./testing-hub" stage.list
   publish:
@@ -104,9 +128,12 @@ RELEASE = """jobs:
           test -f "dist/testing-hub-${VERSION}-x86_64-pc-windows-msvc.zip" || exit 1
           test -f "dist/testing-hub-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || exit 1
           test -f "dist/testing-hub-${VERSION}-aarch64-apple-darwin.tar.gz" || exit 1
+      - run: |
+          tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
           expect: 3
+          notices: notices/THIRD_PARTY_NOTICES.md
 """
 
 

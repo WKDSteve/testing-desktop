@@ -85,10 +85,11 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
   Stellen: `Cargo.toml` (`[workspace.dependencies]`), `ui/package.json` (`github:WKDSteve/appkit#vX.Y.Z&path:ui-kit`
   bzw. `web-kit`) und die `uses: WKDSteve/appkit/release-kit/...@<sha>` in `rolling.yml` und `release.yml`.
   `python tools/check-appkit-pin.py` prüft, dass alle auf denselben Commit zeigen.
-  After every `pnpm add`/`pnpm update` in `ui/` read its output: pnpm 10 can rewrite the `resolution:` of the kit
-  packages in `pnpm-lock.yaml` without `path:` (it works locally, a fresh `--frozen-lockfile` install extracts the whole
-  appkit repository); the check then fails, restore the lines from the base lock. It does not demand `gitHosted: true`
-  or `integrity`: pnpm 10.29.2 writes `{path, tarball}`.
+  After every `pnpm add`/`pnpm update` in `ui/` run `python <appkit>/ci-kit/check_pnpm_resolution.py --lock
+  ui/pnpm-lock.yaml` (the CI step `ci-kit/pnpm-resolution` runs the same): pnpm 10 can rewrite the `resolution:` of the
+  kit packages in `pnpm-lock.yaml` without `path:` (it works locally, a fresh `--frozen-lockfile` install extracts the
+  whole appkit repository); restore the lines from the base lock. It does not demand `gitHosted: true` or `integrity`:
+  pnpm 10.29.2 writes `{path, tarball}`.
 - Eine Änderung am Kit geht erst durch appkit (CI grün, neues Tag), dann hier das Tag heben. Für alle Apps auf einmal:
   `python tools/bump-apps.py vX.Y.Z` in appkit.
 - Gleichzeitig an appkit und hier arbeiten: `[patch."https://github.com/WKDSteve/appkit"]` nur in einer **nicht

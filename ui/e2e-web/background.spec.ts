@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { exportFiles, fakePicker, openExport } from './page';
 
 // A page in the background looks at nothing: the folder is not read every 30 seconds for a tab nobody sees, and the

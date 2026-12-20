@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixture';
+import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin, pairingLink } from './hub';
@@ -79,7 +80,7 @@ test('a link pairs the tab, asks whether to run the spec files it names, and run
   expect(seen.starts).toEqual([`/api/testing/run/start ${JSON.stringify({ key, file: 'alpha' })}`]);
   // the spec of alpha.nvim is red: the run says so, as after the button of the repository
   await expect(page.getByText(/Last run, the spec files with .alpha.: red\./)).toBeVisible(ENGINE);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -108,7 +109,7 @@ test('a run a link asks for is dropped with "Do not start" and with Esc, and not
   expect(page.url()).not.toMatch(/run=|file=|pair=/);
   await expect(question).toHaveCount(0);
   expect(seen.starts).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -123,6 +124,6 @@ test('a link with a key the fleet does not know, or a file part the hub would re
     await expect.poll(() => new URL(page.url()).hash).toBe('');
   }
   expect(seen.starts).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

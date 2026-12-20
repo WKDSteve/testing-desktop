@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixture';
+import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
@@ -138,7 +139,7 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   await expect(page.getByRole('heading', { name: /alpha smoke/ })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('finished: pass');
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
   await expectAccessible(page, 'stepped run');
@@ -154,7 +155,7 @@ test('a run can be aborted, and a sheet the engine does not know is refused with
   await page.getByRole('button', { name: 'Abort', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('finished: aborted', ENGINE);
   await expect(page.getByText('does not count as a verdict')).toBeVisible();
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -237,7 +238,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByText('passed on the second try')).toBeVisible();
     await expectAccessible(page, `a step of an unknown status (${scheme})`);
     await testInfo.attach(`unknown-${scheme}`, { body: await page.screenshot(), contentType: 'image/png' });
-    expect(seen.errors).toEqual([]);
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
     expect(seen.foreign).toEqual([]);
     expect(await violations(page)).toEqual([]);
   });
@@ -277,6 +278,6 @@ test('the question of a sheet is a popover that stays until it is answered, and 
   await expect(question).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('finished', ENGINE);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });

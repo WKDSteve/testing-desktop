@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixture';
+import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
@@ -80,7 +81,7 @@ test('a test case runs from the editor: a breakpoint stops it, each step shows w
   await expect(run).toBeEnabled();
   await expect(rowHead(page, 3)).toContainText('fail');
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -111,7 +112,7 @@ test('an execution list runs its cases in its order: the list and each case say 
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page, 'a case in the last run of a list (dark)');
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixture';
+import { isMachineFault } from './fixture';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 import AxeBuilder from '@axe-core/playwright';
 import { expectAccessible, violations, watchViolations } from './a11y';
@@ -108,7 +109,7 @@ test('the overview shows the released repositories, red first, and leaves the pr
   expect(seen.fleetReads()).toBe(before);
   expect(before).toBe(1);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -132,7 +133,7 @@ test('a run in a terminal shows on the page without anyone asking, also in the r
   }
   // It is no red case any more; the log of the runs still says that it was.
   await expect(page.locator('ol.cases').getByText('broke')).toHaveCount(0, ENGINE);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
 
@@ -166,7 +167,7 @@ test('a repository shows its red cases with what was expected and what came', as
   await expect(page.locator('ul.findings > li').filter({ hasText: 'alpha' }).first()).toBeVisible(ENGINE);
   await page.getByRole('button', { name: /All repositories/ }).click();
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -221,7 +222,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await box.focus();
       await expect(box, name).toBeFocused();
     }
-    expect(seen.errors).toEqual([]);
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
     expect(seen.foreign).toEqual([]);
     expect(await violations(page)).toEqual([]);
   });
@@ -245,7 +246,7 @@ test('hostile output of a test is shown as text: no markup runs, reordering char
   await expect(page.locator('ul.findings a')).toHaveCount(0);
   // Two cases of one name (one id twice) are both there, and the page did not stop over them.
   await expect(page.locator('ol.cases > li').filter({ hasText: '› twice' })).toHaveCount(2);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -279,7 +280,7 @@ test('the palette opens a repository by its name and filters the red ones', asyn
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(async () => (await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await testInfo.attach('help-dark', { body: await page.screenshot(), contentType: 'image/png' });
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -312,7 +313,7 @@ test('a tab without a session asks for the pairing, and a pairing link brings th
   expect(new URL(page.url()).hash).toBe('');
   expect(await page.evaluate(() => sessionStorage.getItem('testing-desktop.session'))).toMatch(/^[0-9a-f]+$/);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
 

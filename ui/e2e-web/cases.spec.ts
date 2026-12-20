@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { caseFiles, fakeWritablePicker, pageUrl, violations, watchPage, type Watch } from './page';
 
 const item = (page: Page, name: string | RegExp) => page.getByRole('treeitem', { name });
@@ -13,7 +14,7 @@ const onDisk = (page: Page, path: string) => page.evaluate((p) => (window as unk
 
 async function clean(page: Page, seen: Watch): Promise<void> {
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 }
 

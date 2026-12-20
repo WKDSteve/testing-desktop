@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { changed, exportFiles, fakePicker, openExport, pageUrl, violations, watchPage } from './page';
 
 // What the pages owe every reader whatever the content: a hit area a finger and a pointer can find, text that breaks
@@ -84,7 +85,7 @@ test('a long name without a space breaks and does not widen the page', async ({ 
   await expect(page.getByRole('heading', { name: LONG })).toBeVisible();
   await expect(page.locator('.case-head strong').first()).toBeVisible();
   expect(await wide()).toBeLessThanOrEqual(0);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
 

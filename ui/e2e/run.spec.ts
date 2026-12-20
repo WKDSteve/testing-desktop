@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixture';
+import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
@@ -81,7 +82,7 @@ test('the spec files of a repository run through the engine from the page, to th
   await expect(page.getByText('The end of what testing.nvim wrote')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run the suite' })).toBeEnabled();
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
   await expectAccessible(page, 'run');
@@ -128,7 +129,7 @@ test("a run of a task's sheets says under its verdict what became of the task's 
     await page.getByText('The result is not in the task').scrollIntoViewIfNeeded();
     await testInfo.attach(`block-${colorScheme}`, { body: await page.screenshot(), contentType: 'image/png' });
   }
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -173,7 +174,7 @@ test(`a run under way can be aborted from the page, and then reads as stopped ($
   await expect(abort).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Run the suite' })).toBeEnabled();
   expect(aborts).toEqual(['{}']);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

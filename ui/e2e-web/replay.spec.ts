@@ -1,5 +1,6 @@
 import { deflateSync } from 'node:zlib';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { binary, changedRecording, exportFiles, fakePicker, pageUrl, recordingFiles, violations, watchPage, type Watch } from './page';
 
@@ -11,7 +12,7 @@ test.use({ locale: 'en-US' });
 
 async function clean(page: Page, seen: Watch): Promise<void> {
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 }
 

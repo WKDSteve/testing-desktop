@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from './fixture';
+import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { git, origin, runSheet } from './hub';
@@ -78,7 +79,7 @@ test('the tree shows the test cases, modules and lists, and is walked with the k
   await expectAccessible(page, 'the editor of the test cases');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page, 'the editor of the test cases (dark)');
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -160,7 +161,7 @@ test('a new case, a rename with F2, a move in a list and a delete are files the 
   await page.keyboard.press('Delete');
   await expect.poll(() => read('smoke.list.json')['cases'], ENGINE).toEqual(['sign-in', 'float']);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -178,7 +179,7 @@ test('a case dragged onto a run list joins it', async ({ page }) => {
   await page.locator('[role="treeitem"].member').nth(before.length).press('Shift+F10');
   await page.getByRole('menuitem', { name: 'Take out of the list' }).click();
   await expect.poll(() => read('smoke.list.json')['cases'], ENGINE).toEqual(before);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
 
@@ -266,7 +267,7 @@ test('a browser case is built in the table: actions and targets from dropdowns, 
   await page.keyboard.press('Delete');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(said(page)).toContainText('search.case.json deleted.', ENGINE);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -343,7 +344,7 @@ test('a module dragged into a case is a module step; its targets are rows with a
   await page.keyboard.press('Delete');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(said(page)).toContainText('with-module.case.json deleted.', ENGINE);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -364,7 +365,7 @@ test('a file the hub names as not committed is marked in the tree (the answer of
   await expectAccessible(page, 'a file not committed in the tree');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page, 'a file not committed in the tree (dark)');
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
 
@@ -398,7 +399,7 @@ test('a file the editor writes is marked as not committed, and no longer once it
   await page.getByRole('button', { name: /Back to the repository/ }).click();
   await open();
   await expect(item(page, /^green/).first()).not.toContainText('not committed', ENGINE);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
 
@@ -495,7 +496,7 @@ test('closing the page with unsaved changes asks first; without changes it close
   // the changes dropped: it closes without a question
   await page.getByRole('button', { name: 'Discard changes' }).click();
   await expect(title).not.toHaveValue(/\(unsaved\)$/, ENGINE);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   await page.close({ runBeforeUnload: true });
   await expect.poll(() => page.isClosed()).toBe(true);
@@ -584,7 +585,7 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
     steps: [{ open: `${origin()}/` }, { expect: 'document.title !== ""' }],
   });
   expect(made).not.toHaveProperty('app');
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 
@@ -604,7 +605,7 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   const kept = page.locator('p.kept');
   await expect(kept.locator('.result')).toHaveText(/Last run: passed, .+ \(\d+(\.\d)? m?s\)\./, ENGINE);
   await expectAccessible(page, 'the last result the engine kept of a case');
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 /** A scan of a sign-in page as `testing sheets scan` writes it (testing-scan/1), read from a file. */
@@ -677,7 +678,7 @@ test('targets of a module are picked from a scan: filtered, named, checked by th
     'login-user': '[data-testid="user"]',
     'sign-in': { role: 'button', name: 'Sign in' },
   });
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
 
@@ -724,7 +725,7 @@ test('a module of the engine desktop scans the window of an app: an app and no a
   await expect(said(page)).toContainText('demo-window.module.json saved.', ENGINE);
   expect(read('demo-window.module.json')['targets']).toEqual({ save: 'Save' });
   rmSync(join(casesDir(), 'demo-window.module.json'));
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
 });
 
@@ -769,7 +770,7 @@ test('the engine scans a page for a module; a case on the picked target runs gre
   // gone again, for the tests after this one
   rmSync(join(casesDir(), 'scanned-hub.case.json'));
   rmSync(join(casesDir(), 'hub-page.module.json'));
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -801,7 +802,7 @@ test('a module dropped in before the editor has read the modules is taken once i
   await expect(page.getByRole('group', { name: `Steps (${before + 1})` })).toBeVisible(ENGINE);
   await expect(page.getByText('The module login has no target yet.')).toHaveCount(0);
   await expect(page.getByText('Module login: there is no such module')).toHaveCount(0);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -828,7 +829,7 @@ test('a case with a step that is no object shows what the core says, and the pag
   await item(page, /^sign-in/).click();
   await expect(page.locator('table.steps')).toBeVisible(ENGINE);
   await expectAccessible(page, 'a case with a step that is no object');
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

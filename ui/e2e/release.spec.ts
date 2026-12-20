@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixture';
+import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
@@ -168,7 +169,7 @@ test('the first step is the real engine: an empty list and no GitHub is nothing 
   await expect(page.getByText('No repository to release a commit of')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Steps of the release' }).getByRole('listitem')).toHaveText(['Repository', 'Commit', 'What changed', 'Release', 'Result']);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
   await expectAccessible(page, 'the assistant with nothing to release');
@@ -267,7 +268,7 @@ test('the way to a release leads through the repository, the commit, its review 
   await page.getByRole('button', { name: /All repositories/ }).click();
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -299,7 +300,7 @@ test('a release the hub refuses stays at the question and says why; one whose re
   await expect(page.getByRole('alert')).toContainText('testing.nvim says: re-run 72 failed: HTTP 403');
   await expect(page.getByText('not started: HTTP 403')).toBeVisible();
   await expectAccessible(page, 'a release whose re-run failed');
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

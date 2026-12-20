@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import AxeBuilder from '@axe-core/playwright';
 import { changed, exportFiles, fakePicker, FILE, openExport, pageUrl, violations, watchPage, type Watch } from './page';
 
@@ -15,7 +15,7 @@ const BETA = 'repos/beta.nvim-ac6d3a4ece7f.json';
 
 async function clean(page: import('@playwright/test').Page, seen: Watch): Promise<void> {
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 }
 

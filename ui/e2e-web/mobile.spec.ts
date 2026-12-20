@@ -2,7 +2,8 @@ import { createServer, type Server } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { exportFiles } from './page';
 
 // The page of testing mobil in a phone's window: the built page (dist-mobile) is served from a folder, and the shell of

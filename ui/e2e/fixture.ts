@@ -3,7 +3,7 @@
 // config (`channel`, `headless`, `launchOptions`) are used as Playwright itself uses them.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { test as base } from '@playwright/test';
+import { test as base } from './load-guard';
 import { STATE } from './global';
 import { keepHubLog } from './hublog';
 import { launchWithRetry } from './launch';
@@ -18,7 +18,7 @@ function hubOfRun(): { root: string | null; secrets: string[] } {
   };
 }
 
-export { expect, type Page } from '@playwright/test';
+export { expect, isMachineFault, type Page } from './load-guard';
 
 export const test = base.extend<{ hubLog: void }>({
   hubLog: [

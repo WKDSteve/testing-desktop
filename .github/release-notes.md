@@ -1,26 +1,28 @@
 The hub as a program for Windows, Linux and macOS, with the interface inside it. The program shows the test and CI results of your repositories that use testing.nvim, and only reads them: it starts no test run and writes into no repository.
 
-## Install
+## Install (Windows)
 
-Without administrator rights, for one user. The `install.ps1` of this release installs exactly this release: it
-downloads the archive, checks it against `SHA256SUMS` and hands over to `testing-hub install`. No GitHub login
-or token is needed: download it with the command below and run it in your own terminal (PowerShell not elevated).
-If you save it from this page with the browser instead, run `Unblock-File .\install.ps1` first: the browser marks the
-file as downloaded, and PowerShell refuses such an unsigned script ("is not digitally signed").
+Without administrator rights, for one user, in your own PowerShell (not elevated). Download, check, install; nothing
+runs a script from the internet. No GitHub login or token is needed:
 
-```
-irm https://github.com/WKDSteve/testing-desktop/releases/download/{tag}/install.ps1 -OutFile install.ps1
-.\install.ps1
-```
+1. Download `testing-hub-<version>-x86_64-pc-windows-msvc.zip` (the version is the tag without its `v`) and
+   `SHA256SUMS` from this page in the browser. The browser marks both as coming from the internet, so Windows
+   checks them as any download.
+2. Check the zip in a PowerShell session in the download folder (`$f` is the file you downloaded, with the version in
+   place of `<version>`; a wrong or missing checksum says WRONG):
 
-To register the hub with your login and add a link, pass the arguments: `.\install.ps1 -InstallArgs '--autostart','--shortcut'`.
-The program downloaded by the script is not stopped by SmartScreen; what is checked instead is that it is the file
-`SHA256SUMS` of this release lists.
+   ```powershell
+   $f = 'testing-hub-<version>-x86_64-pc-windows-msvc.zip'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
 
-Run the same script again to repair this release (to update, take the script of a newer release); remove the program
-with `uninstall.ps1` (your settings stay unless you add `-PurgeSettings`; your repositories and the results of
-testing.nvim are never touched). The install script comes from the release-kit of appkit, the uninstall script from
-`scripts/` at this tag; both are listed in `SHA256SUMS`.
+3. Unpack the zip in the Explorer (that keeps the mark on the files), then install from the unpacked folder:
+   `& .\testing-hub.exe install`.
+
+With the GitHub CLI, check the attestation of the file too: `gh attestation verify <file> -R WKDSteve/testing-desktop`.
+To update, install a newer release the same way; remove the program with `testing-desktop uninstall` or
+`uninstall.ps1` (your settings stay unless you add `-PurgeSettings` to the script or `--purge-settings` to the command;
+your repositories and the results of testing.nvim are never touched). The uninstall script comes from `scripts/` at
+this tag and is listed in `SHA256SUMS`.
 
 ## Install on Linux and macOS
 
@@ -48,6 +50,6 @@ installed and uninstalled by the CI, not started on a real Mac.
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-The program is not signed yet: Windows may show SmartScreen. The script does not need that.
+The program is not signed yet: Windows may show SmartScreen for the download ("More info", then "Run anyway").
 
 The engine (`testing.nvim` and `lib.nvim`, Neovim 0.12 or newer) is not part of the archive.

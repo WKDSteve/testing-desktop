@@ -21,8 +21,11 @@ import { buildCoreWasm } from './core-wasm.mjs';
 
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The strict policy (no request, no worker) with `'wasm-unsafe-eval'` for the core: nothing else. */
-export const CSP = CSP_STRICT.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'wasm-unsafe-eval'");
+/**
+ * The strict policy (no request, no worker) with `'wasm-unsafe-eval'` for the core, and Trusted Types: a string reaches
+ * no HTML or script sink, the one policy is Svelte's (its templates); the page's own code has no sink.
+ */
+export const CSP = `${CSP_STRICT.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'wasm-unsafe-eval'")}; require-trusted-types-for 'script'; trusted-types svelte-trusted-html`;
 
 export const PART_IDS = ['core'];
 

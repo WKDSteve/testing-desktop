@@ -48,6 +48,11 @@ describe('the packed page', () => {
     expect(html).toContain(CSP.replaceAll("'", '&#39;').length > 0 ? 'Content-Security-Policy' : '');
   });
 
+  it("demands Trusted Types with Svelte's policy and no other", () => {
+    expect(CSP).toContain("require-trusted-types-for 'script'");
+    expect(CSP.split('; ')).toContain('trusted-types svelte-trusted-html');
+  });
+
   it('carries the core as its one part', () => {
     expect(html).toContain('<script id="core" type="application/octet-stream">');
     expect(() => assemble({ css: '', js: '', parts: {}, build: 'test' })).toThrow(/core/);

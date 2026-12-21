@@ -6,8 +6,8 @@
 import type { Problem } from './editor';
 
 /** How a field is typed in: one line, an id, several lines (a list of texts), a longer text, a choice, sizes, a host
- * (name and path). */
-export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host';
+ * (name and path), the limits of the steps (four numbers in ms). */
+export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host' | 'limits';
 
 export interface HeadField {
   name: string;
@@ -71,6 +71,7 @@ export const HEAD_FIELDS: readonly HeadField[] = [
   field('device', 'choice', BROWSER, ['android'], true),
   // the real clipboard of the machine: the steps copy and clipboard run in every engine that runs steps
   field('clipboard', 'choice', [...PIXEL_ENGINES, ...CHILD], ['real'], true),
+  field('limits', 'limits', RPC, NONE, true),
 ];
 
 /**
@@ -174,9 +175,30 @@ export function hostValue(value: unknown, part: HostPart, text: string): Record<
 
 /** What the core says of a host, at the part it names (`native_host.name`) or at the whole (`native_host`, its `env`). */
 export function hostProblems(problems: readonly Problem[], name: string): Record<HostPart | 'whole', Problem[]> {
+  return partProblems(problems, name, HOST_PARTS);
+}
+
+/** The limits of the steps of a case (`limits` of `testing-case/1`, in ms). */
+export type LimitPart = 'wait' | 'lua' | 'settle' | 'expect';
+export const LIMIT_PARTS: readonly LimitPart[] = ['wait', 'lua', 'settle', 'expect'];
+
+/**
+ * The limits with `part` typed as `text`: what else they have stays; a whole number becomes a number, any other text
+ * stays as typed (the core says what is wrong), an empty one goes, and with nothing left the field goes.
+ */
+export function limitValue(value: unknown, part: LimitPart, text: string): Record<string, unknown> | undefined {
+  const { [part]: _, ...rest } = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const next = text.trim() === '' ? rest : { ...rest, [part]: /^\s*\d+\s*$/.test(text) ? Number(text) : text };
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
+/** What the core says of a field of several parts: at each part (`<name>.<part>`), and at the rest as `whole`. */
+export function partProblems<P extends string>(problems: readonly Problem[], name: string, parts: readonly P[]): Record<P | 'whole', Problem[]> {
   const all = problemsOfField(problems, name);
-  const at = (part: HostPart): Problem[] => all.filter((p) => p.at === `${name}.${part}`);
-  return { name: at('name'), path: at('path'), whole: all.filter((p) => !HOST_PARTS.some((part) => p.at === `${name}.${part}`)) };
+  const out = {} as Record<P | 'whole', Problem[]>;
+  for (const part of parts) out[part as P | 'whole'] = all.filter((p) => p.at === `${name}.${part}`);
+  out['whole'] = all.filter((p) => !parts.some((part) => p.at === `${name}.${part}`));
+  return out;
 }
 
 /** What the core says of a field of the head: a problem without a step at the field or below it (`sizes[1].rows`). */

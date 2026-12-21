@@ -5,7 +5,7 @@
   // saved; a size that is no whole number is marked here and not handed on. A rare field (`rare` in HEAD_FIELDS) that is
   // empty and has no problem waits in a folded group of its own, so that the table of steps is not pushed down.
   import type { Editor } from '../lib/editor.svelte';
-  import { belongs, HOST_PARTS, headFieldsFor, hostProblems, hostText, hostValue, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, type HeadField, type SizeRow } from '../lib/head';
+  import { belongs, HOST_PARTS, headFieldsFor, hostText, hostValue, LIMIT_PARTS, limitValue, partProblems, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, type HeadField, type HostPart, type LimitPart, type SizeRow } from '../lib/head';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
 
@@ -27,8 +27,14 @@
     keep(f);
     editor.setHead(f.name, value);
   };
-  const messagesOf = (f: HeadField): string[] =>
-    (f.input === 'host' ? hostProblems(problems, f.name).whole : problemsOfField(problems, f.name)).map((p) => shown(p.message) ?? '');
+  // a field of several parts (a host, the limits of the steps) marks each part on its own
+  const partsOf = (f: HeadField): readonly string[] => (f.input === 'host' ? HOST_PARTS : f.input === 'limits' ? LIMIT_PARTS : []);
+  const partValue = (f: HeadField, part: string, text: string): unknown =>
+    f.input === 'host' ? hostValue(doc?.[f.name], part as HostPart, text) : limitValue(doc?.[f.name], part as LimitPart, text);
+  const messagesOf = (f: HeadField): string[] => {
+    const parts = partsOf(f);
+    return (parts.length > 0 ? partProblems(problems, f.name, parts).whole! : problemsOfField(problems, f.name)).map((p) => shown(p.message) ?? '');
+  };
 
   // open at the start when the file has one of the fields already, or the core finds a problem in one
   let open = $state(startsOpen());
@@ -69,33 +75,36 @@
   {@const messages = messagesOf(f)}
   {@const invalid = messages.length > 0 || (f.input === 'sizes' && badSizes.length > 0)}
   {@const describedBy = invalid ? `${id}-${f.name}-p` : undefined}
-  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' || f.input === 'host' }]}>
-    {#if f.input === 'host'}
-      {@const hp = hostProblems(problems, f.name)}
-      <fieldset class={{ invalid: invalid || hp.name.length > 0 || hp.path.length > 0 }} aria-describedby={describedBy} data-hint={t(`hint.form.editor.head.${f.name}` as Key)}>
+  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' || f.input === 'host' || f.input === 'limits' }]}>
+    {#if f.input === 'host' || f.input === 'limits'}
+      {@const parts = partsOf(f)}
+      {@const hp = partProblems(problems, f.name, parts)}
+      {@const word = f.input === 'host' ? 'host' : 'limit'}
+      <fieldset class={{ invalid: invalid || parts.some((part) => hp[part]!.length > 0) }} aria-describedby={describedBy} data-hint={t(`hint.form.editor.head.${f.name}` as Key)}>
         <legend>{t(`editor.head.field.${f.name}` as Key)}</legend>
         {#if !belongs(f, engine)}<span class="muted">{t('editor.head.other_engine')}</span>{/if}
         <div class="host">
-          {#each HOST_PARTS as part (part)}
-            {@const own = hp[part].length > 0}
-            {@const bad = own || hp.whole.length > 0}
-            {@const refs = [own ? `${id}-${f.name}-${part}-p` : '', hp.whole.length > 0 ? `${id}-${f.name}-p` : ''].filter(Boolean).join(' ')}
+          {#each parts as part (part)}
+            {@const own = hp[part]!.length > 0}
+            {@const bad = own || hp.whole!.length > 0}
+            {@const refs = [own ? `${id}-${f.name}-${part}-p` : '', hp.whole!.length > 0 ? `${id}-${f.name}-p` : ''].filter(Boolean).join(' ')}
             <div class="part">
-              <label data-hint={t(`hint.form.editor.head.host.${part}`)}>
-                {t(`editor.head.host.${part}`)}
+              <label data-hint={t(`hint.form.editor.head.${word}.${part}` as Key)}>
+                {t(`editor.head.${word}.${part}` as Key)}
                 <input
                   type="text"
                   autocomplete="off"
                   spellcheck="false"
                   class="mono"
                   translate="no"
+                  inputmode={f.input === 'limits' ? 'numeric' : undefined}
                   aria-invalid={bad}
                   aria-describedby={refs || undefined}
-                  value={hostText(doc?.[f.name], part)}
-                  oninput={(e) => setHead(f, hostValue(doc?.[f.name], part, e.currentTarget.value))}
+                  value={hostText(doc?.[f.name], part as HostPart)}
+                  oninput={(e) => setHead(f, partValue(f, part, e.currentTarget.value))}
                 />
               </label>
-              {#if own}<span class="problem" id={`${id}-${f.name}-${part}-p`}>{hp[part].map((p) => shown(p.message) ?? '').join(' · ')}</span>{/if}
+              {#if own}<span class="problem" id={`${id}-${f.name}-${part}-p`}>{hp[part]!.map((p) => shown(p.message) ?? '').join(' · ')}</span>{/if}
             </div>
           {/each}
         </div>

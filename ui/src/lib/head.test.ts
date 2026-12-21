@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import catalogJson from '../../../crates/testcase-core/testing-sheet-steps.json';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
-import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, hostProblems, hostText, hostValue, problemsOfField, sizeRows, sizesValue, splitRare, textOf, textValue } from './head';
+import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, hostProblems, hostText, hostValue, limitValue, partProblems, LIMIT_PARTS, problemsOfField, sizeRows, sizesValue, splitRare, textOf, textValue } from './head';
 
 describe('the further fields of the head of a case', () => {
   const names = (engine: string, doc: Record<string, unknown> | null = null): string[] => headFieldsFor(engine, doc).map((f) => f.name);
@@ -12,7 +12,7 @@ describe('the further fields of the head of a case', () => {
     // the real clipboard belongs to every engine that runs steps
     expect(names('desktop')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'clipboard']);
     expect(names('webview')).toEqual(names('desktop'));
-    expect(names('rpc')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes', 'clipboard']);
+    expect(names('rpc')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes', 'clipboard', 'limits']);
     expect(names('manual')).toEqual(['task', 'feature', 'judge', 'manual', 'notes']);
     // pty is the child editor of rpc seen through a terminal: what starts it is its too, prompts and ui are rpc's alone
     expect(names('pty')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'fakes', 'clipboard']);
@@ -127,5 +127,27 @@ describe('the further fields of the head of a case', () => {
     expect(problemsOfField(problems, 'app').map((x) => x.at)).toEqual(['app']);
     expect(problemsOfField(problems, 'judge').map((x) => x.at)).toEqual(['judge']);
     expect(problemsOfField(problems, 'target')).toEqual([]);
+  });
+});
+
+describe('the limits of the steps', () => {
+  it('are offered for an rpc case, folded while empty, or wherever the file has them', () => {
+    expect(headFieldsFor('rpc', null).map((f) => f.name)).toContain('limits');
+    expect(headFieldsFor('browser', null).map((f) => f.name)).not.toContain('limits');
+    expect(headFieldsFor('browser', { limits: {} }).map((f) => f.name)).toContain('limits');
+    expect(HEAD_FIELDS.find((f) => f.name === 'limits')).toMatchObject({ input: 'limits', engines: ['rpc'], rare: true });
+  });
+  it('take a whole number as a number, other text as typed, and go when empty', () => {
+    expect(limitValue(undefined, 'wait', '5000')).toEqual({ wait: 5000 });
+    expect(limitValue({ wait: 5000 }, 'lua', ' 20 ')).toEqual({ wait: 5000, lua: 20 });
+    expect(limitValue(undefined, 'wait', '1.5')).toEqual({ wait: '1.5' });
+    expect(limitValue({ wait: 1, other: 2 }, 'wait', '')).toEqual({ other: 2 });
+    expect(limitValue({ wait: 1 }, 'wait', '  ')).toBeUndefined();
+  });
+  it('mark a problem at its part, the rest at the whole', () => {
+    const p = (at: string) => ({ step: null, field: at, at, message: 'x' }) as never;
+    const got = partProblems([p('limits'), p('limits.wait'), p('limits.waits')], 'limits', LIMIT_PARTS);
+    expect(got.wait.map((x) => x.at)).toEqual(['limits.wait']);
+    expect(got.whole.map((x) => x.at)).toEqual(['limits', 'limits.waits']);
   });
 });

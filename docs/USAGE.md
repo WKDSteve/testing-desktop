@@ -365,7 +365,8 @@ webview case the app (a name of `sheets.apps` in `.testing.lua`, which a desktop
 (width × height in pixels, one run each); for an rpc or pty case the app too (optional: a local server the child
 talks to, started before the child editor), the sizes (rows × columns), the minimal init,
 `config`, the arguments (`+cmd`, `-c cmd`, `--cmd cmd` and file names) and the stand-in programs, for an rpc case also
-the prompts and when the UI is attached; for every case the task, the feature,
+the prompts and when the UI is attached and the limits of the steps (`limits`: wait, lua, settle, expect in ms, one field
+each, under **Rare fields**); for every case the task, the feature,
 the criteria for a person and the manual steps (one per line) and the notes. An emptied field is taken out of the file;
 a field of another engine shows while the file has it, so that it can be taken out. The core marks a field that does
 not fit the engine, as `testing sheets run` would refuse it. A browser case also has the fields that need this

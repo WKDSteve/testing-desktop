@@ -15,6 +15,7 @@ pub const APP: Background<'static> = Background {
     login: crate::LOGIN,
     extra_files: &EXTRA_FILES,
     uninstall_script: "scripts/uninstall.ps1 or scripts/uninstall.sh",
+    version: env!("CARGO_PKG_VERSION"),
 };
 
 /// Start a hub in the background unless one runs. Returns what to print.

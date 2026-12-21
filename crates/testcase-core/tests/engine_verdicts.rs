@@ -335,8 +335,6 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ("judge-not-list", "browser", r#""judge":"x","#),
     ("manual-ok", "manual", r#""manual":["look at it"],"#),
     ("manual-empty-text", "manual", r#""manual":[""],"#),
-    // an empty JSON object is no list (`vim.json.decode` makes both an empty table; the engine tells them apart
-    // since testing.nvim 7965d49), and the core refuses it
     (
         "limits-ok",
         "rpc",
@@ -368,6 +366,8 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
         "browser",
         r#""touch":true,"extension":"ext","#,
     ),
+    // an empty JSON object is no list (`vim.json.decode` makes both an empty table; the engine tells them apart
+    // since testing.nvim 7965d49), and the core refuses it
     ("args-rpc-object", "rpc", r#""args":{},"#),
     ("judge-object", "browser", r#""judge":{},"#),
     ("manual-object", "manual", r#""manual":{},"#),

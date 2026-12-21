@@ -25,6 +25,10 @@ export function kitCommits(text) {
 /** What differs between the lockfile and what is installed, as sentences; empty when they agree. */
 export function differences(lockText, installedText) {
   const wanted = kitCommits(lockText);
+  if (Object.keys(wanted).length === 0) {
+    // A check that finds nothing to compare has checked nothing: the URL form or the lockfile format changed.
+    return ["the lockfile names no package of the kit: the pattern of this check no longer matches it"];
+  }
   const have = installedText === null ? {} : kitCommits(installedText);
   return Object.entries(wanted)
     .filter(([name, sha]) => have[name] !== sha)
@@ -39,10 +43,19 @@ function main() {
   const ui = resolve(process.argv[2] ?? ".");
   const lock = join(ui, "pnpm-lock.yaml");
   const installed = join(ui, "node_modules", ".pnpm", "lock.yaml");
-  const found = differences(readFileSync(lock, "utf8"), existsSync(installed) ? readFileSync(installed, "utf8") : null);
+  const lockText = readFileSync(lock, "utf8");
+  const installedText = existsSync(installed) ? readFileSync(installed, "utf8") : null;
+  const found = differences(lockText, installedText);
   if (found.length === 0) return;
   for (const line of found) console.error(`error: ${line}`);
-  console.error('Run "pnpm install" in ui/ (the kit of the lockfile), then again.');
+  if (Object.keys(kitCommits(lockText)).length === 0) {
+    console.error(`Fix the pattern KIT in ${fileURLToPath(import.meta.url)}.`);
+  } else {
+    if (installedText === null) {
+      console.error(`${installed} is missing: nothing installed, or this pnpm version does not write it.`);
+    }
+    console.error('Run "pnpm install" in ui/ (the kit of the lockfile), then again.');
+  }
   process.exit(1);
 }
 

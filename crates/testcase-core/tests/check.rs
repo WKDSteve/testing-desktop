@@ -445,3 +445,15 @@ fn a_module_that_names_no_engine_is_said_so() {
     assert_eq!(got.problems.len(), 1, "{:?}", got.problems);
     assert_eq!(got.problems[0].message, "module bare names no engine");
 }
+
+#[test]
+fn the_limits_of_a_case_name_an_unknown_key_at_it() {
+    let problems = head_problems("rpc", r#""limits":{"wait":10,"waits":1,"lua":0},"#);
+    assert_eq!(
+        problems,
+        [
+            "limits.lua: milliseconds, a whole number from 1 to 600000",
+            "limits.waits: not a limit (one of wait, lua, settle, expect)",
+        ]
+    );
+}

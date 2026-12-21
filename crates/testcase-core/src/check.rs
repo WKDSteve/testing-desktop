@@ -37,6 +37,11 @@ const PIXEL_ENGINES: [&str; 3] = ["browser", "desktop", "webview"];
 const MAX_CELLS: u64 = 1000;
 const MAX_PIXELS: u64 = 4000;
 
+/// The steps whose default limit a case's `limits` sets, as `testing.sheet.LIMIT_KEYS`.
+const LIMIT_KEYS: [&str; 4] = ["wait", "lua", "settle", "expect"];
+/// The largest limit in ms, as `testing.sheet.MAX_MS`.
+const MAX_MS: u64 = 600_000;
+
 /// What a file of the schema is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -668,6 +673,22 @@ impl Checker<'_> {
             }
             self.native_host(host);
         }
+        if let Some(limits) = doc.get("limits") {
+            self.limits(limits, engine);
+        }
+        if let Some(touch) = doc.get("touch") {
+            if !touch.is_boolean() {
+                self.problem(None, Some("touch"), "true or false");
+            } else if engine.is_some_and(|e| e != "browser") {
+                self.problem(None, Some("touch"), "belongs to a browser case");
+            } else if doc.contains_key("device") || doc.contains_key("extension") {
+                self.problem(
+                    None,
+                    Some("touch"),
+                    "does not go with device (the phone has its own touch screen) or extension",
+                );
+            }
+        }
         let pixels = engine.is_some_and(|e| PIXEL_ENGINES.contains(&e));
         if let Some(sizes) = doc.get("sizes") {
             let max = if pixels { MAX_PIXELS } else { MAX_CELLS };
@@ -734,6 +755,44 @@ impl Checker<'_> {
                 Some("minit"),
                 "config \"user\" runs the user's init: no minit",
             );
+        }
+    }
+
+    /// `limits` of a case (rpc only), as `testing.sheet` takes it: the default limits in ms of the steps.
+    fn limits(&mut self, limits: &Value, engine: Option<&str>) {
+        // the engine reads an empty list as an empty table: nothing to limit
+        if limits.as_array().is_some_and(Vec::is_empty) {
+            return;
+        }
+        let Some(m) = limits.as_object() else {
+            self.problem(
+                None,
+                Some("limits"),
+                "an object { wait, lua, settle, expect }",
+            );
+            return;
+        };
+        if engine.is_some_and(|e| e != RPC) {
+            self.problem(None, Some("limits"), "belongs to an rpc case");
+        }
+        for (key, v) in m {
+            let at = format!("limits.{key}");
+            if !LIMIT_KEYS.contains(&key.as_str()) {
+                self.problem(
+                    None,
+                    Some(&at),
+                    format!("not a limit (one of {})", LIMIT_KEYS.join(", ")),
+                );
+            } else if !v
+                .as_f64()
+                .is_some_and(|n| n.fract() == 0.0 && (1.0..=MAX_MS as f64).contains(&n))
+            {
+                self.problem(
+                    None,
+                    Some(&at),
+                    format!("milliseconds, a whole number from 1 to {MAX_MS}"),
+                );
+            }
         }
     }
 

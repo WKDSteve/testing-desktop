@@ -75,3 +75,10 @@ fn what_is_no_object_is_refused() {
     assert!(canonical::reformat("[]", &catalog()).is_err());
     assert!(canonical::reformat("{", &catalog()).is_err());
 }
+
+#[test]
+fn limits_stands_where_testing_case_encode_of_the_pinned_engine_puts_it() {
+    // written by `testing.case.encode` of the engine of `engine.lock` (the fields `perf` and `limits`)
+    let lua = include_str!("fixtures/limits.case.json");
+    assert_eq!(canonical::reformat(lua, &catalog()).unwrap(), lua);
+}

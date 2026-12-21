@@ -1,0 +1,12 @@
+{
+  "schema": "testing-case/1",
+  "kind": "case",
+  "id": "limits",
+  "title": "Limits of the steps",
+  "engine": "rpc",
+  "perf": "cli",
+  "limits": {"expect":600000,"lua":2000,"settle":10,"wait":5000},
+  "steps": [
+    {"expect":"true"}
+  ]
+}

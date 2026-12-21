@@ -248,8 +248,10 @@ jobs:
       # the tab View). lib/exportView.ts and the box of a refused copy are chunks of their own (3.3 kB, loaded when the
       # tab opens); the start chunk grew by 2.8 kB, the menu and its words in English and German. The budget counts the
       # sum of ui/dist, so a chunk of its own leaves less room only at the start.
+      # 2026-12-21, 430 -> 475 kB (Stefan's decision): 429.9 kB, the budget was used up (the limits fields of the
+      # test case editor make 431.8 kB, +1.9 kB). The new number is the measured size plus about a tenth.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 430
+        run: python3 ../tools/check-dist-size.py dist --budget 475
       - id: mobile_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm mobile:build

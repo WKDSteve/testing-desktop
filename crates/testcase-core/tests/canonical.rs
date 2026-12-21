@@ -79,6 +79,6 @@ fn what_is_no_object_is_refused() {
 #[test]
 fn limits_stands_where_testing_case_encode_of_the_pinned_engine_puts_it() {
     // written by `testing.case.encode` of the engine of `engine.lock` (the fields `perf` and `limits`)
-    let lua = include_str!("fixtures/limits.case.json");
+    let lua = include_str!("data/limits.case.json");
     assert_eq!(canonical::reformat(lua, &catalog()).unwrap(), lua);
 }

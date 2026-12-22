@@ -350,6 +350,9 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         appkit_hub::config::load_file(&dir).map_err(|e| e.to_string())?;
     let want = wanted_port(&opts, &file, &env)?;
 
+    // One start at a time, from the question whether a hub runs until `hub.json` names this one: two starts at the
+    // same moment would both hear "no", and when a stranger holds the wanted port each would take a free one.
+    let starting = appkit_hub::instance::start_lock(&dir).await?;
     if let Some(other) = running_hub(&dir).await {
         return Err(format!(
             "a hub is already running (port {}, process {})",
@@ -501,6 +504,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         running.shutdown().await;
         return Err(e.to_string());
     }
+    drop(starting);
 
     println!(
         "{} hub {} on http://127.0.0.1:{port}/",

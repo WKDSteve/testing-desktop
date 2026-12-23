@@ -50,8 +50,8 @@ return {
       note = "no switch beside the views",
     },
     {
-      expect = OPEN .. ".querySelectorAll('[role=menuitemradio]').length === 1",
-      note = "one view in the list itself: the overview",
+      expect = OPEN .. ".querySelectorAll('[role=menuitemradio]').length === 2",
+      note = "two views in the list itself: the overview and the machines",
     },
     { hover = SUB, note = "the pointer on the submenu of the runs" },
     { wait = whole(FLY), timeout = 5000, note = "the submenu opens beside, whole in the window" },

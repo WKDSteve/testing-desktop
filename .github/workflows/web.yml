@@ -163,6 +163,8 @@ jobs:
           retention-days: 14
       # testing-web holds nothing but the built page, its sums and its README. A page that did not change is not committed
       # again.
+      # tools/web-publish.mjs keeps `testing.html control-chars` in the .gitattributes of testing-web: the page carries a
+      # byte order mark on purpose, which the global pre-commit hook of this runner refuses otherwise.
       - name: Publish to testing-web
         env:
           REF_NAME: ${{ github.ref_name }}
@@ -172,13 +174,5 @@ jobs:
           publish="$RUNNER_TEMP/testing-web"
           rm -rf "$publish"
           git clone --quiet https://github.com/WKDSteve/testing-web "$publish"
-          cp ui/dist-web/testing.html "$publish/testing.html"
-          cd "$publish"
-          sha256sum *.html > SHA256SUMS
-          git add testing.html SHA256SUMS
-          if git diff --cached --quiet; then
-            echo "testing.html is the same as the published one"
-          else
-            git commit --quiet -m "testing.html, built from testing-desktop@$sha ($REF_NAME)"
-            git push --quiet origin HEAD
-          fi
+          node tools/web-publish.mjs --clone="$publish" --page=ui/dist-web/testing.html \
+            --sha="$sha" --ref="$REF_NAME"

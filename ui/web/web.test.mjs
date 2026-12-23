@@ -213,8 +213,15 @@ describe('the workflow that publishes the page', () => {
     expect(at('pnpm test')).toBeLessThan(at('pnpm web:build'));
     expect(at('pnpm web:build')).toBeLessThan(at('pnpm web:e2e'));
     expect(at('pnpm web:e2e')).toBeLessThan(at('Publish to testing-web'));
-    expect(workflow).toContain('git add testing.html SHA256SUMS');
+    // the page goes in through tools/web-publish.mjs, which stages the page, its sums and the attribute for the hook
+    expect(workflow).toContain('node tools/web-publish.mjs');
     expect(workflow).not.toMatch(/git add (-A|\.)/);
+    const publisher = readFileSync(join(here, '..', '..', 'tools', 'web-publish.mjs'), 'utf8');
+    expect(publisher).not.toMatch(/"add",\s*"(-A|\.)"/);
+    expect(publisher).toContain('"add", "--", ".gitattributes", "testing.html", "SHA256SUMS"');
+    // never around the hook (FALLEN-01): the attribute is the way it names
+    const code = (workflow + publisher).split('\n').filter((l) => !/^\s*(#|\/\/)/.test(l)).join('\n');
+    expect(code).not.toMatch(/ALLOW_CONTROL_CHARS\s*=|--no-verify/);
   });
 
   it('puts the name of a ref into no script: it is an environment variable there', () => {

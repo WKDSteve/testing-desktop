@@ -153,3 +153,34 @@ test.describe('the safe area of a phone', () => {
     expect(await page.evaluate(() => getComputedStyle(document.querySelector('button')!).touchAction)).toBe('manipulation');
   });
 });
+
+test('the fields of the page are 16 px and what a translator must not touch is marked', async ({ page }) => {
+  await fakeShell(page);
+  await page.goto(`${origin}/`);
+  const fieldSizes = () =>
+    page.locator('input, select, textarea').evaluateAll((els) =>
+      els
+        .filter((el) => (el as HTMLInputElement).type !== 'hidden')
+        .map((el) => parseFloat(getComputedStyle(el).fontSize)),
+    );
+  // the pairing form: a field smaller than 16 px makes a phone's browser zoom in when it gets the focus
+  const pairing = await fieldSizes();
+  expect(pairing.length).toBeGreaterThan(0);
+  expect(pairing.filter((size) => size < 16)).toEqual([]);
+  await page.getByRole('button', { name: 'Choose its folder' }).click();
+  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  await expect(page.getByRole('heading', { name: 'beta.nvim' })).toBeVisible();
+  expect((await fieldSizes()).filter((size) => size < 16)).toEqual([]);
+  // names, paths and output stay as they are under a page translator
+  const untranslated = (selector: string) =>
+    page.locator(selector).evaluateAll((els) => els.map((el) => el.closest('[translate="no"]') !== null));
+  const heading = await untranslated('h1');
+  expect(heading.length).toBeGreaterThan(0);
+  expect(heading).not.toContain(false);
+  for (const selector of ['.mono', 'pre']) {
+    const flags = await untranslated(selector);
+    expect(flags.length, selector).toBeGreaterThan(0);
+    expect(flags, selector).not.toContain(false);
+  }
+});

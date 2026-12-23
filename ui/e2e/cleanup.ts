@@ -22,20 +22,3 @@ export function tempRoot(label: string): string {
 export function tempFile(label: string): string {
   return join(tmpdir(), `${PREFIX}${label}`);
 }
-
-/**
- * After `error` stopped a start: runs `cleanup`, then throws. `error` itself when the cleanup went well; otherwise an
- * error that names both, so that a folder the cleanup could not remove is said and not left behind silently.
- */
-export async function failAfterCleanup(error: unknown, cleanup: () => Promise<void>): Promise<never> {
-  try {
-    await cleanup();
-  } catch (cleanupError) {
-    throw new Error(`${messageOf(error)}; the cleanup failed too: ${messageOf(cleanupError)}`, { cause: error });
-  }
-  throw error;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}

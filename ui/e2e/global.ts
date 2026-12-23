@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { removeTree } from 'appkit-web/e2e-node';
-import { failAfterCleanup, tempFile } from './cleanup';
+import { failAfterCleanup, removeTree } from 'appkit-web/e2e-node';
+import { tempFile } from './cleanup';
 import { sessionToken, startHub, type Running } from './hub';
 import { ensureE2ePort } from './port';
 import { normalPriority } from './priority';

@@ -6,7 +6,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { removeTree, stopChild } from 'appkit-web/e2e-node';
-import { PREFIX, failAfterCleanup, tempFile, tempRoot } from './cleanup';
+import { PREFIX, tempFile, tempRoot } from './cleanup';
 import { teardown } from './global';
 import type { Running } from './hub';
 
@@ -19,14 +19,6 @@ describe('the temp dir of the browser tests', () => {
     expect(existsSync(root)).toBe(false);
     // One that is not there any more is no error.
     await removeTree(root);
-  });
-
-  it('a failed cleanup after a failed start is named in the error, a good one leaves it as it was', async () => {
-    const started = new Error('the engine is not ready');
-    await expect(failAfterCleanup(started, () => Promise.resolve())).rejects.toBe(started);
-    const both = failAfterCleanup(started, () => Promise.reject(new Error('cannot remove held: EBUSY')));
-    await expect(both).rejects.toThrow('the engine is not ready; the cleanup failed too: cannot remove held: EBUSY');
-    await expect(both).rejects.toHaveProperty('cause', started);
   });
 
   it('a folder a running process holds goes once the process is stopped and waited for', async () => {

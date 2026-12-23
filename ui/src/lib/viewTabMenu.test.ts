@@ -1,11 +1,14 @@
-// The tab View: the overview flat, the stepped run and the release in a submenu from two offered views on, one view
-// plain, none missing; and which view is current.
+// The tab View: what this app offers in it (the overview flat, the stepped run and the release in a submenu, none of
+// the two in the web variant) through the kit's rule, and which view is current.
 import { describe, expect, it } from 'vitest';
-import { shownView, viewMenu, VIEW_GROUPS, type ViewFacts, type ViewGroup } from './viewTabMenu';
+import { viewMenu, type ViewFacts } from 'appkit-ui/viewTabMenu';
+import { shownView, VIEW_GROUPS, type ViewNeed } from './viewTabMenu';
 
-const facts = (step: boolean): ViewFacts => ({ can: (n) => n === 'step' && step });
-const shape = (f: ViewFacts, groups?: readonly ViewGroup[]) =>
-  viewMenu(f, groups).map((e) => (e.kind === 'section' ? `§${e.group}` : e.kind === 'view' ? e.id : `${e.group}▸${e.views.join(',')}`));
+const facts = (step: boolean): ViewFacts<ViewNeed> => ({ can: (n) => n === 'step' && step });
+const shape = (f: ViewFacts<ViewNeed>) =>
+  viewMenu(f, VIEW_GROUPS).map((e) =>
+    e.kind === 'section' ? `§${e.group}` : e.kind === 'view' ? e.id : `${e.group}▸${e.views.map((v) => v.id).join(',')}`,
+  );
 
 describe('viewTabMenu', () => {
   it('shows the overview flat and the run and the release in a submenu on a hub', () => {
@@ -14,18 +17,6 @@ describe('viewTabMenu', () => {
 
   it('leaves the submenu out where there is no stepped run (the web variant)', () => {
     expect(shape(facts(false))).toEqual(['§daily', 'overview']);
-  });
-
-  it('turns a submenu with one view into a plain entry and leaves one with none out', () => {
-    const one: ViewGroup[] = [{ id: 'run', form: 'submenu', views: [{ id: 'step' }, { id: 'release', needs: ['step'] }] }];
-    expect(shape(facts(false), one)).toEqual(['step']);
-    const none: ViewGroup[] = [{ id: 'run', form: 'submenu', views: [{ id: 'step', needs: ['step'] }] }];
-    expect(shape(facts(false), none)).toEqual([]);
-  });
-
-  it('puts a bare group without a heading', () => {
-    const bare: ViewGroup[] = [{ id: 'daily', form: 'bare', views: [{ id: 'overview' }] }];
-    expect(shape(facts(true), bare)).toEqual(['overview']);
   });
 
   it('holds every view once', () => {

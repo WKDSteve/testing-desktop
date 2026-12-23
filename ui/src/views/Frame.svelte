@@ -9,7 +9,8 @@
   import type { Key } from '../lib/i18n';
   import { rowsOf } from '../lib/model';
   import type { Reader } from '../lib/reader.svelte';
-  import { shownView, viewMenu, type ViewId } from '../lib/viewTabMenu';
+  import { viewMenu, viewMenuItems, type ViewRadio } from 'appkit-ui/viewTabMenu';
+  import { shownView, VIEW_GROUPS, type ViewId } from '../lib/viewTabMenu';
   import Palette from './Palette.svelte';
 
   let {
@@ -36,19 +37,19 @@
   // submenu where the page has them. Its title names the view shown (`current`); a repository's page is none of them.
   const VIEW_WORDS: Record<ViewId, Key> = { overview: 'menu.overview', step: 'menu.step', release: 'menu.release' };
   const shown = $derived(shownView(app));
-  function viewItem(id: ViewId): MenuItem {
+  function viewItem(id: ViewId): ViewRadio {
     const open: Record<ViewId, () => void> = {
       overview: () => app.close(),
       step: () => app.showStep(),
       release: () => app.showRelease(),
     };
-    return { kind: 'radio', label: t(VIEW_WORDS[id]), checked: shown === id, onselect: open[id] };
+    return { label: t(VIEW_WORDS[id]), checked: shown === id, onselect: open[id] };
   }
   const viewItems = $derived<MenuItem[]>(
-    viewMenu({ can: (need) => need === 'step' && app.hasStep }).map((entry) => {
-      if (entry.kind === 'section') return { kind: 'section', label: t(`menu.sec.${entry.group}` as Key) };
-      if (entry.kind === 'view') return viewItem(entry.id);
-      return { kind: 'submenu', label: t(`menu.sub.${entry.group}` as Key), items: entry.views.map(viewItem) };
+    viewMenuItems(viewMenu({ can: (need) => need === 'step' && app.hasStep }, VIEW_GROUPS), {
+      view: viewItem,
+      section: (group) => t(`menu.sec.${group}` as Key),
+      submenu: (group) => ({ label: t(`menu.sub.${group}` as Key) }),
     }),
   );
 

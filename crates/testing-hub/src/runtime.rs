@@ -38,6 +38,8 @@ pub struct TestingRuntime {
     pub(crate) rerun: Option<Arc<dyn crate::rerun::Rerunner>>,
     /// The steps of the release assistant (`testing ci release`), and which commit a release may name.
     pub(crate) release: Arc<crate::release::Release>,
+    /// The machines of the pool (`testing machines --json`), read only, with the list held for a short while.
+    pub(crate) machines: Arc<crate::machines::Machines>,
     /// The start of the hub with the login; `None`: the page offers no switch.
     pub(crate) login: Option<Arc<dyn crate::loginentry::LoginEntry>>,
     /// The refresher; ended when the hub stops.
@@ -190,6 +192,7 @@ impl TestingRuntime {
             step.clone(),
             crate::release::extra_env(|name| std::env::var_os(name)),
         ));
+        let machines = Arc::new(crate::machines::Machines::new(step.clone()));
         let sheet_step = Arc::new(SheetStep::new(step));
         Self {
             status,
@@ -202,6 +205,7 @@ impl TestingRuntime {
             launch,
             rerun,
             release,
+            machines,
             login: None,
             jobs: Mutex::new(jobs),
             _hints: hints,

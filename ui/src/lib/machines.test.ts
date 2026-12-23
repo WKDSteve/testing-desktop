@@ -1,0 +1,87 @@
+// The machines of the pool as the page holds them: a document of the hub folded without trusting its shape.
+import { describe, expect, it } from 'vitest';
+import { busyTime, greenPercent, machinesFrom, poolSummary, verdictTone } from './machines';
+
+const doc = {
+  kind: 'hub.machines',
+  status: 'ok',
+  stale: false,
+  fetched: 1_798_052_400,
+  machines: [
+    {
+      id: 'box1',
+      label: 'box1',
+      kind: 'ssh',
+      state: 'online',
+      capabilities: ['linux', 'rust'],
+      slots: 1,
+      wake: true,
+      load: { cpu_percent: 12, mem_free_mb: 4100 },
+      current: { what: 'ci commit', repo: 'x.nvim', sha: '0123abcd', since: '2026-12-23T18:58:00Z' },
+      last: [{ repo: 'x.nvim', sha: '0123abcd', verdict: 'CLEAN', at: '2026-12-23T18:50:00Z', duration_s: 164 }],
+      stats: { runs_7d: 12, busy_s_7d: 4200, green_7d: 11 },
+    },
+    { id: 'box2', state: 'hibernating' },
+  ],
+};
+
+describe('machinesFrom', () => {
+  it('folds a document of the hub', () => {
+    const v = machinesFrom(doc);
+    expect(v.status).toBe('ok');
+    expect(v.fetched).toBe(1_798_052_400);
+    expect(v.machines).toHaveLength(2);
+    expect(v.machines[0]?.load).toEqual({ cpuPercent: 12, memFreeMb: 4100 });
+    expect(v.machines[0]?.last[0]?.durationS).toBe(164);
+  });
+
+  it('keeps a missing part missing and an unknown state unknown', () => {
+    const second = machinesFrom(doc).machines[1];
+    expect(second?.state).toBe('unknown');
+    expect(second?.label).toBe('box2');
+    expect([second?.load, second?.current, second?.stats]).toEqual([null, null, null]);
+    expect(second?.last).toEqual([]);
+  });
+
+  it('reads what is not of the hub as a failure, never as an empty pool', () => {
+    for (const bad of [null, 'x', [], {}, { kind: 'hub.about' }]) expect(machinesFrom(bad).status).toBe('failed');
+    expect(machinesFrom({ kind: 'hub.machines', status: 'later' }).status).toBe('failed');
+  });
+
+  it('carries the word for no list and the stale mark', () => {
+    const v = machinesFrom({ kind: 'hub.machines', status: 'timeout', stale: true, fetched: 5, machines: [] });
+    expect([v.status, v.stale, v.fetched]).toEqual(['timeout', true, 5]);
+  });
+
+  it('drops a machine without an id and numbers that are not counts', () => {
+    const v = machinesFrom({ kind: 'hub.machines', status: 'ok', machines: [{ label: 'x' }, { id: 'a', stats: { runs_7d: -1, busy_s_7d: 'x' } }] });
+    expect(v.machines).toHaveLength(1);
+    expect(v.machines[0]?.stats).toEqual({ runs: null, busySeconds: null, green: null });
+  });
+});
+
+describe('the figures of a machine', () => {
+  it('says the share of green runs in whole percent, and none without a run', () => {
+    const [a, b] = machinesFrom(doc).machines;
+    expect(a && greenPercent(a)).toBe(92);
+    expect(b && greenPercent(b)).toBeNull();
+  });
+
+  it('never says more than all runs were green', () => {
+    const m = machinesFrom({ kind: 'hub.machines', status: 'ok', machines: [{ id: 'a', stats: { runs_7d: 4, green_7d: 9 } }] }).machines[0];
+    expect(m && greenPercent(m)).toBe(100);
+  });
+
+  it('cuts the busy time into hours and minutes', () => {
+    expect(busyTime(4200)).toEqual({ hours: 1, minutes: 10 });
+    expect(busyTime(0)).toEqual({ hours: 0, minutes: 0 });
+  });
+
+  it('tones a verdict: nothing new broken is green, a regression red, the rest unknown', () => {
+    expect([verdictTone('CLEAN'), verdictTone('KNOWN-RED'), verdictTone('REGRESSION'), verdictTone('UNCLASSIFIED')]).toEqual(['green', 'green', 'red', 'unknown']);
+  });
+
+  it('sums the pool', () => {
+    expect(poolSummary(machinesFrom(doc).machines)).toEqual({ total: 2, online: 1, runs: 12 });
+  });
+});

@@ -5,6 +5,7 @@
 
 import type { PaletteItem } from 'appkit-ui/palette';
 import type { Fleet, RepoDoc } from './contract';
+import { machinesFrom, type MachinesView } from './machines';
 import { findingsOf, type Finding } from './model';
 import { ApiError, type About, type TestingSource } from './source';
 
@@ -40,6 +41,16 @@ export class Reader {
   /** The page shows the release assistant for the runner guard instead (the hub only). */
   releaseView = $state(false);
 
+  /** The page shows the machines of the pool instead of the fleet (a hub and a phone through a hub). */
+  machinesView = $state(false);
+  /** The machines as last read; `null` until read. */
+  machines = $state<MachinesView | null>(null);
+  /** The machines are being read now. */
+  machinesBusy = $state(false);
+  /** The machines could not be asked of the hub at all (no answer, no session); the hub's own words are in `machines`. */
+  machinesFailure = $state<string | null>(null);
+  protected machinesAbort: AbortController | null = null;
+
   /** What this build and its engine are (the help menu); `null` until read, and when the source does not say. */
   about = $state<About | null>(null);
   paletteOpen = $state(false);
@@ -58,6 +69,49 @@ export class Reader {
   /** Whether this source can run a test sheet step by step: without, the views offer none. */
   get hasStep(): boolean {
     return this.source.capabilities.step;
+  }
+
+  /** Whether this source can say which machines take runs: without, the views offer no such tab. */
+  get hasMachines(): boolean {
+    return this.source.capabilities.machines && this.source.machines !== undefined;
+  }
+
+  /** Show the machines of the pool and read them; reading is a request the hub answers within a time limit. */
+  showMachines(): void {
+    this.machinesView = true;
+    this.stepView = false;
+    this.releaseView = false;
+    this.paletteOpen = false;
+    void this.readMachines();
+  }
+
+  /** Leave the machines for the fleet or the open repository. */
+  hideMachines(): void {
+    this.machinesView = false;
+  }
+
+  /** Read the machines; a read under way is replaced, an older answer never counts. What was read stays on a failure. */
+  async readMachines(): Promise<void> {
+    const ask = this.source.machines;
+    if (!ask) return;
+    this.machinesAbort?.abort();
+    const abort = new AbortController();
+    this.machinesAbort = abort;
+    this.machinesBusy = true;
+    try {
+      const doc = await ask.call(this.source, abort.signal);
+      if (abort.signal.aborted || !this.live) return;
+      this.machines = machinesFrom(doc);
+      this.machinesFailure = null;
+    } catch (error) {
+      if (abort.signal.aborted || !this.live) return;
+      this.machinesFailure = messageOf(error);
+    } finally {
+      if (this.machinesAbort === abort) {
+        this.machinesBusy = false;
+        this.machinesAbort = null;
+      }
+    }
   }
 
   /** Show the stepped run (`App` has one; a folder has none, so this does nothing). */
@@ -206,6 +260,7 @@ export class Reader {
     this.sheetsFailure = null;
     this.stepView = false;
     this.releaseView = false;
+    this.machinesView = false;
   }
 
   openPalette(): void {

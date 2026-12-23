@@ -17,6 +17,7 @@ mod cli;
 mod golden_copy;
 mod launch;
 mod layout;
+mod machines;
 mod patience;
 mod phone;
 mod program_icon;

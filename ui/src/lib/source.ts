@@ -20,6 +20,8 @@ export interface Capabilities {
    * (the hub, with an engine); a folder and a phone cannot.
    */
   step: boolean;
+  /** It can read the machines of the pool (`machines` of the hub, also for a phone); a folder cannot. */
+  machines: boolean;
 }
 
 /** A read of the fleet: a new document, or the one the page holds is still the current one. */
@@ -47,6 +49,8 @@ export interface TestingSource {
   finding?(key: string, signal?: AbortSignal): Promise<FindingsDoc>;
   /** The names of the test sheets of a repository (its `TESTS/sheets`); only with the capability `step`. */
   sheets?(key: string, signal?: AbortSignal): Promise<string[]>;
+  /** The machines of the pool as the hub answers (`lib/machines.ts` folds it); only with the capability `machines`. */
+  machines?(signal?: AbortSignal): Promise<unknown>;
 }
 
 /** A command to a stepped run, as the hub takes it (`sheetstep::Command`): a closed list, the hub builds the line. */
@@ -71,7 +75,7 @@ export const API = '/api/testing';
 
 /** The hub of testing-desktop: the transport (token, refusal, pairing, hello) is the kit's. */
 export class HubSource extends HubClient<Fleet> implements TestingSource {
-  readonly capabilities: Capabilities = { session: true, about: true, findings: true, step: true };
+  readonly capabilities: Capabilities = { session: true, about: true, findings: true, step: true, machines: true };
 
   constructor(fetchFn: typeof fetch, base: string = '') {
     super(fetchFn, API, base);
@@ -107,6 +111,11 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     const path = `${this.route('sheet-step/sheets')}?key=${encodeURIComponent(key)}`;
     const doc = await this.json<Record<string, unknown>>(path, signal ? { signal } : undefined);
     return Array.isArray(doc['sheets']) ? doc['sheets'].filter((s): s is string => typeof s === 'string') : [];
+  }
+
+  /** The machines of the pool: the hub asks the engine, within a time limit, and answers with a word when it cannot. */
+  machines(signal?: AbortSignal): Promise<unknown> {
+    return this.json<unknown>(this.route('machines'), signal ? { signal } : undefined);
   }
 
   /** Where the stepped run of the hub stands: its state document (`lib/step.ts` folds it). */

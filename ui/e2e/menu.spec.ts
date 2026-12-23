@@ -76,6 +76,8 @@ test('the submenu opens with the keys, a view is chosen with Enter, and tab and 
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitemradio', { name: 'All repositories', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: 'Machines', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(submenu(page, 'Runs and release')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   const runs = page.getByRole('menu', { name: /^Runs and release/ });

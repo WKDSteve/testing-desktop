@@ -10,6 +10,7 @@
   import { shown } from './lib/model';
   import Detail from './views/Detail.svelte';
   import Frame from './views/Frame.svelte';
+  import Machines from './views/Machines.svelte';
   import Overview from './views/Overview.svelte';
   import Release from './views/Release.svelte';
   import RunOffer from './views/RunOffer.svelte';
@@ -31,6 +32,7 @@
       void app.refresh();
       // hub-desktop can switch the start with the login too: the menu shows what is true now.
       void app.readAutostart();
+      if (app.machinesView) void app.readMachines();
     }
   }
 
@@ -92,7 +94,9 @@
   signOut={app.phase !== 'starting' && app.phase !== 'needs_pairing' ? () => app.signOut() : undefined}
 >
   {#if app.phase === 'ready'}
-    {#if app.releaseView}
+    {#if app.machinesView}
+      <Machines {app} {t} />
+    {:else if app.releaseView}
       <Release {app} {t} />
     {:else if app.stepView}
       <Step {app} {t} />

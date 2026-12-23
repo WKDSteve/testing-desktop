@@ -13,7 +13,7 @@ import type { Shell } from './shell';
 
 /** The hub, over the shell. */
 export class PhoneSource extends HubSource {
-  override readonly capabilities: Capabilities = { session: false, about: true, findings: true, step: false };
+  override readonly capabilities: Capabilities = { session: false, about: true, findings: true, step: false, machines: true };
   /** When the fleet on the page is the copy the shell kept (seconds since 1970), else `null`. */
   keptAt: number | null = null;
   /** Why the last read of the fleet failed, as a word of the shell. */

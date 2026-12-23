@@ -36,18 +36,19 @@
 
   // The tab View holds the views only (viewTabMenu.ts): the overview flat, the stepped run and the release in a
   // submenu where the page has them. Its title names the view shown (`current`); a repository's page is none of them.
-  const VIEW_WORDS: Record<ViewId, Key> = { overview: 'menu.overview', step: 'menu.step', release: 'menu.release' };
+  const VIEW_WORDS: Record<ViewId, Key> = { overview: 'menu.overview', machines: 'menu.machines', step: 'menu.step', release: 'menu.release' };
   const shown = $derived(shownView(app));
   function viewItem(id: ViewId): ViewRadio {
     const open: Record<ViewId, () => void> = {
       overview: () => app.close(),
+      machines: () => app.showMachines(),
       step: () => app.showStep(),
       release: () => app.showRelease(),
     };
     return { label: t(VIEW_WORDS[id]), checked: shown === id, onselect: open[id] };
   }
   const viewItems = $derived<MenuItem[]>(
-    viewMenuItems(viewMenu({ can: (need) => need === 'step' && app.hasStep }, VIEW_GROUPS), {
+    viewMenuItems(viewMenu({ can: (need) => (need === 'step' ? app.hasStep : app.hasMachines) }, VIEW_GROUPS), {
       view: viewItem,
       section: (group) => t(`menu.sec.${group}` as Key),
       submenu: (group) => ({ label: t(`menu.sub.${group}` as Key) }),

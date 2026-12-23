@@ -403,6 +403,18 @@ line. The PC only.
 | `POST /api/testing/cases/scan` | `{ "key", "app"?, "open"?, "engine"? }` (one of `app` and `open` at least: `app` a name of `.testing.lua`, `open` an `http(s)://` address, or `${link}...` with an app; `engine` is `browser`, `desktop` or `webview`, and the last two take an app and no address) | `{ "schema": 1, "kind": "hub.case-scan", "key", "scan": { testing-scan/1 } }`: `testing sheets scan` run in the repository. `422 skip` (the engine cannot scan there, such as a `sheet-driver` without the command `scan`), `422 refused` (the engine refused it: an unknown app, a repository it does not trust) or `422 scan_failed`, each with the engine's reason; `409 busy` another scan is under way, `504 timed_out` after 5 minutes, `502 unreadable` no scan on its output, `503 unavailable` no engine |
 | `POST /api/testing/cases/delete` | `{ "key", "file", "digest" }` | `{ "schema": 1, "kind": "hub.case-moved", ..., "to": null }`: the file is gone. `409 changed`, `404` no such file |
 
+### The machines of the pool
+
+The tab View has **Machines** (on the PC and, through the hub, on the phone). It lists the computers that can take
+test runs of testing.nvim: for each its state (online, asleep, not reachable, written out and marked, never by colour
+alone), what runs on it now, its load, its last five results and the figures of the last seven days: how many runs,
+how much time it used and the share that ended green. That tells how much a machine gets done.
+
+The list is `testing machines --json` of testing.nvim (contract `testing-machines/1`); the hub only asks, within a time
+limit, and never wakes a machine for it. When the machine does not answer in time the page keeps the list it had and says
+from when it is; with a testing.nvim that does not know the command yet the page says so in one sentence. The web
+variant (an export folder) has no such tab: an export holds no machines.
+
 ### Releasing a commit for the runner
 
 The runner guard of testing.nvim keeps foreign code off a self-hosted runner: a job of a public repository runs only

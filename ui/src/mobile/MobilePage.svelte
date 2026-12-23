@@ -8,6 +8,7 @@
   import { formatsOf, setFormats } from '../lib/format';
   import { langOf, textsOf, type Key } from '../lib/i18n';
   import Detail from '../views/Detail.svelte';
+  import Machines from '../views/Machines.svelte';
   import Overview from '../views/Overview.svelte';
   import { readExport } from '../web/folder-source';
   import { WebReader } from '../web/web-reader.svelte';
@@ -82,7 +83,10 @@
 
   // Back in front: read again (no polling in the background, MUI-08).
   function onVisible(): void {
-    if (document.visibilityState === 'visible' && reader) void reader.reload();
+    if (document.visibilityState === 'visible' && reader) {
+      void reader.reload();
+      if (reader.machinesView) void reader.readMachines();
+    }
   }
 
   async function scan(): Promise<void> {
@@ -258,13 +262,18 @@
     </section>
   {:else}
     <header class="bar">
-      {#if reader?.openKey}
+      {#if reader?.machinesView}
+        <button type="button" class="icon" onclick={() => reader?.hideMachines()} aria-label={t('mobile.back')}>←</button>
+      {:else if reader?.openKey}
         <button type="button" class="icon" onclick={() => reader?.close()} aria-label={t('mobile.back')}>←</button>
       {/if}
       <div class="where">
         <span class="way">{wayText(phone)}</span>
         <span class="age" role="status">{status}</span>
       </div>
+      {#if reader?.hasMachines && !reader.machinesView && !reader.openKey}
+        <button type="button" class="text" onclick={() => reader?.showMachines()}>{t('menu.machines')}</button>
+      {/if}
       <button type="button" class="icon" onclick={() => reader?.reload()} aria-label={t('mobile.reload')}>⟳</button>
       <button type="button" class="icon" onclick={() => (settings = !settings)} aria-label={t('mobile.settings')} aria-expanded={settings}>⚙</button>
     </header>
@@ -301,6 +310,9 @@
     {/if}
 
     {#if reader}
+      {#if reader.machinesView}
+        <Machines app={reader} {t} />
+      {:else}
       <p class="partial">{t('mobile.partial')}</p>
       {#if reader.openKey}
         {#if red && canRerun}
@@ -325,6 +337,7 @@
         <p class="state" role="status">{status}</p>
       {:else}
         <p class="state" role="status">{t('mobile.state.reading')}</p>
+      {/if}
       {/if}
     {/if}
   {/if}
@@ -374,9 +387,13 @@
     font-size: 0.9em;
   }
   .icon,
+  .text,
   .big {
     min-block-size: 48px;
     min-inline-size: 48px;
+  }
+  .text {
+    padding-inline: 0.75rem;
   }
   .big {
     display: block;

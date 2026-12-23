@@ -253,7 +253,7 @@ describe('the source', () => {
   });
 
   it('says that it has no session, no engine, no findings and no stepped run', async () => {
-    expect(new FolderSource(await snapshot()).capabilities).toEqual({ session: false, about: false, findings: false, step: false });
+    expect(new FolderSource(await snapshot()).capabilities).toEqual({ session: false, about: false, findings: false, step: false, machines: false });
   });
 });
 

@@ -240,7 +240,7 @@ async fn a_phone_reads_reruns_and_runs_a_tasks_sheets_only_confirmed_and_never_s
     let token = r.json()["token"].as_str().unwrap().to_owned();
 
     // Reads.
-    for name in ["fleet", "about"] {
+    for name in ["fleet", "about", "machines"] {
         let r = get(&server, &route(name), Some(&token)).await;
         assert_eq!(r.status, 200, "{name}: {r:?}");
     }

@@ -10,14 +10,15 @@ import type { ViewGroup } from 'appkit-ui/viewTabMenu';
 export type ViewGroupId = 'daily' | 'run';
 
 /** The views of the menu: the overview of all repositories, the stepped run and the release of a commit. */
-export type ViewId = 'overview' | 'step' | 'release';
+export type ViewId = 'overview' | 'machines' | 'step' | 'release';
 
-/** `step`: a hub that runs tests step by step and releases commits (not the web variant). */
-export type ViewNeed = 'step';
+/** `step`: a hub that runs tests step by step and releases commits (not the web variant); `machines`: a source that
+ * can say which machines of the pool take runs (a hub, also through a phone). */
+export type ViewNeed = 'step' | 'machines';
 
 /** The groups of the tab, in the order of the menu: the daily view flat, the run and the release as a submenu. */
 export const VIEW_GROUPS: readonly ViewGroup<ViewId, ViewNeed, ViewGroupId>[] = [
-  { id: 'daily', form: 'section', views: [{ id: 'overview' }] },
+  { id: 'daily', form: 'section', views: [{ id: 'overview' }, { id: 'machines', needs: ['machines'] }] },
   {
     id: 'run',
     form: 'submenu',
@@ -34,10 +35,12 @@ export interface ViewState {
   openKey: string | null;
   stepView: boolean;
   releaseView: boolean;
+  machinesView: boolean;
 }
 
 /** The view shown now, or null when the page shows a repository (or its test cases): then no view is current. */
 export function shownView(s: ViewState): ViewId | null {
+  if (s.machinesView) return 'machines';
   if (s.releaseView) return 'release';
   if (s.stepView) return 'step';
   if (s.openKey !== null) return null;

@@ -28,6 +28,7 @@ pub mod launch;
 mod launching;
 mod live;
 pub mod loginentry;
+pub mod machines;
 pub mod phone;
 pub mod places;
 pub mod release;

@@ -90,6 +90,8 @@ test('the keyboard saves a repository page as JSON and prints it without the bar
   await page.keyboard.press('ArrowDown');
   await expect(overview).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: 'Machines', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(submenu(page, 'Runs and release')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(submenu(page, 'Export')).toBeFocused();
@@ -110,6 +112,8 @@ test('the keyboard saves a repository page as JSON and prints it without the bar
   await menuTab(page, 'View').focus();
   await page.keyboard.press('ArrowDown');
   await expect(overview).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: 'Machines', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(submenu(page, 'Runs and release')).toBeFocused();
   await page.keyboard.press('ArrowDown');

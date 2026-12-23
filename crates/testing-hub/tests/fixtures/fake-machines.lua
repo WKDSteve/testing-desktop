@@ -1,0 +1,37 @@
+-- A stand-in for the engine's `testing machines --json` (tests/it/machines.rs), run as the hub runs the engine:
+-- `nvim --headless -u NONE -i NONE -n -l fake-machines.lua machines --json`. It appends its arguments (one line per
+-- call) to `$FAKE_MACHINES_DIR/argv.txt` and prints the document in `$FAKE_MACHINES_DIR/doc.json` on one line.
+-- The first line of `$FAKE_MACHINES_DIR/mode.txt` chooses what else it does:
+--
+--   (none)   the document
+--   old      an engine without the command: its usage on stderr, nothing on stdout, exit 2
+--   slow     nothing for a minute (the hub gives up and ends it)
+
+-- luacheck: globals vim
+
+local argv = _G.arg or {}
+local dir = assert(os.getenv("FAKE_MACHINES_DIR"), "fake-machines: FAKE_MACHINES_DIR"):gsub("\\", "/")
+
+local f = assert(io.open(dir .. "/argv.txt", "a"))
+f:write(table.concat(argv, " "), "\n")
+f:close()
+
+local mode = ""
+local m = io.open(dir .. "/mode.txt", "r")
+if m then
+  mode = (m:read("l") or ""):gsub("%s+$", "")
+  m:close()
+end
+
+if mode == "old" then
+  io.stderr:write("testing: unknown command machines\n")
+  os.exit(2)
+end
+if mode == "slow" then
+  vim.uv.sleep(60000)
+end
+
+local d = assert(io.open(dir .. "/doc.json", "r"))
+local text = d:read("a")
+d:close()
+io.stdout:write((text:gsub("%s*\n%s*", " ")), "\n")

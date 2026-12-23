@@ -327,6 +327,7 @@ export class App extends Reader {
   override showStep(): void {
     this.stepView = true;
     this.releaseView = false;
+    this.machinesView = false;
     this.paletteOpen = false;
     if (this.step.session === null) void this.readStep();
   }
@@ -336,6 +337,7 @@ export class App extends Reader {
     const key = this.openKey;
     if (key === null) return;
     this.releaseView = false;
+    this.machinesView = false;
     this.stepView = true;
     this.stepFailure = null;
     this.stepChosen = null;
@@ -359,6 +361,7 @@ export class App extends Reader {
     if (key === null) return;
     this.stepView = false;
     this.releaseView = false;
+    this.machinesView = false;
     this.paletteOpen = false;
     if (this.editor?.key !== key) {
       const { Editor } = await import('./editor.svelte');
@@ -380,6 +383,7 @@ export class App extends Reader {
       // the question is the editor's: it comes to the front
       this.stepView = false;
       this.releaseView = false;
+    this.machinesView = false;
       return false;
     }
     go();
@@ -651,6 +655,7 @@ export class App extends Reader {
   override showRelease(repo?: string): void {
     this.releaseView = true;
     this.stepView = false;
+    this.machinesView = false;
     this.paletteOpen = false;
     this.release = emptyWizard();
     void this.releaseStart(repo);

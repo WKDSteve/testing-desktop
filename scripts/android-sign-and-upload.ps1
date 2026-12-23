@@ -11,18 +11,25 @@ asked for when the APK is signed and never written anywhere.
 The steps, one line each:
 
   1. refuses on a workstation or on a machine that is not known to be private, and without a keystore,
-  2. takes the commit (default: the tip of origin/main) and requires its CI to be green (GIT-08),
-  3. builds the page and the release APK (aarch64) in a temporary worktree of that commit,
-  4. aligns and signs it (zipalign, apksigner) and checks the signature and, if given, the certificate,
-  5. writes android.json (commit, sizes, checksums) and SHA256SUMS next to it,
+  2. takes the commit (default: the tip of origin/main) and counts its version code; with -Upload its CI must be green,
+     it must be on origin/main, and what is published already must not be newer (GIT-08),
+  3. builds the page and the release APK (aarch64) in a temporary worktree of that commit, with that version code,
+  4. aligns and signs it (zipalign, apksigner) and checks the signature, the version code in the APK and, if given,
+     the certificate,
+  5. writes android.json (commit, version, sizes, checksums) and SHA256SUMS next to it,
   6. with -Upload: puts the three files on the pre-release `android-dev` of the repository (made if missing, never
      the latest release), and removes the older APKs there.
 
 The files do not go to the rolling release `latest`: its publish step removes every asset that is not part of the
 build it publishes. Without -Upload nothing leaves the machine; the commands that would run are printed.
 
+The version code is 100000 + the number of commits up to the newest one shared with origin/main. Android installs an
+update only over an equal or lower one: every later commit of main has more commits behind it, and a build of a branch
+never outranks the published one, so the next update still goes over it.
+
 .PARAMETER Sha
-The commit to build. Default: the tip of origin/main. With -Apk it only names the result.
+The commit to build. Default: the tip of origin/main. With -Apk it names the result, and the APK must carry the version
+code of that commit; a commit this clone does not know is not compared, and never published.
 
 .PARAMETER Keystore
 The keystore file. Default: $env:TESTING_ANDROID_DEV_KEYSTORE.
@@ -118,12 +125,63 @@ if (-not $buildTools) { Fail "no Android build-tools with apksigner under '$sdk'
 $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
 $zipalign = Join-Path $buildTools.FullName 'zipalign.exe'
 if (-not (Test-Path $zipalign)) { Fail "no zipalign in '$($buildTools.FullName)'" }
+$aapt2 = Join-Path $buildTools.FullName 'aapt2.exe'
+if (-not (Test-Path $aapt2)) { Fail "no aapt2 in '$($buildTools.FullName)'" }
 
 $null = New-Item -ItemType Directory -Force $OutDir
 # The lowest Android version of the app (Tauri 2 default); given to apksigner so it signs and checks without reading the manifest.
 $minSdk = '24'
 
-# 2. The commit, and its CI.
+# The version code of the first commit is one more than this: above the 1000 that Tauri made of version 0.1.0 in the
+# builds before. A rewritten history can have fewer commits; then this has to grow.
+$versionCodeBase = 100000
+
+function Get-VersionCode([string]$Commit) {
+  # Counted in a clone with the whole history only: a shallow one answers with a number that is too low.
+  if ((git -C $repoRoot rev-parse --is-shallow-repository) -ne 'false') {
+    Fail 'this clone is shallow, so the commits cannot be counted for the version code: git fetch --unshallow' 1
+  }
+  $shared = git -C $repoRoot merge-base $Commit origin/main
+  if ($LASTEXITCODE -ne 0 -or -not $shared) { Fail "$Commit shares no commit with origin/main: no version code" 1 }
+  if ($Upload -and $shared -ne $Commit) {
+    Fail "$Commit is not on origin/main: only a commit of main is published (GIT-08)" 1
+  }
+  $count = git -C $repoRoot rev-list --count $shared
+  if ($LASTEXITCODE -ne 0) { Fail "the commits up to $shared cannot be counted" 1 }
+  return $versionCodeBase + [int]$count
+}
+function Assert-Forward {
+  # What is published only moves forward (GIT-08). When it cannot be read, that is no permission to replace it.
+  $view = (gh release view $Tag --repo $Repo --json assets --jq '.assets[].name' 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) {
+    if ($view -match 'release not found') { return }
+    Fail "what is published on $Tag cannot be read, so nothing is replaced: $view" 1
+  }
+  $assets = @($view -split '\r?\n')
+  if ($assets -contains 'android.json') {
+    $text = gh release download $Tag --repo $Repo --pattern android.json --output - | Out-String
+    if ($LASTEXITCODE -ne 0) { Fail "the published android.json cannot be read, so nothing is replaced" 1 }
+    try { $there = $text | ConvertFrom-Json } catch { Fail "the published android.json is no JSON, so nothing is replaced" 1 }
+    # A record from before the version codes has none; its commit still says which one is newer.
+    $code = $there.PSObject.Properties['version_code']
+    if ($code -and [long]$code.Value -gt $versionCode) {
+      Fail "published is version code $($code.Value), this one is ${versionCode}: nothing is replaced by an older one (GIT-08)" 1
+    }
+    $commits = @("$($there.PSObject.Properties['commit']?.Value)")
+  } else {
+    # An upload that broke off: the names of the APKs say their commits.
+    $commits = @($assets | Where-Object { $_ -match '^testing-mobile-dev-[0-9a-f]+\.apk$' } | ForEach-Object { $_ -replace '^testing-mobile-dev-|\.apk$', '' })
+  }
+  foreach ($commit in $commits) {
+    if ($commit -notmatch '^[0-9a-f]{7,40}$') { Fail "the published android.json names no commit, so nothing is replaced" 1 }
+    git -C $repoRoot merge-base --is-ancestor $commit $Sha *> $null
+    if ($LASTEXITCODE -ne 0) {
+      Fail "published is $commit, which is not an ancestor of ${short}: nothing is replaced by an older one (GIT-08)" 1
+    }
+  }
+}
+
+# 2. The commit, its CI and its version code.
 if (-not $Apk) {
   Invoke-Native git -C $repoRoot fetch --quiet origin main
   if (-not $Sha) { $Sha = (git -C $repoRoot rev-parse origin/main).Trim() }
@@ -138,6 +196,17 @@ if ($Upload) {
     Fail "the CI of $short is not green: only a green commit of main is published (GIT-08)" 1
   }
 }
+if ($Apk -and $Upload) { Invoke-Native git -C $repoRoot fetch --quiet origin main }
+$known = git -C $repoRoot rev-parse --quiet --verify "$Sha^{commit}"
+$versionCode = $null
+if ($known) {
+  $Sha = $known
+  $versionCode = Get-VersionCode $Sha
+  Say "version code of ${short}: $versionCode"
+} elseif ($Upload) {
+  Fail "the commit $Sha is not known in this clone: nothing is published" 1
+}
+if ($Upload) { Assert-Forward }
 
 # 3. Build, in a temporary worktree of the commit.
 $unsigned = $Apk
@@ -148,6 +217,10 @@ if (-not $unsigned) {
     # A tree that a process still holds from an earlier run does not stop this one: it gets a folder of its own.
     if (Test-Path $src) { $src = Join-Path $OutDir ("src-$short-" + [DateTime]::Now.ToString('HHmmss')) }
   }
+  # In a file: the quotes of JSON do not survive every command line. The path is absolute, cargo runs in the tree.
+  $config = Join-Path (Resolve-Path -LiteralPath $OutDir).Path "version-$short.json"
+  $setting = @{ bundle = @{ android = @{ versionCode = $versionCode } } }
+  [IO.File]::WriteAllText($config, ($setting | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
   Say "building $short in $src"
   Invoke-Native git -C $repoRoot worktree add --quiet --detach $src $Sha
   try {
@@ -159,13 +232,14 @@ if (-not $unsigned) {
     Push-Location (Join-Path $src 'ui')
     try { Invoke-Native pnpm install --frozen-lockfile; Invoke-Native pnpm mobile:build } finally { Pop-Location }
     Push-Location (Join-Path $src 'mobile')
-    try { Invoke-Native cargo tauri android build --target aarch64 --apk } finally { Pop-Location }
+    try { Invoke-Native cargo tauri android build --target aarch64 --apk --config $config } finally { Pop-Location }
     $built = Get-ChildItem -Recurse -Filter '*.apk' -LiteralPath (Join-Path $src 'mobile\gen\android\app\build\outputs\apk') |
       Where-Object { $_.Name -match 'release' } | Select-Object -First 1
     if (-not $built) { Fail 'the build made no release APK' 1 }
     $unsigned = Join-Path $OutDir "unsigned-$short.apk"
     Copy-Item -LiteralPath $built.FullName -Destination $unsigned -Force
   } finally {
+    Remove-Item -LiteralPath $config -Force -ErrorAction SilentlyContinue
     Clear-BuildTree $src
   }
 }
@@ -175,7 +249,10 @@ if (-not (Test-Path -LiteralPath $unsigned -PathType Leaf)) { Fail "the APK '$un
 $name = "testing-mobile-dev-$short.apk"
 $aligned = Join-Path $OutDir "aligned-$short.apk"
 $signed = Join-Path $OutDir $name
-Remove-Item -LiteralPath $aligned, $signed -Force -ErrorAction SilentlyContinue
+$infoPath = Join-Path $OutDir 'android.json'
+$sumsPath = Join-Path $OutDir 'SHA256SUMS-android'
+# Also the record of an earlier run: beside an APK that is refused below it would name one that is gone.
+Remove-Item -LiteralPath $aligned, $signed, $infoPath, $sumsPath -Force -ErrorAction SilentlyContinue
 Invoke-Native $zipalign -f -p 4 $unsigned $aligned
 if ($KeyEnvVar) {
   $plain = [Environment]::GetEnvironmentVariable($KeyEnvVar)
@@ -185,7 +262,7 @@ if ($KeyEnvVar) {
   $plain = [Net.NetworkCredential]::new('', $secret).Password
 }
 # The password goes through stdin: not through the command line, an environment variable or a file.
-$plain | & $apksigner sign --ks $keystoreFull --ks-key-alias $Alias --ks-pass stdin --min-sdk-version $minSdk --out $signed $aligned
+$plain | & $apksigner sign --ks $keystoreFull --ks-key-alias $Alias --ks-pass stdin --min-sdk-version $minSdk --v4-signing-enabled false --out $signed $aligned
 if ($LASTEXITCODE -ne 0) { Fail 'apksigner could not sign (wrong password or alias?)' 1 }
 $plain = $null
 Remove-Item -LiteralPath $aligned -Force -ErrorAction SilentlyContinue
@@ -197,7 +274,19 @@ if ($CertSha256 -and (($CertSha256 -replace '[:\s]', '') -ne $cert)) {
   Remove-Item -LiteralPath $signed -Force
   Fail "the APK is signed with the certificate $cert, not the expected one: wrong keystore, nothing kept" 1
 }
-Say "signed $name, certificate SHA-256 $cert"
+# The number that counts is the one in the APK: the way from the configuration through Gradle can lose it.
+$badging = & $aapt2 dump badging $signed | Out-String
+if ($LASTEXITCODE -ne 0 -or $badging -notmatch "(?m)^package: name='[^']*' versionCode='(\d*)' versionName='([^']*)'") {
+  Remove-Item -LiteralPath $signed -Force
+  Fail 'aapt2 could not read the version of the APK, nothing kept' 1
+}
+$apkCode, $apkVersion = $Matches[1], $Matches[2]
+if ($versionCode -and $apkCode -ne "$versionCode") {
+  Remove-Item -LiteralPath $signed -Force
+  if (-not $Apk) { Remove-Item -LiteralPath $unsigned -Force }
+  Fail "the APK carries the version code '$apkCode', $short has ${versionCode}: nothing kept" 1
+}
+Say "signed $name, version code '$apkCode', certificate SHA-256 $cert"
 
 # 5. The record beside it.
 $apkSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $signed).Hash.ToLowerInvariant()
@@ -210,10 +299,11 @@ $info = [ordered]@{
   certificate_sha256 = $cert
   built_at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
-$infoPath = Join-Path $OutDir 'android.json'
+# Left out when the APK has none: a reader says "no version number" then and does not take it for 0.
+if ($apkCode) { $info.version_code = [int]$apkCode }
+if ($apkVersion) { $info.version_name = $apkVersion }
 [IO.File]::WriteAllText($infoPath, ($info | ConvertTo-Json) + "`n", [Text.UTF8Encoding]::new($false))
 $infoSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $infoPath).Hash.ToLowerInvariant()
-$sumsPath = Join-Path $OutDir 'SHA256SUMS-android'
 [IO.File]::WriteAllText($sumsPath, "$apkSha  $name`n$infoSha  android.json`n", [Text.UTF8Encoding]::new($false))
 
 # 6. Publish, only when asked.
@@ -226,6 +316,8 @@ if (-not $Upload) {
   Say "the files are in $OutDir"
   exit 0
 }
+# Once more: the build took minutes, and another machine may have published in the meantime.
+Assert-Forward
 gh release view $Tag --repo $Repo *> $null
 if ($LASTEXITCODE -ne 0) {
   Invoke-Native gh release create $Tag --repo $Repo --prerelease --latest=false --title 'Android development build' --notes $notes

@@ -99,8 +99,14 @@ development key that is not the key of a later release. No key and no secret exi
   and writes `android.json` and `SHA256SUMS-android` beside it. Nothing leaves the machine. With `-Upload` the files go
   to the pre-release `android-dev` of the repository, only for a commit whose CI is green, and the older APKs there
   are removed. It refuses on a workstation and without a key.
+- **The version code** is 100000 + the number of commits up to the newest one the build shares with `origin/main`.
+  Android refuses an update with a lower one. The script sets it, reads it back from the signed APK and writes it to
+  `android.json` as `version_code` (with `version_name`); an APK with another number is not kept. `-Upload` takes only
+  a commit of `origin/main` and never replaces a published build by an older one, nor when it cannot read what is
+  published. It needs a clone with the whole history. A reader of an `android.json` without the field says that there is
+  no version number; it does not take it for 0.
 - **Why not `latest`**: the publish step of the rolling build removes every file that is not part of the build it
   publishes, so an APK on `latest` would be gone with the next green commit. The release `android-dev` is the one place
   for the development APK; install it with `adb install -r testing-mobile-dev-<sha>.apk`.
 - **Test**: `pwsh scripts/test-android-sign.ps1` makes a throwaway key and a stand-in APK and checks the refusals, the
-  signing and the certificate check. It never touches the real key and prints `n/a` where the Android tools are missing.
+  signing, the certificate check, the version code and, against a stand-in for `gh`, what `-Upload` refuses. It never touches the real key and prints `n/a` where the Android tools are missing.

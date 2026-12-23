@@ -178,6 +178,30 @@ fn help_of_one_command_is_its_own_text() {
     assert!(said(&["help", "install"]).contains("make the"));
 }
 
+/// `install --no-path` is a word of the kit: the program takes it, copies itself and writes the starter all the same,
+/// and says so in words. The folders are the test's own (`TESTING_DESKTOP_INSTALL_DIR`, a family folder, no login
+/// entry): nothing of the machine is touched, and no `PATH` of the user is written.
+#[test]
+fn install_takes_no_path_and_names_the_whole_path_of_the_command() {
+    let scratch = Scratch::new("cli-install-no-path");
+    let config = scratch.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_testing-hub"))
+        .args(["install", "--no-path"])
+        .env("TESTING_DESKTOP_CONFIG_DIR", &config)
+        .env("TESTING_DESKTOP_INSTALL_DIR", scratch.join("bin"))
+        .env("TESTING_DESKTOP_NO_LOGIN_SYNC", "1")
+        .env("APPKIT_FAMILY_DIR", scratch.join("family"))
+        .output()
+        .expect("the program starts");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(0), "{said}{out:?}");
+    assert!(said.contains("call it by its whole path"), "{said}");
+    assert!(!said.contains("in any new terminal"), "{said}");
+    let help = run(&config, &["help", "install"]);
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--no-path"));
+}
+
 #[test]
 fn a_config_with_a_bad_state_dir_stops_the_start() {
     let config = Scratch::new("cli-state-dir");

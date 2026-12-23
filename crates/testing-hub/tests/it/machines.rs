@@ -132,6 +132,18 @@ async fn an_engine_without_the_command_is_told_in_a_word() {
 }
 
 #[tokio::test]
+async fn a_command_that_fails_by_itself_is_not_told_as_an_old_engine() {
+    let fixture = Fixture::new();
+    let Some(program) = fixture.program_or_skip() else {
+        return;
+    };
+    fixture.mode("broken");
+    let answer = Machines::new(Some(program)).answer().await;
+    assert_eq!(answer["status"], "failed", "{answer}");
+    assert!(!answer.to_string().contains("boom"), "{answer}");
+}
+
+#[tokio::test]
 async fn a_slow_engine_does_not_hold_the_page_and_the_old_list_comes_back_stale() {
     let fixture = Fixture::new();
     let Some(program) = fixture.program_or_skip() else {

@@ -5,7 +5,7 @@
   // hub answers within a time limit, with a word when it cannot, or with the list of before marked as old.
   import { getFormats } from '../lib/format';
   import type { Key } from '../lib/i18n';
-  import { busyTime, greenPercent, poolSummary, verdictTone, type Machine, type MachineState } from '../lib/machines';
+  import { busyTime, greenPercent, isOccupied, poolSummary, verdictTone, type Machine, type MachineState } from '../lib/machines';
   import type { Reader } from '../lib/reader.svelte';
   import Tone from './Tone.svelte';
 
@@ -88,7 +88,9 @@
 
             <div class="part">
               <h3>{t('machines.now')}</h3>
-              {#if m.current && (m.current.what || m.current.repo)}
+              {#if isOccupied(m.current)}
+                <p>{t('machines.occupied')}</p>
+              {:else if m.current && (m.current.what || m.current.repo)}
                 <p>
                   <span translate="no">{[m.current.what, m.current.repo, m.current.sha].filter(Boolean).join(' ')}</span>
                   {#if m.current.since}<span class="muted"> · {t('machines.since', { time: formats().moment(m.current.since) })}</span>{/if}

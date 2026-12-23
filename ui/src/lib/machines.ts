@@ -84,7 +84,9 @@ export function machinesFrom(doc: unknown): MachinesView {
   const d = obj(doc);
   if (!d || d['kind'] !== 'hub.machines') return { status: 'failed', stale: false, fetched: null, machines: [] };
   const status = STATUSES.find((s) => s === d['status']) ?? 'failed';
-  const list = Array.isArray(d['machines']) ? d['machines'].map(machine).filter((m): m is Machine => m !== null) : [];
+  const all = Array.isArray(d['machines']) ? d['machines'].map(machine).filter((m): m is Machine => m !== null) : [];
+  // an id names a machine once (it is the key of the cards): the first of an id stays
+  const list = all.filter((m, i) => all.findIndex((o) => o.id === m.id) === i);
   return { status, stale: d['stale'] === true, fetched: num(d['fetched']), machines: list };
 }
 
@@ -115,4 +117,12 @@ export function poolSummary(list: readonly Machine[]): { total: number; online: 
     online: list.filter((m) => m.state === 'online').length,
     runs: list.reduce((n, m) => n + (m.stats?.runs ?? 0), 0),
   };
+}
+
+/**
+ * The engine says `busy` as what runs when the machine is taken but not by what (another run of the pool, a person at
+ * it): a word of the contract, shown in the words of the page and not raw.
+ */
+export function isOccupied(current: Machine['current']): boolean {
+  return current !== null && current.what === 'busy' && current.repo === null && current.sha === null;
 }

@@ -5,6 +5,7 @@
 --
 --   (none)   the document
 --   old      an engine without the command: its usage on stderr, nothing on stdout, exit 2
+--   broken   the command fails on its own (a Lua error): a line on stderr, nothing on stdout, exit 1
 --   slow     nothing for a minute (the hub gives up and ends it)
 
 -- luacheck: globals vim
@@ -24,8 +25,12 @@ if m then
 end
 
 if mode == "old" then
-  io.stderr:write("testing: unknown command machines\n")
+  io.stderr:write("testing: option --json needs a value\nusage: testing [run|fast|init]\n")
   os.exit(2)
+end
+if mode == "broken" then
+  io.stderr:write("E5113: Lua chunk: boom\n")
+  os.exit(1)
 end
 if mode == "slow" then
   vim.uv.sleep(60000)

@@ -1,6 +1,6 @@
 // The machines of the pool as the page holds them: a document of the hub folded without trusting its shape.
 import { describe, expect, it } from 'vitest';
-import { busyTime, greenPercent, machinesFrom, poolSummary, verdictTone } from './machines';
+import { busyTime, greenPercent, isOccupied, machinesFrom, poolSummary, verdictTone } from './machines';
 
 const doc = {
   kind: 'hub.machines',
@@ -57,6 +57,24 @@ describe('machinesFrom', () => {
     const v = machinesFrom({ kind: 'hub.machines', status: 'ok', machines: [{ label: 'x' }, { id: 'a', stats: { runs_7d: -1, busy_s_7d: 'x' } }] });
     expect(v.machines).toHaveLength(1);
     expect(v.machines[0]?.stats).toEqual({ runs: null, busySeconds: null, green: null });
+  });
+});
+
+describe('the list of the cards', () => {
+  it('names a machine once: a second one of the same id is left out', () => {
+    const v = machinesFrom({ kind: 'hub.machines', status: 'ok', machines: [{ id: 'a', state: 'online' }, { id: 'a', state: 'asleep' }, { id: 'b' }] });
+    expect(v.machines.map((m) => [m.id, m.state])).toEqual([
+      ['a', 'online'],
+      ['b', 'unknown'],
+    ]);
+  });
+
+  it('knows a machine that is busy with something unnamed', () => {
+    const cur = (c: object) => machinesFrom({ kind: 'hub.machines', status: 'ok', machines: [{ id: 'a', current: c }] }).machines[0]?.current ?? null;
+    expect(isOccupied(cur({ what: 'busy' }))).toBe(true);
+    expect(isOccupied(cur({ what: 'busy', repo: 'x.nvim' }))).toBe(false);
+    expect(isOccupied(cur({ what: 'ci commit', repo: 'x.nvim' }))).toBe(false);
+    expect(isOccupied(null)).toBe(false);
   });
 });
 

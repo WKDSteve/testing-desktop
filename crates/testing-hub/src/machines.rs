@@ -203,15 +203,26 @@ impl Machines {
                 Problem::Failed
             }
             ProcError::TooLarge { .. } | ProcError::Io(_) => Problem::Failed,
-        })?
-        .stdout;
-        parse(&out)
+        })?;
+        let parsed = parse(&out.stdout, out.code);
+        if parsed == Err(Problem::Failed) {
+            // one line for the log of the hub, never for a page
+            let line = String::from_utf8_lossy(&out.stderr);
+            let line = line.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+            eprintln!(
+                "machines: the engine gave no list (exit {:?}): {}",
+                out.code,
+                line.chars().take(200).collect::<String>()
+            );
+        }
+        parsed
     }
 }
 
-/// The list in what the command printed: the document is the whole text or its last line. A usage text of an engine
-/// that does not know the command is no document: `Unsupported`.
-pub(crate) fn parse(out: &[u8]) -> Result<Vec<Value>, Problem> {
+/// The list in what the command printed: the document is the whole text or its last line. `Unsupported` is only the
+/// wrong use of an engine that does not know the command: exit 2 (its usage on stderr) and nothing on stdout. Any other
+/// end without a document (a Lua error, a broken list of machines) is `Failed`.
+pub(crate) fn parse(out: &[u8], code: Option<i32>) -> Result<Vec<Value>, Problem> {
     let text = std::str::from_utf8(out).map_err(|_| Problem::Failed)?;
     // One line, as the engine writes it; a document over several lines is read whole.
     let doc = serde_json::from_str::<Value>(text.trim()).or_else(|_| {
@@ -219,15 +230,30 @@ pub(crate) fn parse(out: &[u8]) -> Result<Vec<Value>, Problem> {
         serde_json::from_str::<Value>(line.unwrap_or_default())
     });
     let Ok(doc) = doc else {
-        return Err(Problem::Unsupported);
+        return Err(if code == Some(2) && text.trim().is_empty() {
+            Problem::Unsupported
+        } else {
+            Problem::Failed
+        });
     };
     if doc["schema"] != SCHEMA {
-        return Err(Problem::Unsupported);
+        return Err(Problem::Failed);
     }
     let Some(list) = doc["machines"].as_array() else {
         return Err(Problem::Failed);
     };
-    Ok(list.iter().take(MAX_MACHINES).filter_map(machine).collect())
+    // An id names a machine once: a second one of the same (also after the cut to MAX_TEXT) is left out.
+    let mut seen = std::collections::HashSet::new();
+    Ok(list
+        .iter()
+        .take(MAX_MACHINES)
+        .filter_map(machine)
+        .filter(|m| {
+            m["id"]
+                .as_str()
+                .is_some_and(|id| seen.insert(id.to_owned()))
+        })
+        .collect())
 }
 
 /// A text of the contract: printable, one line, cut. `None` for what is no text or is empty.
@@ -373,7 +399,7 @@ mod tests {
     use super::*;
 
     fn doc(text: &str) -> Result<Vec<Value>, Problem> {
-        parse(text.as_bytes())
+        parse(text.as_bytes(), Some(0))
     }
 
     #[test]
@@ -438,13 +464,21 @@ mod tests {
     }
 
     #[test]
-    fn what_is_no_list_of_this_contract_is_unsupported_or_failed() {
-        // an engine without the command prints its usage, and no document
-        assert_eq!(doc(""), Err(Problem::Unsupported));
-        assert_eq!(doc("usage: testing <command>\n"), Err(Problem::Unsupported));
+    fn only_the_wrong_use_of_an_old_engine_is_unsupported_everything_else_is_failed() {
+        // an engine without the command: its usage on stderr, nothing on stdout, exit 2
+        assert_eq!(parse(b"", Some(2)), Err(Problem::Unsupported));
+        // a Lua error, a crash, a broken list of machines: not "update testing.nvim"
+        assert_eq!(parse(b"", Some(1)), Err(Problem::Failed));
+        assert_eq!(parse(b"", None), Err(Problem::Failed));
+        assert_eq!(parse(b"", Some(0)), Err(Problem::Failed));
+        assert_eq!(
+            parse(b"E5113: Lua chunk: boom\n", Some(2)),
+            Err(Problem::Failed)
+        );
+        assert_eq!(doc("usage: testing <command>\n"), Err(Problem::Failed));
         assert_eq!(
             doc(r#"{"schema":"testing-export/1","machines":[]}"#),
-            Err(Problem::Unsupported)
+            Err(Problem::Failed)
         );
         assert_eq!(
             doc(r#"{"schema":"testing-machines/1"}"#),
@@ -454,6 +488,19 @@ mod tests {
             doc(r#"{"schema":"testing-machines/1","machines":[]}"#),
             Ok(vec![])
         );
+    }
+
+    #[test]
+    fn an_id_names_a_machine_once_also_after_the_cut() {
+        let long_a = format!("{}a", "x".repeat(MAX_TEXT));
+        let long_b = format!("{}b", "x".repeat(MAX_TEXT));
+        let text = format!(
+            r#"{{"schema":"testing-machines/1","machines":[{{"id":"a"}},{{"id":"a","state":"online"}},{{"id":"{long_a}"}},{{"id":"{long_b}"}}]}}"#
+        );
+        let list = doc(&text).expect("a list");
+        let ids: Vec<&str> = list.iter().filter_map(|m| m["id"].as_str()).collect();
+        assert_eq!(ids.len(), 2, "{ids:?}");
+        assert_eq!(list[0]["state"], "unknown", "the first one of an id stays");
     }
 
     #[tokio::test]

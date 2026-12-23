@@ -89,7 +89,7 @@
   {logo}
   help={about}
   behavior={login}
-  signOut={app.phase !== 'starting' && app.phase !== 'needs_pairing' ? () => void app.signOut() : undefined}
+  signOut={app.phase !== 'starting' && app.phase !== 'needs_pairing' ? () => app.signOut() : undefined}
 >
   {#if app.phase === 'ready'}
     {#if app.releaseView}

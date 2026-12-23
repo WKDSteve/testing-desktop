@@ -4,6 +4,7 @@
   // menu, the behavior of the hub and the content.
   import { defaultKeymap, resolveKey, type ChordState } from 'appkit-ui/keymap';
   import MenuBar, { type Menu, type MenuItem } from 'appkit-ui/MenuBar.svelte';
+  import SignOutButton from 'appkit-ui/SignOutButton.svelte';
   import type { Snippet } from 'svelte';
   import type { ExportFormat } from '../lib/exportView';
   import type { Key } from '../lib/i18n';
@@ -29,7 +30,7 @@
     /** What the hub does by itself (the start with the login): a section of the tab Options; none in the web variant. */
     behavior?: MenuItem[];
     /** Only a page with a session of a hub has one: the button that ends it. */
-    signOut?: () => void;
+    signOut?: () => void | Promise<void>;
     children: Snippet;
   } = $props();
 
@@ -153,7 +154,7 @@
   {/if}
   <span class="said" role="status">{said}</span>
   {#if signOut}
-    <button type="button" class="sign-out" onclick={signOut}>{t('session.sign_out')}</button>
+    <span class="sign-out-slot"><SignOutButton label={t('session.sign_out')} onsignout={signOut} /></span>
   {/if}
 </header>
 
@@ -185,19 +186,8 @@
     gap: 0.4rem;
     font-weight: 700;
   }
-  .sign-out {
+  .sign-out-slot {
     margin-left: auto;
-    background: none;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 0.15rem 0.6rem;
-    min-height: 1.5rem;
-    cursor: pointer;
-  }
-  @media (pointer: coarse) {
-    .sign-out {
-      min-height: 2.75rem;
-    }
   }
   main {
     padding: 1rem;

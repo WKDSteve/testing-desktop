@@ -179,12 +179,27 @@ describe('the check of the documents', () => {
 describe('the workflow that publishes the page', () => {
   const workflow = readFileSync(join(here, '..', '..', '.github', 'workflows', 'web.yml'), 'utf8');
 
-  it('starts only on a tag or by hand, and only from main or a tag: it has the rights of the maintainer', () => {
+  it('starts on a tag, by hand and after a green CI run of a push to main, and from main or a tag only: it has the rights of the maintainer', () => {
     const on = /^on:\n([\s\S]*?)^permissions:/m.exec(workflow)?.[1] ?? '';
     expect(on).toContain('tags: ["v*"]');
     expect(on).toContain('workflow_dispatch');
-    expect(on).not.toMatch(/branches|pull_request|workflow_run|schedule/);
+    expect(on).not.toMatch(/pull_request|schedule/);
+    // A CI run: only of this workflow, on main.
+    expect(on).toMatch(/workflow_run:\n\s+workflows: \[ci\]\n\s+types: \[completed\]\n\s+branches: \[main\]/);
+    expect(on.match(/branches/g)).toHaveLength(1);
+    // And only a green one, of a push, of this repository (a fork's run would have the maintainer's rights).
+    const decide = workflow.slice(workflow.indexOf('  decide:'), workflow.indexOf('  publish:'));
+    expect(decide).toContain("github.event.workflow_run.event == 'push'");
+    expect(decide).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(decide).toContain('github.event.workflow_run.head_repository.full_name == github.repository');
     expect(workflow).toContain('refs/heads/main | refs/tags/v*)');
+  });
+
+  it('publishes only what the decision names, and builds it from that commit', () => {
+    const publish = workflow.slice(workflow.indexOf('  publish:'));
+    expect(publish).toContain("if: ${{ needs.decide.outputs.go == 'true' }}");
+    expect(publish).toContain('ref: ${{ needs.decide.outputs.sha }}');
+    expect(workflow).toContain('node tools/web-decide.mjs');
   });
 
   it('holds no secret, and pins its actions by commit', () => {

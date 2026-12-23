@@ -112,6 +112,9 @@ jobs:
       # The guard that node_modules of the page holds the kit of the lockfile (run before check, test and build).
       - if: ${{ !cancelled() }}
         run: node --test tools/check-installed-kit.test.mjs
+      # The decision of web.yml after a green CI run: which commit is built, and whether the page moves at all.
+      - if: ${{ !cancelled() }}
+        run: node --test tools/web-decide.test.mjs
       - if: ${{ !cancelled() }}
         run: python3 tools/check-control-chars.py
       # The guards of the Linux and macOS legs of the rolling build and the release (tools/check-rolling-workflow.py).

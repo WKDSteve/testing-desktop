@@ -3,7 +3,7 @@
 // runs. Prints the pairing link on its stdout once the engine answers, and ends the hub when its stdin closes.
 //   node tools/sheet-hub.mjs <folder of the run> <port> [fixture|live|release]
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const [folder, port, mode] = process.argv.slice(2);
@@ -41,10 +41,12 @@ const repos = join(folder, 'repos');
 // hub passes neither `TESTING_QUEUE` nor `CI` on, only `TEMP`/`TMP` and `XDG_STATE_HOME`. With the person's state
 // folder a run of the page waits behind a `ci commit` of another session and the sheet runs out of time
 // (live-results, step 11); a job of ci.yml runs on a hosted runner, a machine of its own with nobody else's runs.
-// The state folder lies beside the temp folder, not below it: the engine passes over a state folder below the temp
-// folder (the throwaway one of a fleet's test.sh).
+// The engine passes over a state folder below the temp folder (the throwaway one of a fleet's test.sh) and one below
+// `%LOCALAPPDATA%`, where the folder of this run lies on Windows (`%LOCALAPPDATA%\Temp`), and takes the person's
+// instead. So the state folder lies in the build folder, one per port, empty at the start.
 const tmp = join(folder, 'tmp');
-const stateHome = join(folder, 'state-home');
+const stateHome = resolve(target, 'sheet-hub', port, 'state-home');
+rmSync(stateHome, { recursive: true, force: true });
 for (const dir of [config, state, repos, tmp, stateHome]) mkdirSync(dir, { recursive: true });
 const areas = {};
 const script = join(engine, 'scripts', 'testing.lua');

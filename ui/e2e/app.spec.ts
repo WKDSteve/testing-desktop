@@ -162,11 +162,48 @@ test('a repository shows its red cases with what was expected and what came', as
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible(ENGINE);
   const runs = page.getByRole('table').filter({ hasText: 'Duration' });
   await expect(runs.getByRole('row').nth(1)).toContainText('red');
+  // The engine names the slowest cases of that run.
+  await expect(page.getByRole('list', { name: 'Slowest cases' })).toContainText('TESTS/');
   // The findings of the same run: read by their own route, shown below the cases.
   await expect(page.getByRole('heading', { name: 'Findings' })).toBeVisible(ENGINE);
   await expect(page.locator('ul.findings > li').filter({ hasText: 'alpha' }).first()).toBeVisible(ENGINE);
   await page.getByRole('button', { name: /All repositories/ }).click();
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('the slowest cases and the reasons of the skips are those of the run that is chosen, also after a new read', async ({ page }, info) => {
+  const seen = await watch(page);
+  // two runs that name their cases, stood in for: the newest is a part of the suite, so the whole one shows first
+  const run = (ts: string, scope: string, slowest: object[], skips?: object) => ({ ts, run: `${ts}-x`, kind: 'run', scope, verdict: 'green', ms: 1000, sha: null, dirty: null, profile: null, red: [], red_more: 0, slowest, ...(skips ? { skips } : {}) });
+  await page.route('**/api/testing/repo?*', async (route) => {
+    const response = await route.fetch();
+    const doc = (await response.json()) as { history: { runs: object[] } };
+    doc.history.runs = [
+      run('2026-12-24T10:00:00Z', 'partial', [{ id: 'TESTS/a_spec.lua::a::only this one', ms: 40 }]),
+      run('2026-12-24T09:00:00Z', 'full', [{ id: 'TESTS/a_spec.lua::a::is slow', ms: 61_500 }, { id: 'TESTS/b_spec.lua::b::reads', ms: 900 }], { other: 7, 'no tmux here': 3, '<b>not</b> on Windows': 12 }),
+    ];
+    await route.fulfill({ response, json: doc });
+  });
+  await openPaired(page);
+  await page.getByRole('button', { name: 'alpha.nvim' }).click();
+  const slowest = page.getByRole('list', { name: 'Slowest cases' });
+  const skips = page.getByRole('list', { name: 'Skipped or not applicable, by reason' });
+  await expect(slowest.getByRole('listitem')).toHaveText([/^61\.5 s .*is slow$/, /^0\.9 s .*reads$/], ENGINE);
+  // the text of a skip is text, the unnamed rest is last
+  await expect(skips.getByRole('listitem')).toHaveText(['12 × <b>not</b> on Windows', '3 × no tmux here', '7 × other reasons']);
+  await expectAccessible(page, 'the cases of a run');
+  await info.attach('slowest', { body: await page.locator('section[aria-labelledby="history-heading"]').screenshot(), contentType: 'image/png' });
+  await page.getByRole('combobox', { name: 'Run', exact: true }).selectOption({ index: 0 });
+  await expect(slowest).toContainText('only this one');
+  await expect(skips).toHaveCount(0);
+  // the page reads the repository anew: the chosen run stays
+  const again = page.waitForResponse('**/api/testing/repo?*', { timeout: ENGINE.timeout });
+  await page.getByRole('menubar').getByRole('menuitem', { name: 'Options' }).click();
+  await page.getByRole('menu', { name: 'Options' }).getByRole('menuitem', { name: 'Read again' }).click();
+  await again;
+  await expect(slowest).toContainText('only this one');
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

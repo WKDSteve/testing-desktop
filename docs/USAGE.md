@@ -128,7 +128,9 @@ takes up to a minute, so a hub that starts with your login has it ready long bef
 comes earlier says that the hub is reading the results, not that it is still connecting.
 
 The first page is the fleet: every repository with its last local run and the CI on each system, the red ones first, a
-filter for the red ones and a search. A click opens one repository with its red cases and their output. A run in a
+filter for the red ones and a search. A click opens one repository with its red cases and their output. Its history also
+names the slowest cases of a run and why cases were skipped (**Cases of a run**: the newest whole run, or the one you
+choose), once testing.nvim has written them. A run in a
 terminal shows by itself a moment after it ends: the hub watches the state folder and tells the page (a change of the CI
 record too; a new commit or a changed `areas.json` shows within the regular scan of 45 seconds). The page also reads
 again when the window gets the focus back. The word in a cell ("green", "3 failed", "unknown", "not asked") is explained

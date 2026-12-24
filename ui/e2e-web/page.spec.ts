@@ -79,9 +79,16 @@ test('the fleet and a repository are those of the export, with how old it is and
   await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible();
   // The log of the runs comes with the document of the repository, also from a folder.
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+  // No run of alpha names its slowest cases or skips: no section, not an empty one.
+  await expect(page.getByRole('heading', { name: 'Cases of a run' })).toHaveCount(0);
   // An export holds no findings: the section is not there, not empty.
   await expect(page.getByRole('heading', { name: 'Findings' })).toHaveCount(0);
   await expect(page.getByText(/pair|testing-hub/i)).toHaveCount(0);
+  // A run of beta does: the slowest first, the reasons by how often they are, the unnamed rest last.
+  await page.getByRole('button', { name: /All repositories/ }).click();
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  await expect(page.getByRole('list', { name: 'Slowest cases' }).getByRole('listitem')).toHaveText([/^1\.2 s TESTS\/x_spec\.lua::x::reads a file$/, /^0\.3 s TESTS\/x_spec\.lua::x::writes a file$/]);
+  await expect(page.getByRole('list', { name: 'Skipped or not applicable, by reason' }).getByRole('listitem')).toHaveText(['2 × no tmux here', '1 × other reasons']);
   await clean(page, seen);
 });
 

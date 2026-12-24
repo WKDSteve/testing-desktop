@@ -6,7 +6,7 @@
   import type { History, HistoryRun } from '../lib/contract';
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
-  import { filterRuns, greenPercent, RUN_PERIODS, runsCsv, runsJson, runTone, shown, type RunPeriod, type Tone } from '../lib/model';
+  import { filterRuns, firstWithCases, greenPercent, RUN_PERIODS, runsCsv, runsJson, runsWithCases, runTone, shown, skipRows, type RunPeriod, type Tone } from '../lib/model';
   import ToneView from './Tone.svelte';
 
   let {
@@ -26,6 +26,16 @@
   const before = $derived(greenPercent(stats.previous.green, stats.previous.red));
   const most = $derived(Math.max(1, ...stats.days.map((d) => d.n)));
   const runs = $derived(filterRuns(history.runs, { onlyRed, query, days: period }));
+
+  // the slowest cases and the reasons of the skips, of one run at a time: the newest whole one until another is chosen;
+  // the choice is kept by the id and time of the run, as each read of the document brings new objects. Without the
+  // fields (an older engine) nothing shows
+  const keyOf = (run: HistoryRun): string => `${run.ts} ${run.run ?? ''}`;
+  const named = $derived(runsWithCases(history.runs));
+  const first = $derived(firstWithCases(history.runs));
+  let picked = $state('');
+  const cases = $derived(named.find((run) => keyOf(run) === picked) ?? first);
+  const skips = $derived(skipRows(cases?.skips));
 
   /** The file name of a download: the repository's name with what is not safe in a file name replaced. */
   function fileName(ext: string): string {
@@ -125,6 +135,42 @@
           <li><span class="count">{item.n} ×</span> <span class="mono" translate="no">{shown(item.id)}</span></li>
         {/each}
       </ul>
+    {/if}
+
+    {#if cases}
+      <div class="runs-head">
+        <h3>{t('history.cases')}</h3>
+        <label data-hint={t('hint.form.history.cases_run')}>
+          {t('history.cases_run')}
+          <select value={keyOf(cases)} onchange={(e) => (picked = e.currentTarget.value)}>
+            {#each named as run, i (i)}
+              <option value={keyOf(run)}>{when(run.ts)}{#if run.scope === 'partial'}, {t('history.partial')}{/if}</option>
+            {/each}
+          </select>
+        </label>
+      </div>
+      <div class="cases">
+        {#if cases.slowest && cases.slowest.length > 0}
+          <div>
+            <h4 id="history-slowest">{t('history.slowest')}</h4>
+            <ol class="ids" aria-labelledby="history-slowest">
+              {#each cases.slowest as slow, i (i)}
+                <li><span class="count">{seconds(slow.ms)}</span> <span class="mono" translate="no">{shown(slow.id)}</span></li>
+              {/each}
+            </ol>
+          </div>
+        {/if}
+        {#if skips.length > 0}
+          <div>
+            <h4 id="history-skips">{t('history.skips')}</h4>
+            <ul class="ids" aria-labelledby="history-skips">
+              {#each skips as skip, i (i)}
+                <li><span class="count">{skip.n} ×</span> {skip.rest ? t('history.skips_other') : shown(skip.reason)}</li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+      </div>
     {/if}
 
     <div class="runs-head">
@@ -300,6 +346,18 @@
   }
   .count {
     color: var(--muted);
+  }
+  .cases {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+    gap: 0.5rem 1.5rem;
+  }
+  .cases li {
+    overflow-wrap: anywhere;
+  }
+  h4 {
+    font-size: 1em;
+    margin: 0.2rem 0 0.3rem;
   }
   .runs-head {
     display: flex;

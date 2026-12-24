@@ -4,7 +4,7 @@ import repoJson from '../../../crates/testing-hub/tests/fixtures/golden/repo.jso
 import findingsJson from '../../../crates/testing-hub/tests/fixtures/golden/findings.json';
 import type { Case, Fleet, HistoryRun, Metrics, RepoDoc, Row } from './contract';
 import { textsOf } from './i18n';
-import { ageOf, caseTitle, ciTip, csvCell, filterRuns, findingsOf, greenPercent, localTip, metricsSummary, notesOf, redCases, remoteTone, rowsOf, runLink, runsCsv, runsJson, runTone, shown, verdictTone, viewOf } from './model';
+import { ageOf, caseTitle, ciTip, csvCell, filterRuns, findingsOf, firstWithCases, greenPercent, localTip, metricsSummary, notesOf, redCases, remoteTone, rowsOf, runLink, runsCsv, runsJson, runsWithCases, runTone, shown, skipRows, verdictTone, viewOf } from './model';
 
 const fleet = fleetJson as unknown as Fleet;
 const repo = repoJson as unknown as RepoDoc;
@@ -337,6 +337,26 @@ describe('the list of runs: search, period, export', () => {
     expect(csvCell(-5)).toBe('-5');
     expect(csvCell(null)).toBe('');
     expect(csvCell(true)).toBe('true');
+  });
+
+  it('knows the runs that name their slowest cases or their skips, and shows the newest whole one first', () => {
+    const [a, b, c] = log as [HistoryRun, HistoryRun, HistoryRun];
+    const slowest = [{ id: 'TESTS/a_spec.lua::a::b', ms: 1200 }];
+    // an engine from before the fields, and a run without any: nothing to show
+    expect(runsWithCases(log)).toEqual([]);
+    expect(runsWithCases([{ ...a, slowest: [], skips: {} }])).toEqual([]);
+    expect(firstWithCases(log)).toBeNull();
+    const part: HistoryRun = { ...a, scope: 'partial', slowest };
+    const whole: HistoryRun = { ...b, scope: 'full', skips: { 'no tmux here': 1 } };
+    expect(runsWithCases([part, whole, c])).toEqual([part, whole]);
+    expect(firstWithCases([part, whole, c])).toBe(whole);
+    expect(firstWithCases([part, c])).toBe(part);
+  });
+
+  it('orders the reasons of the skips by how often they are, the unnamed rest last', () => {
+    expect(skipRows({ other: 9, b: 1, a: 1, 'no tmux here': 3 }).map((r) => r.reason)).toEqual(['no tmux here', 'a', 'b', 'other']);
+    expect(skipRows({ other: 9 })).toEqual([{ reason: 'other', n: 9, rest: true }]);
+    expect(skipRows(undefined)).toEqual([]);
   });
 
   it('exports the shown runs as CSV and JSON', () => {

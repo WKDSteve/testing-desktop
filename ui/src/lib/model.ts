@@ -288,6 +288,24 @@ export function jsonText(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
+/** The runs that name their slowest cases or why cases were skipped, newest first as the log has them. */
+export function runsWithCases(runs: readonly HistoryRun[]): HistoryRun[] {
+  return runs.filter((run) => (run.slowest?.length ?? 0) > 0 || skipRows(run.skips).length > 0);
+}
+
+/** The run whose cases the page shows first: the newest whole run that names them, else the newest that does. */
+export function firstWithCases(runs: readonly HistoryRun[]): HistoryRun | null {
+  const named = runsWithCases(runs);
+  return named.find((run) => run.scope === 'full') ?? named[0] ?? null;
+}
+
+/** Why cases were skipped, the most frequent reason first; `other` (the reasons the engine did not name) is last. */
+export function skipRows(skips: HistoryRun['skips']): { reason: string; n: number; rest: boolean }[] {
+  return Object.entries(skips ?? {})
+    .map(([reason, n]) => ({ reason, n, rest: reason === 'other' }))
+    .sort((a, b) => Number(a.rest) - Number(b.rest) || b.n - a.n || (a.reason < b.reason ? -1 : 1));
+}
+
 /** The runs as CSV, one line per run (the red cases joined by a space), with a header line; lines end in CRLF. */
 export function runsCsv(runs: readonly HistoryRun[]): string {
   const head = ['ts', 'kind', 'scope', 'verdict', 'ms', 'sha', 'dirty', 'profile', 'red', 'red_more'];

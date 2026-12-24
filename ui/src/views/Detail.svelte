@@ -3,6 +3,7 @@
   import type { Reader } from '../lib/reader.svelte';
   import { endedBy, guardFor, guardTip, guardWord } from '../lib/guard';
   import type { Key } from '../lib/i18n';
+  import { taskIntent } from '../lib/intent';
   import { caseTitle, redCases, shown, viewOf, type Tone } from '../lib/model';
   import { mayNeedRelease, releaseCommand } from '../lib/release';
   import { fileTextProblem, type RunView } from '../lib/run';
@@ -18,6 +19,25 @@
   const view = $derived(doc ? viewOf(doc.repo) : null);
   const cases = $derived(doc ? redCases(doc.cases) : []);
   const name = $derived(view?.name ?? app.fleet?.repos.find((r) => r.key === app.openKey)?.name ?? '');
+
+  // "Make a task" at a finding: the intent goes to the clipboard, and the person pastes it in tasks-desktop, which
+  // shows its own form (lib/intent.ts). Which finding was asked last, and whether the browser took the text.
+  let handed = $state<{ at: number; text: string; ok: boolean } | null>(null);
+  // Another repository, or its findings read again: the sentence belonged to a finding that is no longer that row.
+  $effect(() => {
+    void app.findings;
+    handed = null;
+  });
+
+  async function makeTask(at: number, text: string): Promise<void> {
+    let ok = true;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      ok = false;
+    }
+    handed = { at, text, ok };
+  }
 
   function toneWord(tone: Tone): string {
     return t(`tone.${tone}` as Key);
@@ -269,6 +289,7 @@
       <ul class="findings">
         <!-- By position: the fingerprint is the engine's, and a key twice stops the page. -->
         {#each app.findings as f, i (i)}
+          {@const intent = taskIntent(f)}
           <li>
             <div class="case-head">
               <span class="tag">{shown(f.kind) ?? ''}</span>
@@ -298,6 +319,19 @@
                   {t('findings.run')}: {shown(f.run.source)}{#if f.run.os} ({shown(f.run.os)}){/if}
                 {/if}
               </p>
+            {/if}
+            {#if intent}
+              <p class="hand">
+                <button type="button" onclick={() => void makeTask(i, intent)}>{t('findings.task')}</button>
+                <!-- Beside the button, never in it: what happened, and what to do next in the other app. -->
+                <span class="outcome" class:bad={handed?.at === i && !handed.ok} role="status">
+                  {handed?.at === i ? t(handed.ok ? 'findings.task.copied' : 'findings.task.failed') : ''}
+                </span>
+              </p>
+              {#if handed?.at === i && !handed.ok}
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                <pre translate="no" tabindex="0" aria-label={t('findings.task.text')}>{handed.text}</pre>
+              {/if}
             {/if}
           </li>
         {/each}
@@ -360,6 +394,17 @@
     overflow: auto;
   }
   .cases > li,
+  .hand {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: baseline;
+    margin: 0.5rem 0 0;
+  }
+  .hand .outcome {
+    min-width: 0;
+    flex: 1 1 16rem;
+  }
   .findings > li {
     margin-bottom: 1rem;
     border-bottom: 1px solid var(--line);
@@ -426,6 +471,7 @@
   }
   .run button,
   .sheets button,
+  .hand button,
   .edit-cases {
     background: var(--surface);
     color: var(--text);
@@ -436,6 +482,7 @@
     cursor: pointer;
   }
   .edit-cases:hover,
+  .hand button:hover,
   .sheets button:hover:not(:disabled) {
     border-color: var(--accent);
   }

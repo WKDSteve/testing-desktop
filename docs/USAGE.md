@@ -209,6 +209,16 @@ any other part. The run and the pairing code leave the address at once. A link t
 open tab (pasted, or a second one) asks again; a later question replaces one that was not answered. **Do not start**
 has the focus, and Esc drops the question too.
 
+### A task from a finding
+
+Each finding of the last run of a repository has **Make a task…**. It makes an intent (`wkd-intent/1`, action
+`tasks.new`: "make a task from this finding", with the repository and its area, the commit, the place, the run, the
+excerpt and the command to reproduce, as testing.nvim wrote them, without a folder of your machine) and puts it on the
+clipboard. In tasks-desktop choose **Work › Paste an intent ...** and paste it: the form of the new task opens filled in,
+and tasks-desktop writes the task when you save it there. testing-desktop sends nothing and writes into no vault; when the
+browser refuses the clipboard, the text stands on the page to be copied by hand. A finding of a repository that is not
+`public` or `internal` has no such button. The button is on the hub's page, in the web variant and on the phone.
+
 ### The result of a task's sheets in the task
 
 By default a run of a task's sheets leaves its result where every run of sheets does (`testing sheets report` reads

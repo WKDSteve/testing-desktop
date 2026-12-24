@@ -355,6 +355,8 @@ export interface Finding {
   rule: string | null;
   /** The CI run it came from, when there is one; `link` only for a run of GitHub (`runLink`). */
   run: { source: string; os: string | null; link: string | null } | null;
+  /** The document of the engine (`testing-finding/1`) as it came, for a hand-over to another app (`lib/intent.ts`); never shown. */
+  raw: Record<string, unknown>;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -391,6 +393,7 @@ export function findingsOf(doc: { findings?: unknown }): Finding[] {
       repro: text(f['repro']),
       rule: text(f['rule']),
       run: source !== null && run ? { source, os: text(run['os']), link: runLink(text(run['url'])) } : null,
+      raw: f,
     });
   }
   return out;

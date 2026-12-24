@@ -133,10 +133,10 @@ describe('the findings', () => {
   });
 
   it('leaves out what is no finding, and reads a field of another type as nothing', () => {
-    const list = findingsOf({
-      findings: [null, 'x', [], {}, { fp: 7 }, { fp: 'ok', kind: 5, title: {}, excerpt: null, where: { file: 3, line: 'x' }, run: 'no' }],
-    });
-    expect(list).toEqual([{ fp: 'ok', kind: 'unknown', title: '', excerpt: '', where: null, repro: null, rule: null, run: null }]);
+    const odd = { fp: 'ok', kind: 5, title: {}, excerpt: null, where: { file: 3, line: 'x' }, run: 'no' };
+    const list = findingsOf({ findings: [null, 'x', [], {}, { fp: 7 }, odd] });
+    // `raw` is the document as it came, for a hand-over: the target checks it, the page shows none of it
+    expect(list).toEqual([{ fp: 'ok', kind: 'unknown', title: '', excerpt: '', where: null, repro: null, rule: null, run: null, raw: odd }]);
     expect(findingsOf({})).toEqual([]);
     expect(findingsOf({ findings: 'x' })).toEqual([]);
   });

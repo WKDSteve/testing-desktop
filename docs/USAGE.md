@@ -32,7 +32,8 @@ writes nothing; the CI columns hold what the export holds. Build it from a check
 (`ui/dist-web/testing.html` and its `SHA256SUMS`; it needs the Rust target `wasm32-unknown-unknown`: the file carries
 the core of the test case editor, the check of the cases the hub runs, as WebAssembly). Chrome and Edge keep the folder and look at it again when the
 window gets the focus back and every 30 seconds. Firefox and Safari have no folder picker: there the folder is read
-once, through a file dialog.
+once, through a file dialog. Those two paths (an export or a recording to look at, test cases to edit) are tested in
+Playwright's Firefox and WebKit; real Safari on macOS is not.
 
 The same file edits test cases without the hub. **Choose a folder of test cases** (Chrome and Edge) takes the folder
 of a repository, or its `TESTS/cases`, and opens its cases, modules and lists in the editor of the hub: the core the

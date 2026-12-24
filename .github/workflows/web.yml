@@ -16,7 +16,7 @@
 # back, and neither is a newer one that changes nothing of the page (ui/, crates/, Cargo.toml, Cargo.lock: PAGE_PATHS of
 # tools/web-decide.mjs). A page built from a branch by hand does not hold main back. A tag and a start by hand publish what
 # they name.
-# The file is built from that commit, opened in Chrome from disk with the requests counted (ui/e2e-web), and only then published.
+# The file is built from that commit, opened from disk in Chrome, Firefox and WebKit with the requests counted (ui/e2e-web), and only then published.
 
 name: web
 
@@ -146,10 +146,19 @@ jobs:
         # The build the page names (Help): the ref, its commit and the day it was built. GITHUB_SHA of a workflow_run is the
         # tip of main when the run started, not the commit built: name HEAD.
         run: WEB_BUILD="$GITHUB_REF_NAME@$(git rev-parse --short=7 HEAD) $(date -u +%Y-%m-%d)" pnpm web:build
-      # The built file itself, from disk, in Chrome: what is published is what was tested.
-      - name: Open the file from disk in Chrome
+      # Firefox and WebKit are Playwright's own builds (the folder input and the engine in the page run there,
+      # ui/playwright.web.config.ts), in the tool cache of the runner.
+      - name: Firefox and WebKit for the web page
+        working-directory: ui
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
+        run: pnpm exec playwright install firefox webkit
+      # The built file itself, from disk: what is published is what was tested.
+      - name: Open the file from disk in Chrome, Firefox and WebKit
         working-directory: ui
         # The tests also open the page of testing mobil in a phone's window (served from dist-mobile, not published).
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
         run: |
           pnpm mobile:build
           pnpm web:e2e

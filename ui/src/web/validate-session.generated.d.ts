@@ -3,7 +3,7 @@
 export interface ValidateFunction {
   (doc: unknown): boolean;
   /** Why the last document was refused; only where and which rule, nothing of the document's text. */
-  errors?: { instancePath: string; keyword: string; message?: string }[] | null;
+  errors?: { instancePath: string; keyword: string }[] | null;
 }
 
 export const validate: ValidateFunction;

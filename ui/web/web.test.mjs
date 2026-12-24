@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { GENERATED, generate, generateSession, SESSION_GENERATED } from './gen-validate.mjs';
+import { bare, GENERATED, generate, generateSession, SESSION_GENERATED } from './gen-validate.mjs';
 import { assemble, CSP, verifyShell } from './pack.mjs';
 import { DICTIONARIES } from '../src/lib/i18n';
 import validate from '../src/web/validate.generated.js';
@@ -65,6 +65,17 @@ describe('the packed page', () => {
 });
 
 describe('the check of the documents', () => {
+  it('ship no words for a person: neither those of the schema nor the messages of Ajv', () => {
+    for (const code of [generate(), generateSession()]) {
+      expect(code).not.toMatch(/["']?description["']?:\s*"/);
+      expect(code).not.toContain(',message:');
+    }
+    // a field of a document may be called like one of the words, and data stays as it is
+    expect(
+      bare({ title: 'T', description: 'D', required: ['title'], properties: { title: { type: 'string', description: 'x' }, d: { enum: [{ title: 'kept' }] } }, anyOf: [{ title: 'y', type: 'null' }] }),
+    ).toEqual({ required: ['title'], properties: { title: { type: 'string' }, d: { enum: [{ title: 'kept' }] } }, anyOf: [{ type: 'null' }] });
+  }, GENERATING);
+
   it('is what the generator writes from the schema: a new schema needs `pnpm web:gen`', () => {
     expect(readFileSync(GENERATED, 'utf8').replaceAll('\r\n', '\n')).toBe(generate().replaceAll('\r\n', '\n'));
   }, GENERATING);

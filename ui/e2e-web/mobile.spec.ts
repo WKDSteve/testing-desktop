@@ -78,14 +78,26 @@ async function fakeShell(page: Page): Promise<void> {
   }, exportFiles());
 }
 
-/** The shell of a phone that is paired, over the golden documents: what it was asked to do is kept in `__asked`. */
+/**
+ * The shell of a phone that is paired, over the golden documents: what it was asked to do is kept in `__asked`. A test
+ * changes what the hub says with `__ci(state)` (the CI of beta.nvim) and `__dropped()` (the hub took the pairing back);
+ * `phone_pair` pairs again.
+ */
 async function pairedShell(page: Page): Promise<void> {
   const doc = (name: string) => readFileSync(join(GOLDEN, `${name}.json`), 'utf8');
   await page.addInitScript(
     (docs: { fleet: string; repo: string; findings: string }) => {
       const nobody = { paired: false, way: null, hub: null, name: null, confirm: false, vault: false };
-      let state: Record<string, unknown> = { paired: true, way: 'tunnel', hub: 'pc', name: 'Phone', confirm: true, vault: false };
+      const somebody = { paired: true, way: 'tunnel', hub: 'pc', name: 'Phone', confirm: true, vault: false };
+      let state: Record<string, unknown> = somebody;
+      let fleet = docs.fleet;
       const win = window as unknown as Record<string, unknown>;
+      win['__ci'] = (word: string) => {
+        const doc = JSON.parse(docs.fleet) as { repos: { name: string; ci_remote?: { state?: string } | null }[] };
+        for (const repo of doc.repos) if (repo.name === 'beta.nvim' && repo.ci_remote) repo.ci_remote.state = word;
+        fleet = JSON.stringify(doc);
+      };
+      win['__dropped'] = () => (state = nobody);
       const asked: string[] = [];
       win['__asked'] = asked;
       const answer = (status: number, body: string) => ({ status, contentType: 'application/json', etag: null, body, keptAt: null });
@@ -99,11 +111,15 @@ async function pairedShell(page: Page): Promise<void> {
               asked.push(cmd);
               state = nobody;
               return Promise.resolve(state);
+            case 'phone_pair':
+              state = somebody;
+              return Promise.resolve(state);
             case 'link_trigger':
               asked.push(`${cmd} ${path}`);
               return Promise.resolve({ status: 202, body: '{}' });
             case 'link_fetch':
-              if (path.startsWith('/api/testing/fleet')) return Promise.resolve(answer(200, docs.fleet));
+              if (!state['paired']) return Promise.reject({ kind: 'unpaired' });
+              if (path.startsWith('/api/testing/fleet')) return Promise.resolve(answer(200, fleet));
               if (path.startsWith('/api/testing/repo?')) return Promise.resolve(answer(200, docs.repo));
               if (path.startsWith('/api/testing/finding')) return Promise.resolve(answer(200, docs.findings));
               return Promise.resolve(answer(404, '{"error":{"code":"not_found","message":"not here"}}'));
@@ -162,6 +178,52 @@ test('starting the failed jobs again asks in a box, and the focus comes back to 
   await expect(page.locator('.notice')).toHaveText(/Started again/);
   await expect(again).toBeFocused();
   expect(await askedOfShell(page)).toEqual(['link_trigger /api/testing/ci-rerun']);
+});
+
+/** The app comes back to the front: the page reads again, also under an open question. */
+const backInFront = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+
+test('a question to start the jobs again goes with the red run, and does not come back with the next one', async ({ page }) => {
+  await pairedShell(page);
+  await page.goto(`${origin}/`);
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  const again = page.getByRole('button', { name: 'Start the failed jobs again' });
+  const ci = (word: string) => page.evaluate((w) => (window as unknown as { __ci: (w: string) => void }).__ci(w), word);
+  await again.click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+
+  await ci('success');
+  await backInFront(page);
+  await expect(again).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  await ci('failure');
+  await backInFront(page);
+  await expect(again).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await askedOfShell(page)).toEqual([]);
+  // asked for, it opens as before
+  await again.click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+});
+
+test('a question to unpair goes with the pairing the hub took back, and does not come back with a new one', async ({ page }) => {
+  await pairedShell(page);
+  await page.goto(`${origin}/`);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Unpair this phone' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+
+  await page.evaluate(() => (window as unknown as { __dropped: () => void }).__dropped());
+  await backInFront(page);
+  await expect(page.locator('#pair-h')).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  await page.getByLabel('Pairing link').fill('testing://pair/x');
+  await page.getByRole('button', { name: 'Pair', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await askedOfShell(page)).toEqual([]);
 });
 
 test('the pairing form: usable while empty, says what is wrong at the field, waits with the same words', async ({ page }) => {

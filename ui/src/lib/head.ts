@@ -66,6 +66,8 @@ export const HEAD_FIELDS: readonly HeadField[] = [
   field('fakes', 'fakes', CHILD),
   // the rest in the order of the canonical form
   field('extension', 'text', BROWSER, NONE, true),
+  // which browser starts with the extension, by its name in .testing.lua; only with an extension, which the core says
+  field('chromium', 'id', BROWSER, NONE, true),
   // the extension's native messaging host, `{ name, path }`: only with an extension, which the core says
   field('native_host', 'host', BROWSER, NONE, true),
   field('media', 'lines', BROWSER, NONE, true),

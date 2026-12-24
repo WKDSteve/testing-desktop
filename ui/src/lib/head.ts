@@ -7,8 +7,8 @@ import type { Problem } from './editor';
 
 /** How a field is typed in: one line, an id, several lines (a list of texts), a longer text, a choice, sizes, a host
  * (name and path), the limits of the steps (four numbers in ms), the stand-in programs (`fakes.ts`), a tmux around the
- * terminal. */
-export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host' | 'limits' | 'fakes' | 'tmux';
+ * terminal, a switch (`true`, or not in the file). */
+export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host' | 'limits' | 'fakes' | 'tmux' | 'flag';
 
 export interface HeadField {
   name: string;
@@ -69,6 +69,8 @@ export const HEAD_FIELDS: readonly HeadField[] = [
   // the extension's native messaging host, `{ name, path }`: only with an extension, which the core says
   field('native_host', 'host', BROWSER, NONE, true),
   field('media', 'lines', BROWSER, NONE, true),
+  // a phone-like touch screen, for the step `tap`; not with a device or an extension, which the core says
+  field('touch', 'flag', BROWSER, NONE, true),
   field('pick_dir', 'text', BROWSER, NONE, true),
   field('device', 'choice', BROWSER, ['android'], true),
   // the real clipboard of the machine: the steps copy and clipboard run in every engine that runs steps
@@ -209,6 +211,18 @@ export function tmuxChoice(value: unknown): TmuxChoice {
 
 export function tmuxValue(choice: string): { allow_passthrough: boolean } | undefined {
   return choice === 'on' || choice === 'off' ? { allow_passthrough: choice === 'on' } : undefined;
+}
+
+/** What a switch shows: not in the file, on, off (written out, the same as not in the file), or `other`: something else
+ * is there, which the core marks. */
+export type FlagChoice = '' | 'on' | 'off' | 'other';
+
+export function flagChoice(value: unknown): FlagChoice {
+  return value === undefined ? '' : value === true ? 'on' : value === false ? 'off' : 'other';
+}
+
+export function flagValue(choice: string): true | undefined {
+  return choice === 'on' ? true : undefined;
 }
 
 /** What the core says of a field of several parts: at each part (`<name>.<part>`), and at the rest as `whole`. */

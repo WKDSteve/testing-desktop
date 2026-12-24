@@ -5,7 +5,7 @@
   // saved; a size that is no whole number is marked here and not handed on. A rare field (`rare` in HEAD_FIELDS) that is
   // empty and has no problem waits in a folded group of its own, so that the table of steps is not pushed down.
   import type { Editor } from '../lib/editor.svelte';
-  import { belongs, HOST_PARTS, headFieldsFor, hostText, hostValue, LIMIT_PARTS, limitValue, partProblems, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, tmuxChoice, tmuxValue, type HeadField, type HostPart, type LimitPart, type SizeRow } from '../lib/head';
+  import { belongs, HOST_PARTS, headFieldsFor, hostText, hostValue, LIMIT_PARTS, limitValue, partProblems, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, tmuxChoice, tmuxValue, flagChoice, flagValue, type HeadField, type HostPart, type LimitPart, type SizeRow } from '../lib/head';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
   import Fakes from './Fakes.svelte';
@@ -153,6 +153,13 @@
             <option value="off">{t('editor.head.tmux.off')}</option>
             <option value="on">{t('editor.head.tmux.on')}</option>
             {#if choice === 'other'}<option value="other">{textOf(doc?.[f.name])}</option>{/if}
+          </select>
+        {:else if f.input === 'flag'}
+          {@const choice = flagChoice(doc?.[f.name])}
+          <select aria-invalid={invalid} aria-describedby={describedBy} value={choice} onchange={(e) => setHead(f, flagValue(e.currentTarget.value))}>
+            <option value="">—</option>
+            <option value="on">{t('editor.head.flag.on')}</option>
+            {#if choice === 'off' || choice === 'other'}<option value={choice}>{textOf(doc?.[f.name])}</option>{/if}
           </select>
         {:else if f.input === 'lines' || f.input === 'longtext'}
           <textarea rows="3" aria-invalid={invalid} aria-describedby={describedBy} value={textIn(f)} oninput={(e) => typed(f, e.currentTarget.value)} onblur={() => settled(f)}></textarea>

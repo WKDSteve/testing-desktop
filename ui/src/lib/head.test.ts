@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import catalogJson from '../../../crates/testcase-core/testing-sheet-steps.json';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
-import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, hostProblems, hostText, hostValue, limitValue, partProblems, LIMIT_PARTS, problemsOfField, sizeRows, sizesValue, splitRare, textOf, textValue, tmuxChoice, tmuxValue } from './head';
+import { CASE_ENGINES, HEAD_FIELDS, belongs, caseEngines, headFieldsFor, linesValue, hostProblems, hostText, hostValue, limitValue, partProblems, LIMIT_PARTS, problemsOfField, sizeRows, sizesValue, splitRare, textOf, textValue, tmuxChoice, tmuxValue, flagChoice, flagValue } from './head';
 
 describe('the further fields of the head of a case', () => {
   const names = (engine: string, doc: Record<string, unknown> | null = null): string[] => headFieldsFor(engine, doc).map((f) => f.name);
 
   it('are those of the engine of the case', () => {
     // extension, media, pick_dir and device need this machine's Chromium (or a phone): browser only
-    expect(names('browser')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'extension', 'native_host', 'media', 'pick_dir', 'device', 'clipboard']);
+    expect(names('browser')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'extension', 'native_host', 'media', 'touch', 'pick_dir', 'device', 'clipboard']);
     // the real clipboard belongs to every engine that runs steps
     expect(names('desktop')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'clipboard']);
     expect(names('webview')).toEqual(names('desktop'));
@@ -79,7 +79,7 @@ describe('the further fields of the head of a case', () => {
   it('fold the rare fields that are empty and have no problem, and show a filled or faulted one', () => {
     const p = (at: string) => ({ step: null, field: null, at, message: at });
     const names = (fs: { name: string }[]): string[] => fs.map((f) => f.name);
-    const rare = ['extension', 'native_host', 'media', 'pick_dir', 'device', 'clipboard'];
+    const rare = ['extension', 'native_host', 'media', 'touch', 'pick_dir', 'device', 'clipboard'];
     expect(HEAD_FIELDS.filter((f) => f.rare).map((f) => f.name)).toEqual(expect.arrayContaining(rare));
     const fields = headFieldsFor('browser', null);
     const empty = splitRare(fields, {}, []);
@@ -87,7 +87,7 @@ describe('the further fields of the head of a case', () => {
     expect(names(empty.shown)).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes']);
     // a value in the file or a problem of the core: shown
     const some = splitRare(fields, { media: ['camera'] }, [p('device'), p('steps[1].target')]);
-    expect(names(some.folded)).toEqual(['extension', 'native_host', 'pick_dir', 'clipboard']);
+    expect(names(some.folded)).toEqual(['extension', 'native_host', 'touch', 'pick_dir', 'clipboard']);
     expect(names(some.shown)).toContain('media');
     expect(names(some.shown)).toContain('device');
     // typed in while folded: stays folded, filled or not
@@ -127,6 +127,13 @@ describe('the further fields of the head of a case', () => {
     expect(problemsOfField(problems, 'app').map((x) => x.at)).toEqual(['app']);
     expect(problemsOfField(problems, 'judge').map((x) => x.at)).toEqual(['judge']);
     expect(problemsOfField(problems, 'target')).toEqual([]);
+  });
+});
+
+describe('a switch of the head (touch)', () => {
+  it('is on or not in the file, and shows what else a file has', () => {
+    expect([undefined, true, false, 'yes', null].map(flagChoice)).toEqual(['', 'on', 'off', 'other', 'other']);
+    expect(['', 'on', 'off', 'other'].map(flagValue)).toEqual([undefined, true, undefined, undefined]);
   });
 });
 

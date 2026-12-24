@@ -527,7 +527,7 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   await expect(page.getByRole('textbox', { name: 'Minimal init' })).toHaveCount(0);
   // the fields of a page in this machine's Chromium (left empty: the case runs below, on CI too): rare, so while they are
   // empty they wait in a folded group the keyboard opens
-  const rare = page.getByText('Rare fields (6, empty)', { exact: true });
+  const rare = page.getByText('Rare fields (7, empty)', { exact: true });
   await expect(page.getByRole('textbox', { name: 'Picked folder' })).toBeHidden();
   await rare.focus();
   await page.keyboard.press('Enter');
@@ -535,6 +535,14 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   await expect(page.getByRole('textbox', { name: 'Picked folder' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Device' }).locator('option')).toHaveText(['—', 'android']);
   await expect(page.getByRole('combobox', { name: 'Clipboard' }).locator('option')).toHaveText(['—', 'real']);
+  // the touch screen does not go with a device: the core says so at the field; without a choice both go
+  const touch = page.getByRole('combobox', { name: 'Touch screen' });
+  await touch.selectOption('yes');
+  await page.getByRole('combobox', { name: 'Device' }).selectOption('android');
+  await expect(touch).toHaveAccessibleDescription(/does not go with device/, ENGINE);
+  await page.getByRole('combobox', { name: 'Device' }).selectOption('—');
+  await expect(touch).toHaveAttribute('aria-invalid', 'false', ENGINE);
+  await touch.selectOption('—');
   // the native host is a name and a path; the core says it goes only with an extension, at the field, and a name that
   // breaks Chromium's rule at the name; emptied, it goes
   const hostName = page.getByRole('textbox', { name: 'Name of the host', exact: true });
@@ -585,6 +593,7 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
     steps: [{ open: `${origin()}/` }, { expect: 'document.title !== ""' }],
   });
   expect(made).not.toHaveProperty('app');
+  expect(made).not.toHaveProperty('touch');
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);

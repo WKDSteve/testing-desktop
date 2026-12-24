@@ -375,7 +375,7 @@ the criteria for a person and the manual steps (one per line) and the notes. An 
 a field of another engine shows while the file has it, so that it can be taken out. The core marks a field that does
 not fit the engine, as `testing sheets run` would refuse it. A browser case also has the fields that need this
 machine's Chromium: the extension, its native messaging host (a name and the program, which go only with an
-extension), camera, microphone and screen, the picked folder and the device; a case that runs steps has the real
+extension), camera, microphone and screen, a touch screen (for the step `tap`), the picked folder and the device; a case that runs steps has the real
 clipboard. These rare fields wait in **Rare fields** inside the head while they are empty and the core finds nothing
 at them, so the table of steps is not pushed down; a filled or marked one always shows.
 **Save** writes the case (a case with problems is saved too, and says how many it has), **Discard changes** reads it

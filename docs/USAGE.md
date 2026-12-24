@@ -217,8 +217,9 @@ Each finding of the last run of a repository has **Make a task…**. It makes an
 `tasks.new`: "make a task from this finding", with the repository and its area, the commit, the place, the run, the
 excerpt and the command to reproduce) and puts it on the clipboard; the line beside the button says beforehand that it
 replaces what you copied last. What travels is cut and scrubbed a second time after the engine: the excerpt ends after
-2000 characters, the folder of a person becomes `~`, and the value of a variable whose name says key, token or
-password, or a token by its shape, becomes a placeholder.
+2000 characters, the folder of a person becomes `~`, the value of a variable whose name says key, token or
+password, a token by its shape, and the name and password in an address (`https://name:word@host`) become a
+placeholder.
 
 On the hub's page of the PC the hub then opens tasks-desktop at **Paste an intent** (`tasks-desktop open --intent`):
 press Ctrl+V there and choose *Check*, and the form of the new task opens filled in. tasks-desktop writes the task when

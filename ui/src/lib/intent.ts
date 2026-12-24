@@ -18,6 +18,9 @@ const SECRET_VALUE = /\b([A-Z][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|KEY|AUTH
 // A token by its shape, wherever it stands: of GitHub, of an API (`sk-`), of AWS, and what follows `Bearer`.
 const TOKEN_SHAPE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/g;
 const BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/g;
+// The name and password in an address (`https://name:word@host`, also a token alone before the `@`): what stands
+// between `://` and the `@` of the host. Not past a `/`, a space or a quote, so a path with an `@` stays.
+const URL_LOGIN = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@"'<>]+@/gi;
 // The folder of a person: `C:\Users\name`, `/home/name`, `/Users/name`.
 const HOME_WINDOWS = /\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'<>|:*?]+/g;
 const HOME_UNIX = /(^|[^A-Za-z0-9_.~/-])\/(?:home|Users)\/[^/\s"']+/g;
@@ -32,6 +35,7 @@ export function scrubbed(text: string): string {
     .replace(SECRET_VALUE, '$1$2<redacted>')
     .replace(TOKEN_SHAPE, '<token>')
     .replace(BEARER, '$1<token>')
+    .replace(URL_LOGIN, '$1<login>@')
     .replace(HOME_WINDOWS, '~')
     .replace(HOME_UNIX, '$1~');
 }

@@ -75,6 +75,17 @@ describe('what is handed over of an excerpt', () => {
     expect(scrubbed('expected 3, got 2')).toBe('expected 3, got 2');
   });
 
+  it('takes the name and password out of an address, and leaves an address without them alone', () => {
+    // invented: no such host, name or word
+    const word = ['hun', 'ter', '2'].join('');
+    expect(scrubbed(`fatal: unable to access 'https://erika:${word}@git.example.test/a/b.git/': 403`)).toBe("fatal: unable to access 'https://<login>@git.example.test/a/b.git/': 403");
+    expect(scrubbed(`remote ssh://deploy@host.example.test:22/x and postgres://app:${word}@db.example.test:5432/main`)).toBe('remote ssh://<login>@host.example.test:22/x and postgres://<login>@db.example.test:5432/main');
+    expect(scrubbed(`HTTPS://x-access-token:${word}@example.test`)).not.toContain(word);
+    for (const plain of ['https://example.test/a@b/c', 'see https://example.test/path?to=me@example.test', 'mail erika@example.test about it', 'http://127.0.0.1:17615/#pair=00ff']) {
+      expect(scrubbed(plain)).toBe(plain);
+    }
+  });
+
   it('is what the intent carries, in every text of the finding, and cut to its length', () => {
     const text = taskIntent(finding({ excerpt: NOISY, repro: 'TOKEN=' + TOKEN + ' testing . --file TESTS/x_spec.lua', title: 'fail: /home/erika/x' })) ?? '';
     for (const secret of ['erika', TOKEN, 'hunter2']) expect(text).not.toContain(secret);

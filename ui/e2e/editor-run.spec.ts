@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from './fixture';
 import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
@@ -13,7 +14,7 @@ import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 test.use({ locale: 'en-US' });
 test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });
 
-const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
+const state = (): { token: string; root: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; root: string };
 
 async function watch(page: Page): Promise<{ errors: string[]; foreign: string[] }> {
   const errors: string[] = [];
@@ -84,6 +85,46 @@ test('a test case runs from the editor: a breakpoint stops it, each step shows w
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
+});
+
+// hostile.nvim has no folder TESTS/cases: the first case made in the editor makes it, and runs there.
+test('the first test case of a repository without TESTS/cases is made in the editor and runs there', async ({ page }) => {
+  const seen = await watch(page);
+  const tests = join(state().root, 'repos', 'hostile.nvim', 'TESTS');
+  const cases = join(tests, 'cases');
+  // the Neovim of an rpc case starts with this file: a plugin has it, the repositories of the tests do not
+  const init = join(tests, 'minimal_init.lua');
+  expect(existsSync(cases)).toBe(false);
+  mkdirSync(tests, { recursive: true });
+  writeFileSync(init, '-- the child editor of the cases of hostile.nvim\n');
+  try {
+    await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'hostile.nvim' }).click();
+    await page.getByRole('button', { name: 'Edit test cases' }).click(ENGINE);
+    await expect(page.getByRole('tree')).toBeVisible(ENGINE);
+    await page.getByRole('button', { name: 'New test case' }).click();
+    await page.getByRole('textbox', { name: /^Id/ }).fill('first');
+    await page.getByRole('combobox', { name: 'Engine' }).selectOption('rpc');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(page.locator('section.editor > [role="status"]')).toContainText('first.case.json created.', ENGINE);
+    expect(existsSync(join(cases, 'first.case.json'))).toBe(true);
+
+    await page.getByRole('combobox', { name: 'Action of a new step' }).selectOption('expect', ENGINE);
+    await page.getByRole('button', { name: 'Add step' }).click();
+    await page.getByRole('textbox', { name: 'Target of step 1' }).fill('1 + 1 == 2');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const run = page.getByRole('button', { name: 'Run', exact: true });
+    await expect(run).toBeEnabled(ENGINE);
+    await run.click();
+    await expect(runLine(page)).toContainText('finished: pass', ENGINE);
+    await expect(rowHead(page, 1)).toContainText('pass');
+  } finally {
+    rmSync(cases, { recursive: true, force: true });
+    rmSync(init, { force: true });
+  }
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
 });
 
 // all.list.json of alpha.nvim runs green.case.json, then count.case.json, through `testing sheets run --list`.

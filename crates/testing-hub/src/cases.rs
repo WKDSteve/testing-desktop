@@ -443,10 +443,44 @@ fn write_one(
         return Ok(Wrote::Changed(now));
     }
     std::fs::create_dir_all(dir)?;
-    replace(&path, text.as_bytes(), |tmp, bytes| {
-        std::fs::write(tmp, bytes)
-    })?;
+    if !put(&path, was.is_none(), text.as_bytes())? {
+        let now = match place(&path)? {
+            Place::File(_, sum) => Some(sum),
+            Place::Missing | Place::Other => None,
+        };
+        return Ok(Wrote::Changed(now));
+    }
     Ok(Wrote::Done(digest(text.as_bytes()), loaded.problems))
+}
+
+/// Put `bytes` at `path`. As a `new` file it is only ever made, never put over one that is there: another program may
+/// have made it since the hub looked. `false` when one is there; it stays as it is.
+fn put(path: &Path, new: bool, bytes: &[u8]) -> std::io::Result<bool> {
+    use std::io::Write as _;
+    if !new {
+        replace(path, bytes, |tmp, bytes| std::fs::write(tmp, bytes))?;
+        return Ok(true);
+    }
+    match create(path, |file| file.write_all(bytes)) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Make the file `path`, which must not be there, and let `write` fill it. When that fails the file goes again: it is
+/// the one made here.
+fn create(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let mut file = std::fs::File::create_new(path)?;
+    let done = write(&mut file);
+    drop(file);
+    if done.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    done
 }
 
 /// Put `bytes` at `path` through a file of its own next to it, renamed over it: a reader never sees half a file.
@@ -894,20 +928,23 @@ fn rename_one(dir: &Path, name: &str, was: &str, to: &str) -> std::io::Result<Mo
     } else {
         !matches!(place(&new_path)?, Place::Missing)
     };
-    if taken {
-        return Ok(Moved::Refused(
+    let is_taken = || {
+        Moved::Refused(
             StatusCode::CONFLICT,
             "taken",
             "a file of that name is there already",
-        ));
+        )
+    };
+    if taken {
+        return Ok(is_taken());
     }
     if case_only {
         std::fs::rename(&path, &new_path)?;
     }
     let text = canonical::encode(first.doc.as_ref().unwrap_or(&Map::new()), &catalog);
-    replace(&new_path, text.as_bytes(), |tmp, bytes| {
-        std::fs::write(tmp, bytes)
-    })?;
+    if !put(&new_path, !case_only, text.as_bytes())? {
+        return Ok(is_taken());
+    }
     let mut along = Vec::new();
     for change in rest {
         match &change.doc {
@@ -1154,6 +1191,36 @@ mod tests {
         replace(&path, b"after", |tmp, bytes| std::fs::write(tmp, bytes)).unwrap();
         assert_eq!(names_in(&dir), ["a.case.json"]);
         assert_eq!(std::fs::read(&path).unwrap(), b"after");
+    }
+
+    #[test]
+    fn a_new_file_is_never_put_over_one_that_came_since_the_hub_looked() {
+        let scratch = appkit_scratch::Scratch::new("cases-put");
+        let dir = scratch.join("cases");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.case.json");
+        assert!(put(&path, true, b"mine").unwrap());
+        assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+        // another program's file, made after the hub found none
+        std::fs::write(&path, b"theirs").unwrap();
+        assert!(!put(&path, true, b"mine").unwrap());
+        assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
+        // a file the page read is replaced, as before
+        assert!(put(&path, false, b"mine").unwrap());
+        assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+        assert_eq!(names_in(&dir), ["a.case.json"]);
+    }
+
+    #[test]
+    fn a_new_file_that_cannot_be_filled_does_not_stay() {
+        let scratch = appkit_scratch::Scratch::new("cases-create");
+        let dir = scratch.join("cases");
+        std::fs::create_dir_all(&dir).unwrap();
+        let failed = create(&dir.join("a.case.json"), |_| {
+            Err(std::io::Error::other("disk full"))
+        });
+        assert_eq!(failed.unwrap_err().to_string(), "disk full");
+        assert!(names_in(&dir).is_empty());
     }
 
     #[test]

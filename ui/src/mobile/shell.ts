@@ -29,6 +29,23 @@ export interface PushStatus {
   subscribed: boolean;
 }
 
+/** Where the update of the app stands (`UpdateState` of mobile/src/update.rs). */
+export interface UpdateState {
+  /** An installed app that can update itself. */
+  supported: boolean;
+  version: string;
+  build: number | null;
+  /** Look by itself when the app opens. */
+  auto: boolean;
+  /** The one notice about that was shown. */
+  told: boolean;
+  found: { version: string | null; build: number | null; bytes: number } | null;
+  loading: boolean;
+  /** How many bytes of the package are there. */
+  seen: number;
+  loaded: boolean;
+}
+
 /** A refusal of the shell, as a word; anything else is `failed`. */
 export class ShellError extends Error {
   constructor(readonly kind: string) {
@@ -61,6 +78,25 @@ function phoneState(v: unknown): PhoneState {
 function pushStatus(v: unknown): PushStatus {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
   return { distributor: o['distributor'] === true, notices: o['notices'] === true, subscribed: o['subscribed'] === true };
+}
+
+function updateState(v: unknown): UpdateState {
+  const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  const version = (x: unknown): string | null => (typeof x === 'string' && /^[0-9A-Za-z._+-]{1,40}$/.test(x) ? x : null);
+  const count = (x: unknown): number | null => (typeof x === 'number' && Number.isSafeInteger(x) && x >= 0 ? x : null);
+  const found = (typeof o['found'] === 'object' && o['found'] !== null ? o['found'] : null) as Record<string, unknown> | null;
+  const bytes = found && count(found['bytes']);
+  return {
+    supported: o['supported'] === true,
+    version: version(o['version']) ?? '',
+    build: count(o['build']),
+    auto: o['auto'] === true,
+    told: o['told'] === true,
+    found: found && bytes ? { version: version(found['version']), build: count(found['build']), bytes } : null,
+    loading: o['loading'] === true,
+    seen: count(o['seen']) ?? 0,
+    loaded: o['loaded'] === true,
+  };
 }
 
 /** The commands of the shell, typed and checked. */
@@ -129,6 +165,44 @@ export class Shell {
     const text = await this.call('vault_read', { path });
     if (typeof text !== 'string') throw new ShellError('failed');
     return text;
+  }
+
+  async updateState(): Promise<UpdateState> {
+    return updateState(await this.call('update_state'));
+  }
+
+  /** The app was opened: the shell looks for a new version when that is switched on and due. */
+  async updateOpened(): Promise<UpdateState> {
+    return updateState(await this.call('update_opened'));
+  }
+
+  async updateAuto(on: boolean): Promise<UpdateState> {
+    return updateState(await this.call('update_auto', { on }));
+  }
+
+  async updateTold(): Promise<void> {
+    await this.call('update_told');
+  }
+
+  async updateLook(): Promise<UpdateState> {
+    return updateState(await this.call('update_look'));
+  }
+
+  /** Answers when the package is loaded and checked; `updateState` says meanwhile how far it is. */
+  async updateLoad(): Promise<UpdateState> {
+    return updateState(await this.call('update_load'));
+  }
+
+  async updateStop(): Promise<void> {
+    await this.call('update_stop');
+  }
+
+  async updateAllow(): Promise<UpdateState> {
+    return updateState(await this.call('update_allow'));
+  }
+
+  async updateInstall(): Promise<UpdateState> {
+    return updateState(await this.call('update_install'));
   }
 
   async pushStatus(): Promise<PushStatus> {

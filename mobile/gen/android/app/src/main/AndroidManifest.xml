@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The update from inside the app (mobile/src/update.rs): this app is in no store. The person allows it once in the
+         settings of Android, and Android asks again before every install. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Cache, kept pairing and keys go into no backup and no transfer to another phone (AND-04, MSEC-11): after a
          restore the app pairs again. -->

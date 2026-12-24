@@ -81,12 +81,13 @@ async function fakeShell(page: Page): Promise<void> {
 /**
  * The shell of a phone that is paired, over the golden documents: what it was asked to do is kept in `__asked`. A test
  * changes what the hub says with `__ci(state)` (the CI of beta.nvim) and `__dropped()` (the hub took the pairing back);
- * `phone_pair` pairs again.
+ * `phone_pair` pairs again. With `update` it is an app that can update itself; a load waits until the test sets
+ * `__loaded`.
  */
-async function pairedShell(page: Page): Promise<void> {
+async function pairedShell(page: Page, update?: Record<string, unknown>): Promise<void> {
   const doc = (name: string) => readFileSync(join(GOLDEN, `${name}.json`), 'utf8');
   await page.addInitScript(
-    (docs: { fleet: string; repo: string; findings: string }) => {
+    (docs: { fleet: string; repo: string; findings: string; update: Record<string, unknown> | null }) => {
       const nobody = { paired: false, way: null, hub: null, name: null, confirm: false, vault: false };
       const somebody = { paired: true, way: 'tunnel', hub: 'pc', name: 'Phone', confirm: true, vault: false };
       let state: Record<string, unknown> = somebody;
@@ -104,6 +105,26 @@ async function pairedShell(page: Page): Promise<void> {
       win['__TAURI_INTERNALS__'] = {
         invoke(cmd: string, args?: { request?: { path?: string } }): Promise<unknown> {
           const path = args?.request?.path ?? '';
+          const up = docs.update;
+          if (up && cmd.startsWith('update_')) {
+            if (cmd !== 'update_state') asked.push(cmd);
+            const now = () => Promise.resolve({ ...up });
+            if (cmd === 'update_auto') up['auto'] = (args as { on?: boolean }).on === true;
+            if (cmd === 'update_look') up['found'] = { version: '0.1.0', build: 100412, bytes: 12_400_000 };
+            if (cmd === 'update_allow') up['allowed'] = true;
+            if (cmd === 'update_load') {
+              if (!up['allowed']) return Promise.reject({ kind: 'not_allowed' });
+              Object.assign(up, { loading: true, seen: 3_100_000 });
+              return new Promise((done) => {
+                win['__loaded'] = () => {
+                  Object.assign(up, { loading: false, loaded: true, seen: 12_400_000 });
+                  done({ ...up });
+                };
+              });
+            }
+            if (cmd === 'update_install') return Promise.reject({ kind: 'cancelled' });
+            return now();
+          }
           switch (cmd) {
             case 'phone_state':
               return Promise.resolve(state);
@@ -129,11 +150,79 @@ async function pairedShell(page: Page): Promise<void> {
         },
       };
     },
-    { fleet: doc('fleet'), repo: doc('repo'), findings: doc('findings') },
+    { fleet: doc('fleet'), repo: doc('repo'), findings: doc('findings'), update: update ?? null },
   );
 }
 
 const askedOfShell = (page: Page) => page.evaluate(() => (window as unknown as { __asked: string[] }).__asked);
+
+const APP = { supported: true, version: '0.1.0', build: 100398, auto: false, told: false, found: null, loading: false, seen: 0, loaded: false };
+
+test('an update is looked for, loaded and installed, each by a tap; Android is asked before anything is loaded', async ({ page }, testInfo) => {
+  const shot = async (name: string) => testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+  await pairedShell(page, { ...APP, told: true });
+  await page.goto(`${origin}/`);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByText('testing mobil 0.1.0, build 100398')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Look for a new version by itself' })).not.toBeChecked();
+  const said = page.locator('.said');
+  const look = page.getByRole('button', { name: 'Look for a new version' });
+  await look.click();
+  await expect(page.getByText('There is a new version: 0.1.0, build 100412 (12.4 MB).')).toBeVisible();
+  await expect(look).toBeFocused();
+  await shot('update-found');
+  expect(await askedOfShell(page)).toEqual(['update_opened', 'update_look']);
+
+  await page.getByRole('button', { name: 'Load it' }).click();
+  await expect(said).toHaveText(/Android does not let testing install apps yet/);
+  const allow = page.getByRole('button', { name: 'Open the setting of Android' });
+  await expect(allow).toBeFocused();
+  await shot('update-allow');
+  await allow.click();
+  const load = page.getByRole('button', { name: 'Load it' });
+  await expect(load).toBeFocused();
+  await load.click();
+  await expect(page.getByRole('progressbar', { name: '3.1 of 12.4 MB loaded' })).toHaveJSProperty('value', 3_100_000);
+  await expect(page.getByRole('button', { name: 'Stop loading' })).toBeFocused();
+  await shot('update-loading');
+  await page.evaluate(() => (window as unknown as { __loaded: () => void }).__loaded());
+  const install = page.getByRole('button', { name: 'Install it' });
+  await expect(install).toBeFocused();
+  await expect(said).toHaveText(/Loaded and checked/);
+  await expect(page.getByText(/Android asks before it installs/)).toBeVisible();
+  for (const button of await page.locator('.settings button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
+  await shot('update-install');
+  await install.click();
+  // the person said no to Android: it can be tried again
+  await expect(install).toBeFocused();
+  expect((await askedOfShell(page)).filter((c) => c === 'update_install')).toHaveLength(1);
+});
+
+test('looking by itself is off and offered once; a version it found is said in a bar', async ({ page }, testInfo) => {
+  await pairedShell(page, { ...APP });
+  await page.goto(`${origin}/`);
+  const offer = page.getByRole('region', { name: 'About this app' });
+  await expect(offer).toContainText('It only looks');
+  await testInfo.attach('update-offer', { body: await page.screenshot(), contentType: 'image/png' });
+  await expect.poll(() => askedOfShell(page)).toEqual(['update_opened', 'update_told']);
+  await offer.getByRole('button', { name: 'Switch it on' }).click();
+  await expect(offer).toHaveCount(0);
+  const settings = page.getByRole('button', { name: 'Settings' });
+  await expect(settings).toBeFocused();
+  await settings.click();
+  await expect(page.getByRole('checkbox', { name: 'Look for a new version by itself' })).toBeChecked();
+
+  const other = await page.context().newPage();
+  await pairedShell(other, { ...APP, auto: true, told: true, found: { version: '0.1.0', build: 100412, bytes: 12_400_000 } });
+  await other.goto(`${origin}/`);
+  const bar = other.getByRole('region', { name: 'About this app' });
+  await expect(bar).toContainText('There is a new version of testing.');
+  await testInfo.attach('update-bar', { body: await other.screenshot(), contentType: 'image/png' });
+  await bar.getByRole('button', { name: 'Show it' }).click();
+  await expect(other.getByRole('heading', { name: 'About this app' })).toBeFocused();
+  await expect(bar).toHaveCount(0);
+  expect(await askedOfShell(other)).toEqual(['update_opened']);
+});
 
 test('unpairing asks in a box: the safe answer first, Esc keeps the pairing, the focus is never lost', async ({ page }, testInfo) => {
   await pairedShell(page);

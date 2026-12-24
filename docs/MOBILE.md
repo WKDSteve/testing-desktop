@@ -68,6 +68,25 @@ provider. A notice says that a main turned red and nothing more; the app shows w
 waits for notices, the hub reads the fleet every five minutes (the engine asks GitHub at most once a minute per
 repository).
 
+## A new version
+
+The app is in no store, so it updates itself from the development build on GitHub (the pre-release `android-dev`, see
+below). In the settings, or below the form of a phone that is not paired, "About this app" shows the installed version:
+
+1. "Look for a new version" reads the record of the published build. Newer is a higher version code, nothing else.
+2. "Load it" fetches the package, with its progress and a way to stop. The first time Android has to allow testing to
+   install apps: the app opens that setting, before it loads anything.
+3. The app checks that the file is this app, signed with the same key, and the version the record named. Anything else
+   is removed and said.
+4. "Install it" hands it to Android, which asks once more. The pairing stays.
+
+Nothing is loaded or installed without a tap. **Look for a new version by itself** is off at first; the app says once
+that it exists. Switched on, it looks when you open the app, at most once a day, and only says that there is a new
+version. A look is a plain download from github.com without any id; GitHub sees the address of the phone, as with every
+download.
+
+An app from before this function has no such button: install the first build that has it with `adb install -r`.
+
 ## Build (private machine only)
 
 The shell is `mobile/` (a Cargo project of its own, Tauri 2), the page the third entry of `ui/` (`main.mobile.ts`,

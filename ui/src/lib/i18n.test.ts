@@ -72,7 +72,7 @@ describe('the words of the page', () => {
     }) as Record<string, string>;
     const users = (file: string) => Object.keys(sources).filter((path) => (sources[path] ?? '').includes(`/${file}'`)).sort();
     expect(users('i18n-web')).toEqual(['../web/WebPage.svelte']);
-    expect(users('i18n-mobile')).toEqual(['../mobile/MobilePage.svelte', '../mobile/said.ts']);
+    expect(users('i18n-mobile')).toEqual(['../mobile/MobilePage.svelte', '../mobile/said.ts', '../mobile/update.svelte.ts']);
   });
 
   it('takes the words of the others into the start of the page as types only', () => {

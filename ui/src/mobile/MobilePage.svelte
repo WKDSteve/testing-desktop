@@ -17,6 +17,8 @@
   import { MobileReader } from './mobile-reader.svelte';
   import { PhoneSource, vaultFolder } from './phone-source';
   import { saidKey } from './said';
+  import UpdatePanel from './UpdatePanel.svelte';
+  import { UpdateModel } from './update.svelte';
   import { ShellError, type PhoneState, type PushStatus, type Shell } from './shell';
 
   let { shell, languages }: { shell: Shell; languages: readonly string[] } = $props();
@@ -38,6 +40,32 @@
   let askRerun = $state(false);
   let askUnpair = $state(false);
   let push = $state<PushStatus | null>(null);
+  // svelte-ignore state_referenced_locally (one shell for the life of the page)
+  const update = new UpdateModel(shell);
+  // The one notice that the app can look for a new version by itself, and the bar of a new version it found.
+  let offerAuto = $state(false);
+  let offered = false;
+  let hideFound = $state(false);
+  let settingsButton: HTMLElement | undefined = $state();
+  let aboutHeading: HTMLElement | undefined = $state();
+
+  /** The bar of the notice goes with its button: the focus moves to the settings, where all of it is. */
+  async function answerOffer(on: boolean): Promise<void> {
+    offerAuto = false;
+    settingsButton?.focus();
+    if (on) await update.setAuto(true);
+  }
+
+  async function showFound(): Promise<void> {
+    settings = true;
+    await tick();
+    aboutHeading?.focus();
+  }
+
+  function later(): void {
+    hideFound = true;
+    settingsButton?.focus();
+  }
 
   /** The words of a refusal of the shell or the hub, by its word; a word without words of its own says it failed. */
   function said(prefix: 'mobile.err' | 'mobile.rerun', error: unknown): string {
@@ -69,6 +97,7 @@
   $effect(() => {
     untrack(() => {
       void shell.state().then(open, () => (notice = t('mobile.err.failed')));
+      void update.open();
     });
     return () => reader?.stop();
   });
@@ -91,6 +120,20 @@
       if (reader.machinesView) void reader.readMachines();
     }
   }
+
+  // Said once, on the first page with something to read: the pairing page has enough to say.
+  $effect(() => {
+    const info = update.info;
+    if (info?.supported && !info.told && phone !== null && (phone.paired || phone.vault)) {
+      untrack(() => {
+        // once, also when the shell could not keep that it was shown
+        if (offered) return;
+        offered = true;
+        offerAuto = true;
+        void update.told();
+      });
+    }
+  });
 
   async function scan(): Promise<void> {
     notice = null;
@@ -277,6 +320,8 @@
       </form>
       <h2>{t('mobile.pair.vault')}</h2>
       <button type="button" class="big" onclick={pickVault}>{t('mobile.pair.vault_go')}</button>
+      <!-- Also without a pairing: a hub that no longer takes this version refuses exactly that. -->
+      <UpdatePanel {update} {t} lang={langOf(languages)} />
     </section>
   {:else}
     <header class="bar">
@@ -293,7 +338,7 @@
         <button type="button" class="text" onclick={() => reader?.showMachines()}>{t('menu.machines')}</button>
       {/if}
       <button type="button" class="icon" onclick={() => reader?.reload()} aria-label={t('mobile.reload')}>⟳</button>
-      <button type="button" class="icon" onclick={() => (settings = !settings)} aria-label={t('mobile.settings')} aria-expanded={settings}>⚙</button>
+      <button type="button" class="icon" onclick={() => (settings = !settings)} aria-label={t('mobile.settings')} aria-expanded={settings} bind:this={settingsButton}>⚙</button>
     </header>
 
     {#if settings}
@@ -316,6 +361,25 @@
         {#if phone.vault}
           <button type="button" class="big" onclick={vaultOff}>{t('mobile.vault.off')}</button>
         {/if}
+        <UpdatePanel {update} {t} lang={langOf(languages)} bind:heading={aboutHeading} />
+      </section>
+    {/if}
+
+    {#if offerAuto}
+      <section class="offer" aria-label={t('mobile.update.heading')}>
+        <p>{t('mobile.update.offer')}</p>
+        <div class="answers">
+          <button type="button" class="text" onclick={() => void answerOffer(true)}>{t('mobile.update.offer_yes')}</button>
+          <button type="button" class="text" onclick={() => void answerOffer(false)}>{t('mobile.update.offer_no')}</button>
+        </div>
+      </section>
+    {:else if update.info?.found && !settings && !hideFound}
+      <section class="offer" aria-label={t('mobile.update.heading')}>
+        <p>{t('mobile.update.waiting')}</p>
+        <div class="answers">
+          <button type="button" class="text" onclick={() => void showFound()}>{t('mobile.update.show')}</button>
+          <button type="button" class="text" onclick={later}>{t('mobile.update.later')}</button>
+        </div>
       </section>
     {/if}
 
@@ -449,7 +513,13 @@
     min-block-size: 24px;
     margin-inline-end: 0.5rem;
   }
+  .answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
   .settings,
+  .offer,
   .rerun {
     border: 1px solid var(--line);
     border-radius: var(--radius);

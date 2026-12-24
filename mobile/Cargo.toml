@@ -43,7 +43,11 @@ tauri-plugin-appkit = { version = "0.0.0", git = "https://github.com/WKDSteve/ap
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.12", default-features = false, features = ["wry", "compression"] }
-tokio = { version = "1", default-features = false, features = ["sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
+
+[dev-dependencies]
+# The checksums of the fake release in the tests of the update.
+sha2 = "0.11"
 
 [profile.release]
 codegen-units = 1

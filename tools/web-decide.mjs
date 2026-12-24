@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Whether web.yml publishes a commit to testing-web after a CI run (the job `decide`):
 //
-//   node tools/web-decide.mjs --sha=<commit> --subject=<subject of the last commit of testing-web>
+//   node tools/web-decide.mjs --sha=<commit> --subject=<subject of the last commit of testing.html>
 //                             [--green=<ids>] [--main=<ref>] [--repo=<dir>]
 //
 // Prints `sha=<the commit to build>` and `go=true` or `go=false` (for $GITHUB_OUTPUT) and, on stderr, why.

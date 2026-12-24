@@ -202,6 +202,12 @@ describe('the workflow that publishes the page', () => {
     expect(workflow).toContain('node tools/web-decide.mjs');
   });
 
+  it('reads the published commit from the last commit of the page, not of the repository (its README has commits too)', () => {
+    const published = workflow.slice(workflow.indexOf('- id: published'), workflow.indexOf('- id: green'));
+    expect(published).toContain('log -1 --format=%s HEAD -- testing.html');
+    expect(published).not.toMatch(/--depth/);
+  });
+
   it('holds no secret, and pins its actions by commit', () => {
     expect(workflow).not.toMatch(/secrets\.|GITHUB_TOKEN/);
     for (const [, ref] of workflow.matchAll(/uses:\s*\S+@(\S+)/g)) expect(ref).toMatch(/^[0-9a-f]{40}$/);

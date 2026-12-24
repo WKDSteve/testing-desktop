@@ -63,14 +63,16 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
-      # The subject of the last commit of testing-web names the commit it was built from (the publishing step below). Read in
-      # a step of its own: a git error fails it (an assignment keeps the exit code of its $(...); an argument would not).
+      # The subject of the last commit of testing.html names the commit it was built from (the publishing step below). Not
+      # the last commit of testing-web: one of its README names none, and every page would then count as unknown and be
+      # built again. The clone holds no file contents (the pages are megabytes). Read in a step of its own: a git error fails it (an assignment keeps the exit code of its $(...); an argument would not).
       - id: published
         if: ${{ github.event_name == 'workflow_run' }}
         run: |
-          last="$(git ls-remote https://github.com/WKDSteve/testing-web HEAD | cut -f1)"
-          git fetch --quiet --depth=1 https://github.com/WKDSteve/testing-web "$last"
-          subject="$(git log -1 --format=%s FETCH_HEAD)"
+          history="$RUNNER_TEMP/testing-web-history"
+          rm -rf "$history"
+          git clone --quiet --bare --single-branch --filter=blob:none https://github.com/WKDSteve/testing-web "$history"
+          subject="$(git -C "$history" log -1 --format=%s HEAD -- testing.html)"
           echo "subject=$subject" >> "$GITHUB_OUTPUT"
       # The commits of main whose CI run is green. A concurrency group holds one waiting run, and a run that starts
       # waiting replaces it: when the CI run of an older commit ends after that of a newer one, the newer one's web run is

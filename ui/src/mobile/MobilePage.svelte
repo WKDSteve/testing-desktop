@@ -4,9 +4,10 @@
   // (MUI-05, MOB-09). A red run can be started again, confirmed twice: here, and on the phone by its lock (MUI-01,
   // MOB-03). Notices of a red main are switched on in the settings (UnifiedPush; MOB-09 when there is none).
   import { nextStep, WAY_ABILITIES } from 'appkit-ui/mobile';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { formatsOf, setFormats } from '../lib/format';
   import { langOf, textsOf, type Key } from '../lib/i18n';
+  import Confirm from '../views/Confirm.svelte';
   import Detail from '../views/Detail.svelte';
   import Machines from '../views/Machines.svelte';
   import Overview from '../views/Overview.svelte';
@@ -31,6 +32,7 @@
   // What is wrong with the pairing link, said next to the field (the notice at the foot of the page is for the rest).
   let linkProblem = $state<string | null>(null);
   let linkField: HTMLInputElement | undefined = $state();
+  let pairHeading: HTMLElement | undefined = $state();
   let settings = $state(false);
   let askRerun = $state(false);
   let askUnpair = $state(false);
@@ -137,11 +139,15 @@
     await open(await shell.vaultOff());
   }
 
-  async function unpair(): Promise<void> {
+  async function unpair(yes: boolean): Promise<void> {
     askUnpair = false;
+    if (!yes) return;
     settings = false;
     try {
       await open(await shell.forget());
+      // the button that asked is gone with the pairing: the page that is there now has the focus
+      await tick();
+      pairHeading?.focus();
     } catch (error) {
       notice = said('mobile.err', error);
     }
@@ -152,8 +158,9 @@
   const red = $derived(['failure', 'cancelled', 'no_runner'].includes(openRow?.ci_remote?.state ?? ''));
   const canRerun = $derived(phone !== null && phone.way !== null && WAY_ABILITIES[phone.way].trigger && !phone.vault);
 
-  async function rerun(): Promise<void> {
+  async function rerun(yes: boolean): Promise<void> {
     askRerun = false;
+    if (!yes) return;
     const key = reader?.openKey;
     if (!key || busy) return;
     busy = true;
@@ -227,7 +234,7 @@
     <p class="state" role="status">{t('mobile.loading')}</p>
   {:else if !phone.paired && !phone.vault}
     <section class="pair" aria-labelledby="pair-h">
-      <h1 id="pair-h">{t('mobile.pair.heading')}</h1>
+      <h1 id="pair-h" tabindex="-1" bind:this={pairHeading}>{t('mobile.pair.heading')}</h1>
       <p>{t('mobile.pair.intro')}</p>
       <button type="button" class="big" onclick={scan}>{t('mobile.pair.scan')}</button>
       <form onsubmit={pair} novalidate>
@@ -302,11 +309,14 @@
     {/if}
 
     {#if askUnpair}
-      <div class="ask" role="alertdialog" aria-labelledby="unpair-q">
-        <p id="unpair-q">{t('mobile.unpair.ask')}</p>
-        <button type="button" class="big danger" onclick={unpair}>{t('mobile.unpair.yes')}</button>
-        <button type="button" class="big" onclick={() => (askUnpair = false)}>{t('mobile.rerun.no')}</button>
-      </div>
+      <Confirm
+        heading={t('mobile.unpair.heading')}
+        what={t('mobile.unpair.ask')}
+        yes={t('mobile.unpair.yes')}
+        no={t('mobile.rerun.no')}
+        danger
+        onanswer={(yes) => void unpair(yes)}
+      />
     {/if}
 
     {#if reader}
@@ -319,14 +329,18 @@
           <div class="rerun">
             {#if !phone.confirm}
               <p>{t('mobile.rerun.no_confirm')}</p>
-            {:else if askRerun}
-              <div role="alertdialog" aria-labelledby="rerun-q">
-                <p id="rerun-q">{t('mobile.rerun.ask', { repo: openRow?.name ?? '' })}</p>
-                <button type="button" class="big primary" disabled={busy} onclick={rerun}>{t('mobile.rerun.yes')}</button>
-                <button type="button" class="big" onclick={() => (askRerun = false)}>{t('mobile.rerun.no')}</button>
-              </div>
             {:else}
-              <button type="button" class="big" onclick={() => (askRerun = true)}>{t('mobile.rerun.button')}</button>
+              <!-- It stays under the question and while the hub answers: the focus comes back to it. -->
+              <button type="button" class="big" aria-busy={busy} onclick={() => (askRerun = !busy)}>{t('mobile.rerun.button')}</button>
+              {#if askRerun}
+                <Confirm
+                  heading={t('mobile.rerun.heading')}
+                  what={t('mobile.rerun.ask', { repo: openRow?.name ?? '' })}
+                  yes={t('mobile.rerun.yes')}
+                  no={t('mobile.rerun.no')}
+                  onanswer={(yes) => void rerun(yes)}
+                />
+              {/if}
             {/if}
           </div>
         {/if}
@@ -425,7 +439,6 @@
     margin-inline-end: 0.5rem;
   }
   .settings,
-  .ask,
   .rerun {
     border: 1px solid var(--line);
     border-radius: var(--radius);

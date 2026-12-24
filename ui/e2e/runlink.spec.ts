@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixture';
 import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
+import { focusOutside } from './focus';
 import { STATE } from './global';
 import { origin, pairingLink } from './hub';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
@@ -54,7 +55,7 @@ test('a link pairs the tab, asks whether to run the spec files it names, and run
   const key = await alphaKey(page);
   // the link as `open --run <key> --file alpha` opens it: the pairing code first, the run after it
   await page.goto(`${pairingLink(state().config)}&run=${key}&file=alpha`);
-  const question = page.getByRole('dialog', { name: 'Start a run?' });
+  const question = page.getByRole('alertdialog', { name: 'Start a run?', description: /^A link asks to run / });
   await expect(question).toBeVisible(ENGINE);
   await expect(question).toContainText('A link asks to run the spec files of alpha.nvim whose name holds "alpha".');
   // the code and the run left the address; nothing was started by the link
@@ -64,6 +65,7 @@ test('a link pairs the tab, asks whether to run the spec files it names, and run
   expect(seen.starts).toEqual([]);
   // the safe answer has the focus
   await expect(page.getByRole('button', { name: 'Do not start' })).toBeFocused();
+  expect(await focusOutside(page, 'dialog[open]')).toEqual([]);
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await expectAccessible(page, `run offer (${colorScheme})`);
@@ -90,7 +92,7 @@ test('a run a link asks for is dropped with "Do not start" and with Esc, and not
   const key = await alphaKey(page);
   await withSession(page);
   await page.goto(`/#run=${key}`);
-  const question = page.getByRole('dialog', { name: 'Start a run?' });
+  const question = page.getByRole('alertdialog', { name: 'Start a run?', description: /^A link asks to run / });
   await expect(question).toContainText('A link asks to run the suite of alpha.nvim.', ENGINE);
   await page.getByRole('button', { name: 'Do not start' }).click();
   await expect(question).toHaveCount(0);

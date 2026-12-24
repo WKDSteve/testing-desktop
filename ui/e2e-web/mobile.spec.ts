@@ -4,6 +4,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from './load-guard';
 import type { Page } from '@playwright/test';
+import { focusOutside } from '../e2e/focus';
 import { exportFiles } from './page';
 
 // The page of testing mobil in a phone's window: the built page (dist-mobile) is served from a folder, and the shell of
@@ -14,6 +15,7 @@ test.use({ locale: 'en-US', viewport: { width: 390, height: 844 }, hasTouch: tru
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(here, '..', 'dist-mobile');
+const GOLDEN = resolve(here, '..', '..', 'crates', 'testing-hub', 'tests', 'fixtures', 'golden');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
 let server: Server;
@@ -75,6 +77,92 @@ async function fakeShell(page: Page): Promise<void> {
     };
   }, exportFiles());
 }
+
+/** The shell of a phone that is paired, over the golden documents: what it was asked to do is kept in `__asked`. */
+async function pairedShell(page: Page): Promise<void> {
+  const doc = (name: string) => readFileSync(join(GOLDEN, `${name}.json`), 'utf8');
+  await page.addInitScript(
+    (docs: { fleet: string; repo: string; findings: string }) => {
+      const nobody = { paired: false, way: null, hub: null, name: null, confirm: false, vault: false };
+      let state: Record<string, unknown> = { paired: true, way: 'tunnel', hub: 'pc', name: 'Phone', confirm: true, vault: false };
+      const win = window as unknown as Record<string, unknown>;
+      const asked: string[] = [];
+      win['__asked'] = asked;
+      const answer = (status: number, body: string) => ({ status, contentType: 'application/json', etag: null, body, keptAt: null });
+      win['__TAURI_INTERNALS__'] = {
+        invoke(cmd: string, args?: { request?: { path?: string } }): Promise<unknown> {
+          const path = args?.request?.path ?? '';
+          switch (cmd) {
+            case 'phone_state':
+              return Promise.resolve(state);
+            case 'phone_forget':
+              asked.push(cmd);
+              state = nobody;
+              return Promise.resolve(state);
+            case 'link_trigger':
+              asked.push(`${cmd} ${path}`);
+              return Promise.resolve({ status: 202, body: '{}' });
+            case 'link_fetch':
+              if (path.startsWith('/api/testing/fleet')) return Promise.resolve(answer(200, docs.fleet));
+              if (path.startsWith('/api/testing/repo?')) return Promise.resolve(answer(200, docs.repo));
+              if (path.startsWith('/api/testing/finding')) return Promise.resolve(answer(200, docs.findings));
+              return Promise.resolve(answer(404, '{"error":{"code":"not_found","message":"not here"}}'));
+            default:
+              return Promise.reject({ kind: 'failed' });
+          }
+        },
+      };
+    },
+    { fleet: doc('fleet'), repo: doc('repo'), findings: doc('findings') },
+  );
+}
+
+const askedOfShell = (page: Page) => page.evaluate(() => (window as unknown as { __asked: string[] }).__asked);
+
+test('unpairing asks in a box: the safe answer first, Esc keeps the pairing, the focus is never lost', async ({ page }, testInfo) => {
+  await pairedShell(page);
+  await page.goto(`${origin}/`);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const unpair = page.getByRole('button', { name: 'Unpair this phone' });
+  const box = page.getByRole('alertdialog', { name: 'Unpair this phone?', description: /^Remove the pairing/ });
+  await unpair.click();
+  await expect(box.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await testInfo.attach('unpair', { body: await page.screenshot(), contentType: 'image/png' });
+  // a finger's size, also in the box
+  for (const button of await box.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  expect(await focusOutside(page, 'dialog[open]')).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(unpair).toBeFocused();
+  expect(await askedOfShell(page)).toEqual([]);
+
+  await unpair.click();
+  await box.getByRole('button', { name: 'Unpair', exact: true }).click();
+  // the button that asked is gone: the page to pair has the focus
+  await expect(page.locator('#pair-h')).toBeFocused();
+  expect(await askedOfShell(page)).toEqual(['phone_forget']);
+});
+
+test('starting the failed jobs again asks in a box, and the focus comes back to its button', async ({ page }) => {
+  await pairedShell(page);
+  await page.goto(`${origin}/`);
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  const again = page.getByRole('button', { name: 'Start the failed jobs again' });
+  const box = page.getByRole('alertdialog', { name: 'Start the failed jobs again?', description: /beta\.nvim/ });
+  await again.click();
+  await expect(box.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  expect(await focusOutside(page, 'dialog[open]')).toEqual([]);
+  await box.getByRole('button', { name: 'Cancel' }).click();
+  await expect(box).toHaveCount(0);
+  await expect(again).toBeFocused();
+  expect(await askedOfShell(page)).toEqual([]);
+
+  await again.click();
+  await box.getByRole('button', { name: 'Start them again' }).click();
+  await expect(page.locator('.notice')).toHaveText(/Started again/);
+  await expect(again).toBeFocused();
+  expect(await askedOfShell(page)).toEqual(['link_trigger /api/testing/ci-rerun']);
+});
 
 test('the pairing form: usable while empty, says what is wrong at the field, waits with the same words', async ({ page }) => {
   await fakeShell(page);

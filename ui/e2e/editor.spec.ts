@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from './fixture';
+import { focusOutside } from './focus';
 import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
@@ -145,8 +146,18 @@ test('a new case, a rename with F2, a move in a list and a delete are files the 
   // Delete asks first; Escape keeps the file, the button deletes it
   await item(page, /^buy/).first().focus();
   await page.keyboard.press('Delete');
-  await expect(page.getByText('Delete buy.case.json?')).toBeVisible();
+  const asked = page.getByRole('alertdialog', { name: 'Delete buy.case.json?', description: /what was not is gone/ });
+  await expect(asked).toBeVisible();
+  // the safe answer has the focus, so Enter keeps the file
+  await expect(asked.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  expect(await focusOutside(page, 'dialog[open]')).toEqual([]);
   await page.keyboard.press('Escape');
+  await expect(asked).toHaveCount(0);
+  await expect(item(page, /^buy/).first()).toBeFocused();
+  await page.keyboard.press('Delete');
+  await expect(asked.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(asked).toHaveCount(0);
   await expect(item(page, /^buy/).first()).toBeFocused();
   expect(names()).toContain('buy.case.json');
   await page.keyboard.press('Delete');

@@ -15,6 +15,7 @@
   import '../lib/i18n-editor';
   import { shown } from '../lib/model';
   import CaseFile from './CaseFile.svelte';
+  import Confirm from './Confirm.svelte';
 
   // `app`: the hub's page. The web variant has none: it names the folder (`name`) and says where the way back goes (`leave`).
   let {
@@ -55,7 +56,8 @@
     treeEl?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus();
   }
 
-  // The form above the tree: a new file, a rename or a delete to confirm. It hands the focus back when it closes.
+  // The form above the tree: a new file or a rename. It hands the focus back when it closes. A delete is asked in a box
+  // of its own (Confirm.svelte), where Enter keeps the file.
   type Pending =
     | { kind: 'create'; holds: FileKind }
     | { kind: 'rename'; file: string }
@@ -81,7 +83,7 @@
     // the engines a case can have are the catalog's: read once, the list offers them as soon as it is there
     if (next.kind === 'create') void editor.catalogFor(formEngine);
     await tick();
-    formEl?.querySelector<HTMLElement>('input, button.danger')?.focus();
+    formEl?.querySelector<HTMLElement>('input')?.focus();
   }
 
   async function endAsk(focus?: string): Promise<void> {
@@ -104,16 +106,13 @@
     event.preventDefault();
     // what was asked, held: the form may close while the hub answers
     const asked = pending;
-    if (!asked || busy) return;
+    if (!asked || asked.kind === 'delete' || busy) return;
     formTried = true;
-    if (asked.kind !== 'delete' && idProblem) return;
+    if (idProblem) return;
     const id = formId;
     busy = true;
     try {
-      if (asked.kind === 'delete') {
-        const ok = await editor.remove(asked.file);
-        await endAsk(ok ? `group:${kindOf(asked.file)?.kind ?? 'case'}` : undefined);
-      } else if (asked.kind === 'create') {
+      if (asked.kind === 'create') {
         const kind = asked.holds;
         const ok = await editor.create(kind, id, formTitle.trim() || id, kind === 'list' ? '' : formEngine);
         await endAsk(ok ? `file:${fileName(kind, id)}` : undefined);
@@ -122,6 +121,18 @@
         const ok = await editor.rename(asked.file, id);
         await endAsk(ok ? `file:${fileName(kind, id)}` : undefined);
       }
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** The answer to the question before a delete; its box is gone by now. */
+  async function deleteAnswer(file: string, yes: boolean): Promise<void> {
+    if (!yes) return endAsk();
+    busy = true;
+    try {
+      const ok = await editor.remove(file);
+      await endAsk(ok ? `group:${kindOf(file)?.kind ?? 'case'}` : undefined);
     } finally {
       busy = false;
     }
@@ -329,55 +340,57 @@
     {/each}
   </div>
 
-  {#if pending}
+  {#if pending?.kind === 'delete'}
+    {@const file = pending.file}
+    <Confirm
+      heading={t('editor.delete.ask', { name: file })}
+      what={t('editor.delete.what')}
+      yes={t('editor.delete.ok')}
+      no={t('editor.form.cancel')}
+      danger
+      onanswer={(yes) => void deleteAnswer(file, yes)}
+    />
+  {:else if pending}
     <form class="ask" bind:this={formEl} onsubmit={submit}>
-      {#if pending.kind === 'delete'}
-        <p>{t('editor.delete.ask', { name: pending.file })}</p>
-        <div class="row">
-          <button type="submit" class="danger">{t('editor.delete.ok')}</button>
-          <button type="button" onclick={() => void endAsk()}>{t('editor.form.cancel')}</button>
-        </div>
-      {:else}
-        <p class="label">
-          {pending.kind === 'create' ? t(`editor.new.${pending.holds}` as Key) : t('editor.rename.of', { name: pending.file })}
-        </p>
-        <div class="fields">
-          <label data-hint={t('hint.form.editor.id')}>
-            {t('editor.form.id')}
-            <input
-              bind:value={formId}
-              required
-              spellcheck="false"
-              autocomplete="off"
-              aria-invalid={formTried && idProblem !== null}
-              aria-describedby="editor-id-hint"
-            />
+      <p class="label">
+        {pending.kind === 'create' ? t(`editor.new.${pending.holds}` as Key) : t('editor.rename.of', { name: pending.file })}
+      </p>
+      <div class="fields">
+        <label data-hint={t('hint.form.editor.id')}>
+          {t('editor.form.id')}
+          <input
+            bind:value={formId}
+            required
+            spellcheck="false"
+            autocomplete="off"
+            aria-invalid={formTried && idProblem !== null}
+            aria-describedby="editor-id-hint"
+          />
+        </label>
+        {#if pending.kind === 'create'}
+          <label data-hint={t('hint.form.editor.title')}>
+            {t('editor.form.title')}
+            <input bind:value={formTitle} autocomplete="off" />
           </label>
-          {#if pending.kind === 'create'}
-            <label data-hint={t('hint.form.editor.title')}>
-              {t('editor.form.title')}
-              <input bind:value={formTitle} autocomplete="off" />
+          {#if pending.holds !== 'list'}
+            <label data-hint={t('hint.form.editor.engine')}>
+              {t('editor.form.engine')}
+              <select bind:value={formEngine}>
+                {#each pending.holds === 'module' ? MODULE_ENGINES : editor.engines as engine (engine)}
+                  <option value={engine}>{engine}</option>
+                {/each}
+              </select>
             </label>
-            {#if pending.holds !== 'list'}
-              <label data-hint={t('hint.form.editor.engine')}>
-                {t('editor.form.engine')}
-                <select bind:value={formEngine}>
-                  {#each pending.holds === 'module' ? MODULE_ENGINES : editor.engines as engine (engine)}
-                    <option value={engine}>{engine}</option>
-                  {/each}
-                </select>
-              </label>
-            {/if}
           {/if}
-        </div>
-        <p id="editor-id-hint" class={formTried && idProblem ? 'bad' : 'muted'}>
-          {formTried && idProblem ? t(idProblem) : t('editor.form.id_hint')}
-        </p>
-        <div class="row">
-          <button type="submit" class="primary">{pending.kind === 'create' ? t('editor.form.create') : t('editor.rename.ok')}</button>
-          <button type="button" onclick={() => void endAsk()}>{t('editor.form.cancel')}</button>
-        </div>
-      {/if}
+        {/if}
+      </div>
+      <p id="editor-id-hint" class={formTried && idProblem ? 'bad' : 'muted'}>
+        {formTried && idProblem ? t(idProblem) : t('editor.form.id_hint')}
+      </p>
+      <div class="row">
+        <button type="submit" class="primary">{pending.kind === 'create' ? t('editor.form.create') : t('editor.rename.ok')}</button>
+        <button type="button" onclick={() => void endAsk()}>{t('editor.form.cancel')}</button>
+      </div>
     </form>
   {/if}
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
+import { focusOutside } from './focus';
 import { STATE } from './global';
 import { menuTab, submenu } from './menu';
 import { ENGINE_TEST_TIMEOUT } from './patience';
@@ -142,8 +143,11 @@ test('a copy the browser refuses shows the text to select, and Esc closes it', a
   await expect(box.getByLabel('All repositories as CSV')).toContainText('repo,local,failed');
   await expect(box.getByRole('button', { name: 'Close' })).toBeFocused();
   await expectAccessible(page, 'the text of a refused copy');
+  expect(await focusOutside(page, 'dialog[open]')).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(box).toBeHidden();
+  // the menu that opened it is closed: the focus is on its tab, not lost to the page
+  await expect(menuTab(page, 'View')).toBeFocused();
   expect(errors).toEqual([]);
 });
 

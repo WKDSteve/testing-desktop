@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handoverOf, isTaskId } from './handover';
+import { handoverOf, isRuleId, isTaskId } from './handover';
 
 describe('what the hub says about a hand-over', () => {
   it('names the tasks of a finding by its fingerprint', () => {
@@ -29,6 +29,14 @@ describe('what the hub says about a hand-over', () => {
     expect(handoverOf({ tasks_app: null, links: null, why: 'no_vault' }).links).toBeNull();
     expect(handoverOf({ links: {} }).links?.size).toBe(0);
     for (const odd of [null, 'x', 7, [], { links: [] }]) expect(handoverOf(odd).links).toBeNull();
+  });
+
+  it('reads rules-desktop beside tasks-desktop, and knows the form of a rule id', () => {
+    const h = handoverOf({ tasks_app: null, rules_app: { installed: true, running: 'yes' }, links: null });
+    expect(h.rulesApp).toEqual({ installed: true, running: false });
+    expect(handoverOf({ links: {} }).rulesApp).toBeNull();
+    for (const id of ['LUA-01', 'NEW-48', 'A-1', 'TRISUPCASE-15', 'K8S-0001']) expect(isRuleId(id)).toBe(true);
+    for (const id of ['', 'luacheck', 'lua-01', 'LUA-', '-01', 'LUA-00001', '8K-01', 'LUA_01', 'LUA-01-02', '--rule', 'LUA-01 ', 'LUA-01\n', 7, null]) expect(isRuleId(id)).toBe(false);
   });
 
   it('knows the form of a task id', () => {

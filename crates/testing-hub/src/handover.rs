@@ -8,6 +8,9 @@
 //!   intent"), or `open --task <id>` (its page opens at that task). A tasks-desktop that knows neither word is opened
 //!   with `open` alone.
 //!
+//! The same way leads to rules-desktop, for the rule a finding names: `handover` also says whether rules-desktop is
+//! installed, and `handover/open` `{ "rule": "<FAMILY-nn>" }` starts `rules-desktop open --rule <id>`.
+//!
 //! Both are for the PC only: no phone reaches them (`phone::DEVICE_ROUTES`). The hub opens a form or a view of
 //! another app and never writes into a vault: the task is written by tasks-desktop, after the person saved its form.
 //! The intent itself never passes the hub.
@@ -38,6 +41,29 @@ pub const TASKS_MEMBER: Member<'static> = Member {
     env_prefix: "TASKS_DESKTOP",
 };
 
+/// rules-desktop in the family.
+pub const RULES_MEMBER: Member<'static> = Member {
+    app: "rules-desktop",
+    env_prefix: "RULES_DESKTOP",
+};
+
+/// Is this the id of a rule as the rule sets write it (`LUA-01`, `NEW-48`): a family of capital letters and digits
+/// that begins with a letter, `-`, one to four digits? A finding also names checks that are no rule (`luacheck`);
+/// only this form is handed to rules-desktop.
+#[must_use]
+pub fn is_rule_id(id: &str) -> bool {
+    let Some((family, number)) = id.split_once('-') else {
+        return false;
+    };
+    (1..=20).contains(&family.len())
+        && family.as_bytes()[0].is_ascii_uppercase()
+        && family
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        && (1..=4).contains(&number.len())
+        && number.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// The most findings of a repository whose tasks are passed on, and the most tasks of one finding.
 const MAX_FINDINGS: usize = 500;
 const MAX_TASKS: usize = 20;
@@ -60,6 +86,19 @@ pub enum Open {
     Intent,
     /// The task of this id (checked: [`is_task_id`]).
     Task(String),
+    /// The rule of this id, in rules-desktop (checked: [`is_rule_id`]).
+    Rule(String),
+}
+
+impl Open {
+    /// The app that shows it.
+    #[must_use]
+    pub fn member(&self) -> Member<'static> {
+        match self {
+            Self::Intent | Self::Task(_) => TASKS_MEMBER,
+            Self::Rule(_) => RULES_MEMBER,
+        }
+    }
 }
 
 /// What was opened: the place that was asked for, or only the page (a tasks-desktop that does not know the word).
@@ -80,6 +119,13 @@ pub enum OpenError {
 /// tasks-desktop as this hub reaches it. The program's is [`FamilyTasks`]; a test brings its own.
 pub trait TasksApp: Send + Sync {
     fn presence(&self) -> Presence;
+    /// rules-desktop on this machine (it is reached the same way, for [`Open::Rule`]).
+    fn rules_presence(&self) -> Presence {
+        Presence {
+            installed: false,
+            running: false,
+        }
+    }
     fn open(&self, what: Open) -> BoxFuture<'_, Result<Opened, OpenError>>;
 }
 
@@ -89,6 +135,7 @@ pub fn open_args(what: &Open, help: &str) -> (Vec<String>, Opened) {
     let (word, rest): (&str, Option<&str>) = match what {
         Open::Intent => ("--intent", None),
         Open::Task(id) => ("--task", Some(id)),
+        Open::Rule(id) => ("--rule", Some(id)),
     };
     // the word as a word of the help: `open --intent`, never a part of another one
     let knows = help
@@ -126,8 +173,16 @@ impl FamilyTasks {
         }
     }
 
-    fn look(&self) -> family::FamilyApp {
-        family::family_app(&|name| (self.vars)(name), TASKS_MEMBER)
+    fn look(&self, member: Member<'static>) -> family::FamilyApp {
+        family::family_app(&|name| (self.vars)(name), member)
+    }
+
+    fn presence_of(&self, member: Member<'static>) -> Presence {
+        let app = self.look(member);
+        Presence {
+            installed: app.installed,
+            running: app.running,
+        }
     }
 }
 
@@ -162,16 +217,16 @@ pub async fn help_of_open(program: &Path) -> String {
 
 impl TasksApp for FamilyTasks {
     fn presence(&self) -> Presence {
-        let app = self.look();
-        Presence {
-            installed: app.installed,
-            running: app.running,
-        }
+        self.presence_of(TASKS_MEMBER)
+    }
+
+    fn rules_presence(&self) -> Presence {
+        self.presence_of(RULES_MEMBER)
     }
 
     fn open(&self, what: Open) -> BoxFuture<'_, Result<Opened, OpenError>> {
         Box::pin(async move {
-            let app = self.look();
+            let app = self.look(what.member());
             let program = app
                 .program
                 .filter(|_| app.installed)
@@ -241,7 +296,7 @@ pub fn links_of(out: &str) -> Map<String, Value> {
         .collect()
 }
 
-/// `GET /api/testing/handover?key=<key>`: `{ tasks_app: { installed, running } | null, links: { <fp>: [{ id,
+/// `GET /api/testing/handover?key=<key>`: `{ tasks_app: { installed, running } | null, rules_app: the same, links: { <fp>: [{ id,
 /// status }] } | null, why: null | "no_vault" | "no_engine" | "busy" | "failed" }`. `links` is `null` when the hub
 /// could not ask (then `why` says so): the page then shows no task and does not say there is none.
 pub(crate) async fn state(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
@@ -255,14 +310,14 @@ pub(crate) async fn state(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
     let rt = st.rt();
-    let tasks_app = rt.tasks_app.as_ref().map(|app| {
-        let p = app.presence();
-        json!({ "installed": p.installed, "running": p.running })
-    });
+    let said = |p: Presence| json!({ "installed": p.installed, "running": p.running });
+    let tasks_app = rt.tasks_app.as_ref().map(|app| said(app.presence()));
+    let rules_app = rt.tasks_app.as_ref().map(|app| said(app.rules_presence()));
     let answer = |links: Option<Map<String, Value>>, why: Option<&str>| {
         json_response(
             StatusCode::OK,
-            json!({ "tasks_app": tasks_app, "links": links, "why": why }).to_string(),
+            json!({ "tasks_app": tasks_app, "rules_app": rules_app, "links": links, "why": why })
+                .to_string(),
             None,
         )
     };
@@ -287,21 +342,29 @@ pub(crate) async fn state(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
     }
 }
 
-/// `POST /api/testing/handover/open`: `200 { opened: "intent" | "task" | "page" }`, `404 not_installed`,
+/// `POST /api/testing/handover/open` with `{}`, `{ "task": id }` or `{ "rule": id }`: `200 { opened: "intent" | "task"
+/// | "rule" | "page" }`, `400 bad_body | bad_task | bad_rule`, `404 not_installed`,
 /// `502 open_failed`, `503 no_tasks_app` (this hub looks for no tasks-desktop).
 pub(crate) async fn open(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
     let bad = || error_body(StatusCode::BAD_REQUEST, "bad_body", "invalid request body");
     let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&body) else {
         return bad();
     };
-    if map.keys().any(|k| k != "task") {
+    if map.len() > 1 || map.keys().any(|k| k != "task" && k != "rule") {
         return bad();
     }
-    let what = match map.get("task") {
-        None => Open::Intent,
-        Some(Value::String(id)) if is_task_id(id) => Open::Task(id.clone()),
-        Some(_) => return error_body(StatusCode::BAD_REQUEST, "bad_task", "not the id of a task"),
+    let what = match (map.get("task"), map.get("rule")) {
+        (None, None) => Open::Intent,
+        (Some(Value::String(id)), None) if is_task_id(id) => Open::Task(id.clone()),
+        (None, Some(Value::String(id))) if is_rule_id(id) => Open::Rule(id.clone()),
+        (Some(_), _) => {
+            return error_body(StatusCode::BAD_REQUEST, "bad_task", "not the id of a task")
+        }
+        (None, Some(_)) => {
+            return error_body(StatusCode::BAD_REQUEST, "bad_rule", "not the id of a rule")
+        }
     };
+    let app_name = what.member().app;
     let Some(app) = st.rt().tasks_app.clone() else {
         return error_body(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -312,6 +375,7 @@ pub(crate) async fn open(State(st): State<Arc<Shared>>, body: Bytes) -> Response
     let word = match what {
         Open::Intent => "intent",
         Open::Task(_) => "task",
+        Open::Rule(_) => "rule",
     };
     match app.open(what).await {
         Ok(opened) => {
@@ -328,14 +392,14 @@ pub(crate) async fn open(State(st): State<Arc<Shared>>, body: Bytes) -> Response
         Err(OpenError::NotInstalled) => error_body(
             StatusCode::NOT_FOUND,
             "not_installed",
-            "tasks-desktop is not installed on this machine",
+            &format!("{app_name} is not installed on this machine"),
         ),
         Err(OpenError::Failed(detail)) => {
-            eprintln!("handover: tasks-desktop could not be started: {detail}");
+            eprintln!("handover: {app_name} could not be started: {detail}");
             error_body(
                 StatusCode::BAD_GATEWAY,
                 "open_failed",
-                "tasks-desktop could not be started",
+                &format!("{app_name} could not be started"),
             )
         }
     }
@@ -384,6 +448,48 @@ mod tests {
                 (vec!["open".to_owned()], Opened::Page),
                 "{help:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_rule_goes_to_rules_desktop_and_only_in_the_form_of_a_rule_id() {
+        assert_eq!(Open::Rule("LUA-01".to_owned()).member(), RULES_MEMBER);
+        assert_eq!(Open::Intent.member(), TASKS_MEMBER);
+        assert_eq!(
+            open_args(
+                &Open::Rule("LUA-01".to_owned()),
+                "rules-desktop open\n  rules-desktop open --rule <id>"
+            ),
+            (
+                vec!["open".to_owned(), "--rule".to_owned(), "LUA-01".to_owned()],
+                Opened::Place
+            )
+        );
+        assert_eq!(
+            open_args(&Open::Rule("LUA-01".to_owned()), "rules-desktop open"),
+            (vec!["open".to_owned()], Opened::Page)
+        );
+        for id in ["LUA-01", "NEW-48", "A-1", "TRISUPCASE-15", "K8S-0001"] {
+            assert!(is_rule_id(id), "{id}");
+        }
+        for id in [
+            "",
+            "luacheck",
+            "lua-01",
+            "LUA-",
+            "-01",
+            "LUA-00001",
+            "LUA-0a",
+            "8K-01",
+            "LUA_01",
+            "LUA-01-02",
+            "--rule",
+            "LUA-01 ",
+            "../x",
+            "LUA/01",
+            "ÄB-01",
+        ] {
+            assert!(!is_rule_id(id), "{id:?}");
         }
     }
 

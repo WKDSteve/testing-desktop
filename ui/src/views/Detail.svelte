@@ -2,6 +2,7 @@
   // One repository: its rows of the overview again, the link to its CI run, and its red cases with their output.
   import type { Reader } from '../lib/reader.svelte';
   import { endedBy, guardFor, guardTip, guardWord } from '../lib/guard';
+  import { isRuleId } from '../lib/handover';
   import type { Key } from '../lib/i18n';
   import { taskIntent } from '../lib/intent';
   import { caseTitle, redCases, shown, viewOf, type Tone } from '../lib/model';
@@ -62,6 +63,16 @@
     const opened = await hub.openTasks(id);
     const said: Key = opened === 'task' ? 'findings.task.open.done' : opened === 'page' ? 'findings.task.open.page' : opened === 'not_installed' ? 'findings.task.open.missing' : 'findings.task.open.failed';
     handed = { at, text: '', said, id, bad: opened === 'not_installed' || opened === 'failed', show: false };
+  }
+
+  // The rule a finding names, shown by rules-desktop: what the last press of "Open rule" came to, at its finding.
+  let ruled = $state<{ at: number; said: Key; id: string; bad: boolean } | null>(null);
+
+  async function openRule(at: number, id: string): Promise<void> {
+    if (!hub) return;
+    const opened = await hub.openRule(id);
+    const said: Key = opened === 'rule' ? 'findings.rule.open.done' : opened === 'page' ? 'findings.rule.open.page' : opened === 'not_installed' ? 'findings.rule.open.missing' : 'findings.rule.open.failed';
+    ruled = { at, said, id, bad: opened === 'not_installed' || opened === 'failed' };
   }
 
   function toneWord(tone: Tone): string {
@@ -334,7 +345,17 @@
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <pre translate="no" tabindex="0" aria-label={t('findings.repro')}>{shown(f.repro)}</pre>
             {/if}
-            {#if f.rule}
+            {#if f.rule && hub?.handover?.rulesApp && isRuleId(f.rule)}
+              <!-- An id in the form of a rule id, on a hub that knows the way to rules-desktop: the rule is one press away. -->
+              {@const rule = f.rule}
+              <p class="hand">
+                <span class="label">{t('findings.rule')}:</span>
+                <button type="button" onclick={() => void openRule(i, rule)}>{t('findings.rule.open', { id: rule })}</button>
+                <span class="outcome" class:bad={ruled?.at === i && ruled.bad} role="status">
+                  {ruled?.at === i ? t(ruled.said, { id: ruled.id }) : ''}
+                </span>
+              </p>
+            {:else if f.rule}
               <p class="label">{t('findings.rule')}: <span class="mono" translate="no">{shown(f.rule)}</span></p>
             {/if}
             {#if f.run}

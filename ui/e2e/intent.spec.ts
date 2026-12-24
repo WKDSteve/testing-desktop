@@ -25,7 +25,7 @@ declare global {
 }
 
 /** What the hub says for a hand-over, stood in for; `real` leaves the answer of the hub of the tests. */
-type Hub = 'real' | { tasks_app: { installed: boolean; running: boolean } | null; links: Record<string, { id: string; status: string }[]> | null };
+type Hub = 'real' | { tasks_app: { installed: boolean; running: boolean } | null; rules_app?: { installed: boolean; running: boolean } | null; links: Record<string, { id: string; status: string }[]> | null };
 
 /** The findings of alpha.nvim on the hub's page, the clipboard written into a list (the test may not read it) or refused. */
 async function findings(page: Page, clipboard: 'take' | 'refuse', hub: Hub, opened = 'intent'): Promise<{ errors: string[]; asked: string[] }> {
@@ -175,4 +175,47 @@ test('a clipboard that refuses leaves the intent on the page to be copied by han
   expect(asked).toEqual([]);
   await expectAccessible(page, 'the intent shown for a clipboard that refuses');
   expect(errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});
+
+// The rule a finding names (second case): rules-desktop shows it. The finding of the fixture names no rule, so the
+// answer of the hub gets one; the hub's side of `handover/open` is tests/it/launch.rs.
+async function withRule(page: Page, rule: string): Promise<void> {
+  await page.route('**/api/testing/finding?*', async (route) => {
+    const response = await route.fetch();
+    const doc = (await response.json()) as { findings: { rule: string | null }[] };
+    for (const finding of doc.findings) finding.rule = rule;
+    await route.fulfill({ response, json: doc });
+  });
+}
+
+test('the rule of a finding opens in rules-desktop, by an id in the form of a rule id only', async ({ page }) => {
+  await withRule(page, 'LUA-01');
+  const { errors, asked } = await findings(page, 'take', { tasks_app: null, rules_app: { installed: true, running: false }, links: null }, 'rule');
+  const first = page.locator('ul.findings > li').first();
+  const open = first.getByRole('button', { name: 'Open rule LUA-01', exact: true });
+  await expect(open).toBeVisible();
+  await expectAccessible(page, 'a finding with its rule');
+  await open.click();
+  await expect(first.getByRole('status').filter({ hasText: 'rules-desktop' })).toHaveText('rules-desktop opens at LUA-01.');
+  expect(asked).toEqual([`${OPEN} {"rule":"LUA-01"}`]);
+  expect(errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});
+
+test('a check that is no rule stays text, and so does a rule on a hub that knows no rules-desktop', async ({ page }) => {
+  await withRule(page, 'luacheck');
+  const { asked } = await findings(page, 'take', { tasks_app: null, rules_app: { installed: true, running: true }, links: null });
+  const first = page.locator('ul.findings > li').first();
+  await expect(first).toContainText('Rule: luacheck');
+  await expect(first.getByRole('button', { name: /Open rule/ })).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test('without rules-desktop on the machine the page says so at the rule', async ({ page }) => {
+  await withRule(page, 'NEW-48');
+  const { asked } = await findings(page, 'take', 'real');
+  const first = page.locator('ul.findings > li').first();
+  // the hub of the tests has an empty family folder: it knows the way and finds nothing
+  await first.getByRole('button', { name: 'Open rule NEW-48', exact: true }).click();
+  await expect(first.getByRole('status').filter({ hasText: 'rules-desktop' })).toContainText('rules-desktop is not installed on this machine');
+  expect(asked).toEqual([`${OPEN} {"rule":"NEW-48"}`]);
 });

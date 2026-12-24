@@ -934,6 +934,14 @@ impl testing_hub::handover::TasksApp for FakeTasks {
         self.presence
     }
 
+    /// rules-desktop is there when tasks-desktop is, and runs.
+    fn rules_presence(&self) -> testing_hub::handover::Presence {
+        testing_hub::handover::Presence {
+            installed: self.presence.installed,
+            running: self.presence.installed,
+        }
+    }
+
     fn open(
         &self,
         what: testing_hub::handover::Open,
@@ -973,6 +981,7 @@ async fn the_hub_says_which_tasks_name_the_findings_and_whether_tasks_desktop_is
         r.json(),
         json!({
             "tasks_app": { "installed": true, "running": false },
+            "rules_app": { "installed": true, "running": true },
             "links": { "87cb590a26d45ba9": [
                 { "id": "alpha.nvim/fix-adds", "status": "open" },
                 { "id": "alpha.nvim/done-it", "status": "done" },
@@ -1035,11 +1044,29 @@ async fn the_hub_says_which_tasks_name_the_findings_and_whether_tasks_desktop_is
         (200, json!({ "opened": "task" })),
         "{r:?}"
     );
+    // rules-desktop is asked to show a rule, by its id and nothing else
+    let r = hub
+        .post("handover/open", &json!({ "rule": "LUA-01" }))
+        .await;
+    assert_eq!(
+        (r.status, r.json()),
+        (200, json!({ "opened": "rule" })),
+        "{r:?}"
+    );
     assert_eq!(
         app.asked(),
-        [Open::Intent, Open::Task("alpha.nvim/fix-adds".to_owned())]
+        [
+            Open::Intent,
+            Open::Task("alpha.nvim/fix-adds".to_owned()),
+            Open::Rule("LUA-01".to_owned())
+        ]
     );
     for body in [
+        json!({ "rule": "luacheck" }),
+        json!({ "rule": "--rule" }),
+        json!({ "rule": "LUA-01/../x" }),
+        json!({ "rule": ["LUA-01"] }),
+        json!({ "rule": "LUA-01", "task": "a/b" }),
         json!({ "task": "../../escape" }),
         json!({ "task": "alpha.nvim/x y" }),
         json!({ "task": 7 }),
@@ -1050,7 +1077,7 @@ async fn the_hub_says_which_tasks_name_the_findings_and_whether_tasks_desktop_is
         let r = hub.post("handover/open", &body).await;
         assert_eq!(r.status, 400, "{body}: {r:?}");
     }
-    assert_eq!(app.asked().len(), 2, "a refused request starts nothing");
+    assert_eq!(app.asked().len(), 3, "a refused request starts nothing");
     hub.server.shutdown().await;
 }
 
@@ -1073,7 +1100,7 @@ async fn without_a_vault_or_tasks_desktop_the_hub_says_so_and_starts_nothing() {
     let r = hub.get(&format!("{}?key={KEY}", route("handover"))).await;
     assert_eq!(
         r.json(),
-        json!({ "tasks_app": { "installed": false, "running": false }, "links": null, "why": "no_vault" }),
+        json!({ "tasks_app": { "installed": false, "running": false }, "rules_app": { "installed": false, "running": false }, "links": null, "why": "no_vault" }),
         "{r:?}"
     );
     assert!(

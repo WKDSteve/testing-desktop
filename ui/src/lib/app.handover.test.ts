@@ -54,7 +54,7 @@ async function opened(answers: (Record<string, unknown> | number)[], open: Recor
   return { app, posts };
 }
 
-const LINKED = { tasks_app: { installed: true, running: true }, links: { [FP]: [{ id: 'alpha.nvim/fix-adds', status: 'open' }] }, why: null };
+const LINKED = { tasks_app: { installed: true, running: true }, rules_app: { installed: true, running: true }, links: { [FP]: [{ id: 'alpha.nvim/fix-adds', status: 'open' }] }, why: null };
 const BUSY = { tasks_app: { installed: true, running: false }, links: null, why: 'busy' };
 
 describe('what the page keeps of a hand-over', () => {
@@ -87,6 +87,22 @@ describe('what the page keeps of a hand-over', () => {
     expect(await app.openTasks()).toBe('task');
     for (const id of ['../../escape', 'a/b c', 'a/b/c', '']) expect(await app.openTasks(id)).toBe('failed');
     expect(posts.map((p) => p.body)).toEqual([{ task: 'alpha.nvim/fix-adds' }, {}]);
+  });
+
+  it('asks the hub for a rule only by an id in the form of a rule id', async () => {
+    const { app, posts } = await opened([LINKED], { opened: 'rule' });
+    await app.readHandover();
+    expect(app.handover?.rulesApp).toEqual({ installed: true, running: true });
+    expect(await app.openRule('LUA-01')).toBe('rule');
+    for (const id of ['luacheck', 'lua-01', '--rule', 'LUA-01/../x', 'LUA-00001', '']) expect(await app.openRule(id)).toBe('failed');
+    expect(posts.map((p) => p.body)).toEqual([{ rule: 'LUA-01' }]);
+    expect(await (await opened([LINKED], 404)).app.openRule('LUA-01')).toBe('not_installed');
+    // an answer for a task is none for a rule
+    expect(await (await opened([LINKED], { opened: 'task' })).app.openRule('LUA-01')).toBe('failed');
+    // an older hub says nothing of rules-desktop: the page then shows the rule as text
+    const old = await opened([BUSY]);
+    await old.app.readHandover();
+    expect(old.app.handover?.rulesApp).toBeNull();
   });
 
   it('tells a missing tasks-desktop from one that could not be started, and an answer it does not know from both', async () => {

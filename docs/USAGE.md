@@ -236,6 +236,14 @@ cannot ask, and tasks-desktop itself says so when the same finding is pasted a s
 
 A finding of a repository that is not `public` or `internal` has no such button.
 
+### The rule behind a finding
+
+A finding that names a rule by its id (`LUA-01`, `NEW-48`: a family in capital letters, a number) has **Open rule
+<id>** on the hub's page of the PC. The hub starts `rules-desktop open --rule <id>`, and its page opens in the browser
+at that rule. The page says when rules-desktop is not installed on this machine, could not be started, or is an older
+one that only opens its page. What a finding names that is no rule id (the name of a check such as `luacheck`) stays
+text, as does every rule in the web variant and on the phone.
+
 ### The result of a task's sheets in the task
 
 By default a run of a task's sheets leaves its result where every run of sheets does (`testing sheets report` reads

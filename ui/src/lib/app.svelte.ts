@@ -7,7 +7,7 @@ import { signOut } from 'appkit-ui/signout';
 import type { SseMessage } from 'appkit-ui/sse';
 import { messageOf, Reader } from './reader.svelte';
 import { ApiError, type HubSource, type StepCommand } from './source';
-import { handoverOf, isTaskId, type Handover, type Opened } from './handover';
+import { handoverOf, isRuleId, isTaskId, type Handover, type Opened } from './handover';
 import { guardsFrom } from './guard';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
 import { fileTextProblem, runFrom, type RunView } from './run';
@@ -481,9 +481,21 @@ export class App extends Reader {
   async openTasks(task?: string): Promise<Opened> {
     if (task !== undefined && !isTaskId(task)) return 'failed';
     try {
-      const doc = (await this.env.hub.handoverOpen(task)) as { opened?: unknown } | null;
+      const doc = (await this.env.hub.handoverOpen(task === undefined ? {} : { task })) as { opened?: unknown } | null;
       const opened = doc?.opened;
       return opened === 'intent' || opened === 'task' || opened === 'page' ? opened : 'failed';
+    } catch (error) {
+      return error instanceof ApiError && error.code === 'not_installed' ? 'not_installed' : 'failed';
+    }
+  }
+
+  /** Ask the hub to open rules-desktop at a rule; an id that has not the form of one is not sent. */
+  async openRule(rule: string): Promise<Opened> {
+    if (!isRuleId(rule)) return 'failed';
+    try {
+      const doc = (await this.env.hub.handoverOpen({ rule })) as { opened?: unknown } | null;
+      const opened = doc?.opened;
+      return opened === 'rule' || opened === 'page' ? opened : 'failed';
     } catch (error) {
       return error instanceof ApiError && error.code === 'not_installed' ? 'not_installed' : 'failed';
     }

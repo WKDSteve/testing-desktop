@@ -8,7 +8,7 @@
 
 local FLEET = 'section[aria-labelledby="fleet-heading"] > .scroll tbody'
 local ROWS = "document.querySelectorAll('" .. FLEET .. " tr')"
-local DIALOG = "dialog.run-offer"
+local DIALOG = "dialog.confirm"
 -- the run of the spec files of alpha.nvim whose name holds "alpha", put into the address as a link does
 local ASK = "fetch('/api/testing/fleet', { headers: { Authorization: 'Bearer ' + "
   .. "sessionStorage.getItem('testing-desktop.session') } }).then((r) => r.json()).then((doc) => { "
@@ -41,7 +41,7 @@ return {
     },
     { expect = "location.hash === ''", note = "the run left the address" },
     {
-      expect = "document.activeElement === document.querySelector('" .. DIALOG .. " button.no')",
+      expect = "document.activeElement === document.querySelector('" .. DIALOG .. " button:not([value=yes])')",
       note = "the safe answer has the focus",
     },
     {
@@ -57,7 +57,7 @@ return {
         .. "the click?",
     },
 
-    { click = DIALOG .. " button.yes", note = "the person starts the run" },
+    { click = DIALOG .. " button[value=yes]", note = "the person starts the run" },
     { wait = "document.querySelector('" .. DIALOG .. "') === null", timeout = 5000, note = "the question is gone" },
     {
       wait = "document.getElementById('detail-heading')?.textContent.trim() === 'alpha.nvim'",

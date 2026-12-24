@@ -9,7 +9,7 @@
 
 local FLEET = 'section[aria-labelledby="fleet-heading"] > .scroll tbody'
 local ROWS = "document.querySelectorAll('" .. FLEET .. " tr')"
-local DIALOG = "dialog.run-offer"
+local DIALOG = "dialog.confirm"
 local OPEN = "document.querySelector('" .. DIALOG .. "')?.open === true"
 local GONE = "document.querySelector('" .. DIALOG .. "') === null"
 -- the run of the spec files of alpha.nvim whose name holds "alpha", put into the address as a link does
@@ -38,8 +38,8 @@ return {
     { expect = ASK, note = "a link asks for a run of the spec files of alpha.nvim with 'alpha'" },
     { wait = OPEN, timeout = 10000, note = "the question" },
     { expect = "location.hash === ''", note = "the run left the address" },
-    { expect = "document.activeElement === document.querySelector('" .. DIALOG .. " button.no')" },
-    { click = DIALOG .. " button.no", note = "Do not start" },
+    { expect = "document.activeElement === document.querySelector('" .. DIALOG .. " button:not([value=yes])')" },
+    { click = DIALOG .. " button:not([value=yes])", note = "Do not start" },
     { wait = GONE, timeout = 5000 },
 
     { expect = ASK, note = "the link again" },
@@ -56,7 +56,7 @@ return {
 
     { expect = ASK, note = "and once more, now answered with the click" },
     { wait = OPEN, timeout = 10000 },
-    { click = DIALOG .. " button.yes" },
+    { click = DIALOG .. " button[value=yes]" },
     { wait = STARTS .. " === 1", timeout = 15000, note = "the click starts the run: the record sees it" },
   },
   manual = {

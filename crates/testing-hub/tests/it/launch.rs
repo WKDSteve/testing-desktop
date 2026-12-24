@@ -315,6 +315,32 @@ async fn the_suite_of_a_repository_runs_through_the_engines_command_line() {
     );
 }
 
+/// Somebody waits at the page for a run: the engine is told not to lower its priority (testing.nvim
+/// `testing.priority`), for the suite and for the sheets of a task, whatever the environment of the hub says.
+#[tokio::test]
+async fn a_run_from_the_page_keeps_its_normal_priority() {
+    let Some(mut program) = program_or_skip() else {
+        return;
+    };
+    program
+        .env
+        .push(("TESTING_PRIORITY".into(), "lowered".into()));
+    let fx = Fixture::new();
+    let hub = start_hub(&fx, Some(program)).await;
+    let told = fx.root().join("priority.txt");
+    for (name, body) in [
+        ("run/start", json!({ "key": KEY })),
+        ("run/task", json!({ "task": TASK })),
+    ] {
+        let r = hub.post(name, &body).await;
+        assert_eq!(r.status, 202, "{body}: {r:?}");
+        let state = hub.ended().await;
+        assert_eq!(state["run"]["verdict"], "green", "{body}: {state}");
+        assert_eq!(std::fs::read_to_string(&told).unwrap(), "normal", "{body}");
+        std::fs::remove_file(&told).unwrap();
+    }
+}
+
 #[tokio::test]
 async fn a_file_runs_red_and_a_second_run_waits_for_the_first() {
     let Some(program) = program_or_skip() else {

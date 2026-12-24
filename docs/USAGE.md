@@ -157,6 +157,8 @@ The page of a repository starts a run of testing.nvim, as on the command line: *
 time per hub; the page follows it to its verdict (green, red, refused by testing.nvim, could not be made, stopped) and
 shows the end of what testing.nvim wrote, with the folders of the PC taken out. A whole suite is a heavy run: it waits
 for its turn in testing.nvim's queue of heavy runs of this machine, behind a run in a terminal or of another session.
+Started from the page, it keeps its normal CPU priority, since somebody waits for it (`TESTING_PRIORITY=normal`; a suite
+started in a terminal lowers itself).
 Its result goes into the state folder the hub reads (`--state-dir`), so the repository shows it as its last local run.
 What testing.nvim refuses (a root that is not trusted, the workstation) is the verdict "refused".
 

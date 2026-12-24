@@ -1,8 +1,8 @@
 -- A stand-in for the engine's command line in a run from the app (tests/it/launch.rs): `run --root <root> [--file
 -- <text>]`, `sheets run --task <id> --root <root>` and `act --root=<root> --list --json --vault=<vault>`, run as the hub runs the engine:
 -- `nvim --headless -u NONE -i NONE -n -l fake-run.lua <args>`. It writes its arguments, one per line, and its working
--- folder into `<root>/argv.txt`, so a test can say exactly what the hub asked, and what it does is chosen by the file
--- text or the task:
+-- folder into `<root>/argv.txt`, so a test can say exactly what the hub asked, and `$TESTING_PRIORITY` into
+-- `<root>/priority.txt`; what it does is chosen by the file text or the task:
 --
 --   (suite)         prints a line that names the root, ends green
 --   red             prints a red case, exit 1
@@ -37,6 +37,9 @@ for _, a in ipairs(argv) do
   f:write(a, "\n")
 end
 f:write("cwd=", (vim.uv.cwd() or ""):gsub("\\", "/"), "\n")
+f:close()
+f = assert(io.open(norm .. "/priority.txt", "w"))
+f:write(vim.env.TESTING_PRIORITY or "(not set)")
 f:close()
 
 local function value(name)

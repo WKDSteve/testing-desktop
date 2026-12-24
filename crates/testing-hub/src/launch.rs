@@ -54,6 +54,10 @@ pub const MAX_FILE_TEXT: usize = 100;
 /// The longest task id (`area/slug`): what a query value of the kit may hold.
 pub const MAX_TASK_ID: usize = 128;
 
+/// The variable that keeps the engine from lowering the priority of a heavy run of its own (testing.nvim
+/// `testing.priority`), and its word.
+const KEEP_PRIORITY: (&str, &str) = ("TESTING_PRIORITY", "normal");
+
 /// The largest sheet file the hub reads for its `task` line; a sheet is a few KiB.
 pub const MAX_SHEET_BYTES: u64 = 256 * 1024;
 
@@ -662,6 +666,18 @@ pub(crate) async fn read_capped<R: AsyncRead + Unpin>(stream: Option<R>, cap: us
     }
 }
 
+/// The environment of a run somebody waits for at the page: it keeps its normal priority. The engine lowers a whole
+/// suite and `sheets run`, which suits a run in the background; under Windows such a process gets hardly any CPU on a
+/// busy machine (the suite of one small spec took 67 to 76 s lowered, 14 to 17 s at normal priority).
+fn waited_for(env: &[(OsString, OsString)]) -> Vec<(OsString, OsString)> {
+    let (name, word) = KEEP_PRIORITY;
+    env.iter()
+        .filter(|(n, _)| !n.eq_ignore_ascii_case(name))
+        .cloned()
+        .chain(std::iter::once((name.into(), word.into())))
+        .collect()
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -915,7 +931,7 @@ impl Launch {
         let start = Start::as_given("testing-hub run", &program.program)
             .args(&program.args)
             .args(what.args(root, self.state_dir.as_deref(), self.tasks_vault.as_deref()))
-            .env(Environment::Only(program.env.clone()))
+            .env(Environment::Only(waited_for(&program.env)))
             // A run of the command line starts in the root, as `scripts/test.sh` does.
             .cwd(root);
         let mut child =

@@ -1,5 +1,5 @@
 -- A stand-in for the engine's command line in a run from the app (tests/it/launch.rs): `run --root <root> [--file
--- <text>]` and `sheets run --task <id> --root <root>`, run as the hub runs the engine:
+-- <text>]`, `sheets run --task <id> --root <root>` and `act --root=<root> --list --json --vault=<vault>`, run as the hub runs the engine:
 -- `nvim --headless -u NONE -i NONE -n -l fake-run.lua <args>`. It writes its arguments, one per line, and its working
 -- folder into `<root>/argv.txt`, so a test can say exactly what the hub asked, and what it does is chosen by the file
 -- text or the task:
@@ -25,6 +25,8 @@ local root
 for i = 1, #argv do
   if argv[i] == "--root" then
     root = argv[i + 1]
+  elseif argv[i]:sub(1, 7) == "--root=" then
+    root = argv[i]:sub(8)
   end
 end
 assert(root, "fake-run: --root")
@@ -43,6 +45,33 @@ local function value(name)
       return argv[i + 1]
     end
   end
+end
+
+if argv[1] == "act" then
+  -- `act --root=<root> --list --json --vault=<vault>`: a line per finding with the tasks that name it. The file
+  -- `<root>/links.mode` chooses: nothing (two findings, one with tasks, among them an id that is none), `unknown`
+  -- (the engine could not ask the tasks and says so on stderr), `red` (exit 2).
+  local mode = io.open(norm .. "/links.mode")
+  local how = mode and mode:read("*l") or ""
+  if mode then
+    mode:close()
+  end
+  if how == "red" then
+    io.stderr:write("testing act: no task vault\n")
+    os.exit(2)
+  end
+  local tasks = how == "unknown" and {}
+    or {
+      { id = "alpha.nvim/fix-adds", status = "open" },
+      { id = "../../escape", status = "open" },
+      { id = "alpha.nvim/done-it", status = "done" },
+    }
+  if how == "unknown" then
+    io.stderr:write("testing act: note: tasks unknown: no tasks.nvim\n")
+  end
+  io.stdout:write(vim.json.encode({ fp = "87cb590a26d45ba9", kind = "case", title = "fail: adds", tasks = tasks }) .. "\n")
+  io.stdout:write(vim.json.encode({ fp = "0131da64ae656bac", kind = "case", title = "fail: reads", tasks = {} }) .. "\n")
+  os.exit(0)
 end
 
 if argv[1] == "sheets" then

@@ -90,6 +90,7 @@ async fn start(login: Option<Arc<dyn LoginEntry>>) -> (RunningServer, String) {
         phone: None,
         rerun: None,
         login,
+        tasks_app: None,
     })
     .await
     .expect("the hub starts");

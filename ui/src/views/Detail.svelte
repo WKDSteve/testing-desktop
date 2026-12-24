@@ -22,21 +22,46 @@
 
   // "Make a task" at a finding: the intent goes to the clipboard, and the person pastes it in tasks-desktop, which
   // shows its own form (lib/intent.ts). Which finding was asked last, and whether the browser took the text.
-  let handed = $state<{ at: number; text: string; ok: boolean } | null>(null);
-  // Another repository, or its findings read again: the sentence belonged to a finding that is no longer that row.
+  // `said` is the sentence beside the button, `show` the intent itself when the clipboard refused it.
+  let handed = $state<{ at: number; text: string; said: Key; id?: string; bad: boolean; show: boolean } | null>(null);
+  // Another repository, or its findings read again: the sentence belonged to a finding that is no longer that row,
+  // and the hub is asked again which tasks name the findings (a task saved in tasks-desktop since then shows here).
   $effect(() => {
     void app.findings;
     handed = null;
+    void hub?.readHandover();
+  });
+  // Back from tasks-desktop: the task that was saved there stands at its finding.
+  $effect(() => {
+    if (!hub) return;
+    const again = (): void => void hub.readHandover();
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
   });
 
   async function makeTask(at: number, text: string): Promise<void> {
-    let ok = true;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      ok = false;
+      handed = { at, text, said: 'findings.task.failed', bad: true, show: true };
+      return;
     }
-    handed = { at, text, ok };
+    // Without a hub that knows tasks-desktop (the web variant, a phone) the page only copies.
+    if (!hub?.handover?.tasksApp) {
+      handed = { at, text, said: 'findings.task.copied', bad: false, show: false };
+      return;
+    }
+    const opened = hub.handover.tasksApp.installed ? await hub.openTasks() : 'not_installed';
+    const said: Key = opened === 'intent' ? 'findings.task.opened' : opened === 'page' ? 'findings.task.page' : opened === 'not_installed' ? 'findings.task.missing' : 'findings.task.unstarted';
+    handed = { at, text, said, bad: opened === 'not_installed' || opened === 'failed', show: false };
+  }
+
+  /** Open the task that names a finding already, in tasks-desktop. */
+  async function openTask(at: number, id: string): Promise<void> {
+    if (!hub) return;
+    const opened = await hub.openTasks(id);
+    const said: Key = opened === 'task' ? 'findings.task.open.done' : opened === 'page' ? 'findings.task.open.page' : opened === 'not_installed' ? 'findings.task.open.missing' : 'findings.task.open.failed';
+    handed = { at, text: '', said, id, bad: opened === 'not_installed' || opened === 'failed', show: false };
   }
 
   function toneWord(tone: Tone): string {
@@ -290,6 +315,7 @@
         <!-- By position: the fingerprint is the engine's, and a key twice stops the page. -->
         {#each app.findings as f, i (i)}
           {@const intent = taskIntent(f)}
+          {@const tasks = hub?.handover?.links?.get(f.fp) ?? []}
           <li>
             <div class="case-head">
               <span class="tag">{shown(f.kind) ?? ''}</span>
@@ -320,17 +346,29 @@
                 {/if}
               </p>
             {/if}
-            {#if intent}
+            {#if tasks.length > 0 && hub}
+              <!-- A task names this finding already: it is shown, and no second one is offered. -->
+              <p class="hand">
+                <span class="label">{t('findings.task.has')}:</span>
+                {#each tasks as task (task.id)}
+                  <button type="button" onclick={() => void openTask(i, task.id)}>{t('findings.task.open', { id: task.id })}</button>
+                  {#if task.status}<span class="muted" translate="no">({task.status})</span>{/if}
+                {/each}
+                <span class="outcome" class:bad={handed?.at === i && handed.bad} role="status">
+                  {handed?.at === i ? t(handed.said, { id: handed.id ?? '' }) : ''}
+                </span>
+              </p>
+            {:else if intent}
               <p class="hand">
                 <button type="button" aria-describedby="hand-hint-{i}" onclick={() => void makeTask(i, intent)}>{t('findings.task')}</button>
                 <!-- Said before the press: the button takes the place of what the person copied last. -->
                 <span class="muted" id="hand-hint-{i}">{t('findings.task.hint')}</span>
                 <!-- Beside the button, never in it: what happened, and what to do next in the other app. -->
-                <span class="outcome" class:bad={handed?.at === i && !handed.ok} role="status">
-                  {handed?.at === i ? t(handed.ok ? 'findings.task.copied' : 'findings.task.failed') : ''}
+                <span class="outcome" class:bad={handed?.at === i && handed.bad} role="status">
+                  {handed?.at === i ? t(handed.said) : ''}
                 </span>
               </p>
-              {#if handed?.at === i && !handed.ok}
+              {#if handed?.at === i && handed.show}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
                 <pre translate="no" tabindex="0" aria-label={t('findings.task.text')}>{handed.text}</pre>
               {/if}

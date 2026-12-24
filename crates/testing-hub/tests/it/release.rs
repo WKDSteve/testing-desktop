@@ -177,6 +177,7 @@ async fn start_hub(program: Option<StepProgram>) -> Hub {
         phone: None,
         rerun: None,
         login: None,
+        tasks_app: None,
     })
     .await
     .expect("the hub starts");

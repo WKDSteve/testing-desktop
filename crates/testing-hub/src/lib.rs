@@ -24,6 +24,7 @@ pub mod background;
 mod cases;
 pub mod engine;
 pub mod github;
+pub mod handover;
 pub mod launch;
 mod launching;
 mod live;
@@ -134,6 +135,8 @@ pub struct Start {
     pub rerun: Option<Arc<dyn rerun::Rerunner>>,
     /// The start of the hub with the login (`autostart`, the switch of the page); `None`: the page offers no switch.
     pub login: Option<Arc<dyn loginentry::LoginEntry>>,
+    /// tasks-desktop on this machine, for a finding handed to it (`handover`); `None`: the hub looks for none.
+    pub tasks_app: Option<Arc<dyn handover::TasksApp>>,
 }
 
 /// Starts the hub.
@@ -182,7 +185,8 @@ pub async fn start_with_work(s: Start) -> std::io::Result<(RunningServer, Work)>
             push: s.phone.as_ref().and_then(|p| p.push.clone()),
         },
     )
-    .with_login(s.login);
+    .with_login(s.login)
+    .with_tasks_app(s.tasks_app);
     let work = Work {
         launch: Arc::clone(&runtime.launch),
     };

@@ -603,10 +603,49 @@ pub struct Launch {
     counter: AtomicU64,
     /// One scan at a time: a scan starts a browser and perhaps an app.
     scanning: tokio::sync::Mutex<()>,
+    /// One question for the tasks of findings at a time.
+    linking: tokio::sync::Mutex<()>,
+}
+
+/// Why the engine named no tasks of the findings of a repository.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LinksError {
+    /// No engine to run, or no vault of the tasks.
+    Unavailable,
+    /// Another question is under way.
+    Busy,
+    /// The engine could not be started, took too long, ended red, or did not know the tasks: for the log.
+    Failed(String),
+}
+
+/// How long the engine may take to name the tasks of the findings (it starts the engine of the tasks once).
+const LINKS_LIMIT: Duration = Duration::from_secs(25);
+/// The most bytes of its answer that are read.
+const MAX_LINKS_BYTES: usize = 512 * 1024;
+
+/// The arguments after the engine's script that list the findings of `root` with the tasks of `vault` that name them.
+#[must_use]
+pub fn links_args(root: &Path, vault: &Path, state_dir: Option<&Path>) -> Vec<OsString> {
+    let flag = |name: &str, value: &Path| {
+        let mut arg = OsString::from(name);
+        arg.push(value);
+        arg
+    };
+    let mut args: Vec<OsString> = vec![
+        "act".into(),
+        flag("--root=", root),
+        "--list".into(),
+        "--json".into(),
+        flag("--vault=", vault),
+    ];
+    if let Some(dir) = state_dir {
+        args.push(flag("--state-dir=", dir));
+    }
+    args
 }
 
 /// Everything a stream gives, up to `cap` bytes (the rest is read and dropped, so the child is not held up).
-async fn read_capped<R: AsyncRead + Unpin>(stream: Option<R>, cap: usize) -> Vec<u8> {
+pub(crate) async fn read_capped<R: AsyncRead + Unpin>(stream: Option<R>, cap: usize) -> Vec<u8> {
     let mut out = Vec::new();
     let Some(mut stream) = stream else {
         return out;
@@ -648,6 +687,7 @@ impl Launch {
             run: Mutex::new(None),
             counter: AtomicU64::new(0),
             scanning: tokio::sync::Mutex::new(()),
+            linking: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -710,6 +750,62 @@ impl Launch {
             eprintln!("scan: the engine ended with 0 and the hub reads no scan: {why}; its stderr ends: {said}");
             ScanError::Unreadable
         })
+    }
+
+    /// Did the person name a vault of the tasks for this hub?
+    #[must_use]
+    pub fn has_vault(&self) -> bool {
+        self.tasks_vault.is_some()
+    }
+
+    /// What `testing act --list --json` prints for `root`: a line per finding with the tasks of the vault that name
+    /// it. The engine only reads: it asks the engine of the tasks for the refs of the findings and writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`LinksError`]: there is no answer. An engine that could not ask the tasks is one too, so that "no task" is
+    /// said only when the tasks were asked.
+    pub async fn task_links(&self, root: &Path) -> Result<String, LinksError> {
+        let (Some(program), Some(vault)) = (self.program.as_ref(), self.tasks_vault.as_deref())
+        else {
+            return Err(LinksError::Unavailable);
+        };
+        let _one = self.linking.try_lock().map_err(|_| LinksError::Busy)?;
+        let start = Start::as_given("testing-hub handover", &program.program)
+            .args(&program.args)
+            .args(links_args(root, vault, self.state_dir.as_deref()))
+            .env(Environment::Only(program.env.clone()))
+            .cwd(root);
+        let hide = |text: &str| scrub(text, &[root, vault]);
+        let mut child =
+            child::spawn(&start).map_err(|e| LinksError::Failed(hide(&e.to_string())))?;
+        drop(child.take_stdin());
+        let stdout = child.take_stdout();
+        let stderr = child.take_stderr();
+        let out = tokio::spawn(read_capped(stdout, MAX_LINKS_BYTES));
+        let err = tokio::spawn(read_capped(stderr, TAIL_BYTES));
+        let code = tokio::select! {
+            status = child.wait() => status.ok().and_then(|s| s.code()),
+            () = tokio::time::sleep(LINKS_LIMIT) => {
+                child.end().await;
+                return Err(LinksError::Failed("it took too long".to_owned()));
+            }
+        };
+        let out = drained(tokio::time::timeout(DRAIN, out).await).map_err(LinksError::Failed)?;
+        let err = tokio::time::timeout(DRAIN, err)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        let said = hide(String::from_utf8_lossy(&err).trim());
+        if code != Some(0) {
+            return Err(LinksError::Failed(format!("exit {code:?}: {said}")));
+        }
+        // the engine lists the findings also when it could not ask the tasks, and says so on stderr
+        if said.contains("tasks unknown") {
+            return Err(LinksError::Failed(said));
+        }
+        Ok(String::from_utf8_lossy(&out).into_owned())
     }
 
     /// Can this hub start a run?

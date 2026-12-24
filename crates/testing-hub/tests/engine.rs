@@ -331,6 +331,7 @@ async fn the_hub_serves_the_fleet_of_the_real_engine() {
         phone: None,
         rerun: None,
         login: None,
+        tasks_app: None,
     })
     .await
     .expect("the hub starts");
@@ -423,6 +424,7 @@ async fn a_real_run_is_seen_by_the_watcher_and_its_findings_are_one_document() {
         phone: None,
         rerun: None,
         login: None,
+        tasks_app: None,
     })
     .await
     .expect("the hub starts");
@@ -610,6 +612,7 @@ async fn hub_with_children(
         phone: None,
         rerun: None,
         login: None,
+        tasks_app: None,
     })
     .await
     .expect("the hub starts");

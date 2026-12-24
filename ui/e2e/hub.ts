@@ -308,6 +308,9 @@ export function env(config: string, base: NodeJS.ProcessEnv = process.env): Node
     {
       TESTING_DESKTOP_CONFIG_DIR: config,
       TESTING_DESKTOP_PORT: String(port()),
+      // the apps of the family (a finding handed to tasks-desktop): a folder of the tests, which is not there, so the
+      // hub of the tests finds no tasks-desktop and never starts the one of whoever runs them
+      APPKIT_FAMILY_DIR: join(dirname(config), 'family'),
       TESTING_TRUST_ROOTS: join(dirname(config), 'repos'),
       // The list of reviewed commits of the runner guard, for the release assistant: a folder of the tests (it is not
       // there, so the list is empty), never the list of whoever runs them.

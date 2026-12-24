@@ -43,6 +43,7 @@ impl Subject for Testing {
             phone: None,
             rerun: None,
             login: None,
+            tasks_app: None,
         }))
     }
 

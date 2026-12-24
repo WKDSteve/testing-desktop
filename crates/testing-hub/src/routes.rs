@@ -72,6 +72,8 @@ pub const ROUTES: &[(&str, MakeRoute)] = &[
     ("cases/rename", || post(crate::cases::rename)),
     ("cases/delete", || post(crate::cases::delete)),
     ("cases/scan", || post(crate::cases::scan)),
+    ("handover", || get(crate::handover::state)),
+    ("handover/open", || post(crate::handover::open)),
 ];
 
 /// The router of the app, built from [`ROUTES`] and from nothing else. Invariant: this stays a
@@ -395,6 +397,8 @@ mod tests {
                 "cases/rename",
                 "cases/delete",
                 "cases/scan",
+                "handover",
+                "handover/open",
             ]
         );
     }

@@ -141,6 +141,16 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.postJson<unknown>(this.route('sheet-step/command'), command);
   }
 
+  /** tasks-desktop on this machine, and the tasks that name the findings of a repository (`lib/handover.ts`). */
+  handover(key: string): Promise<unknown> {
+    return this.json<unknown>(`${this.route('handover')}?key=${encodeURIComponent(key)}`);
+  }
+
+  /** Ask the hub to open tasks-desktop: at "Paste an intent", or at the task `task`. */
+  handoverOpen(task?: string): Promise<unknown> {
+    return this.postJson<unknown>(this.route('handover/open'), task === undefined ? {} : { task });
+  }
+
   /** Where the run through the engine stands (`lib/run.ts` folds it). */
   runState(): Promise<unknown> {
     return this.json<unknown>(this.route('run'));

@@ -166,6 +166,8 @@ const env = {
   TMPDIR: tmp,
   XDG_STATE_HOME: stateHome,
   TESTING_DESKTOP_CONFIG_DIR: config,
+  // the apps of the family: a folder that is not there, so a sheet never starts the tasks-desktop of this machine
+  APPKIT_FAMILY_DIR: join(folder, 'family'),
   TESTING_DESKTOP_PORT: port,
   TESTING_RUNNER_ROOT: join(folder, 'runners'),
   TESTING_METRICS_FILE: metrics,

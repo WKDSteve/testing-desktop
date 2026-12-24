@@ -213,11 +213,26 @@ has the focus, and Esc drops the question too.
 
 Each finding of the last run of a repository has **Make a task…**. It makes an intent (`wkd-intent/1`, action
 `tasks.new`: "make a task from this finding", with the repository and its area, the commit, the place, the run, the
-excerpt and the command to reproduce, as testing.nvim wrote them, without a folder of your machine) and puts it on the
-clipboard. In tasks-desktop choose **Work › Paste an intent ...** and paste it: the form of the new task opens filled in,
-and tasks-desktop writes the task when you save it there. testing-desktop sends nothing and writes into no vault; when the
-browser refuses the clipboard, the text stands on the page to be copied by hand. A finding of a repository that is not
-`public` or `internal` has no such button. The button is on the hub's page, in the web variant and on the phone.
+excerpt and the command to reproduce) and puts it on the clipboard; the line beside the button says beforehand that it
+replaces what you copied last. What travels is cut and scrubbed a second time after the engine: the excerpt ends after
+2000 characters, the folder of a person becomes `~`, and the value of a variable whose name says key, token or
+password, or a token by its shape, becomes a placeholder.
+
+On the hub's page of the PC the hub then opens tasks-desktop at **Paste an intent** (`tasks-desktop open --intent`):
+press Ctrl+V there and choose *Check*, and the form of the new task opens filled in. tasks-desktop writes the task when
+you save it there; testing-desktop sends the intent nowhere and writes into no vault. The page says what happened and
+what to do next: tasks-desktop is not installed on this machine (install it, or paste the intent in the web variant of
+tasks), it could not be started, or it is an older one that only opens its page (choose *Work › Paste an intent ...*
+there). When the browser refuses the clipboard, the text stands on the page to be copied by hand. In the web variant
+and on the phone the button only copies.
+
+With a vault of the tasks named for this hub (`tasks_vault`), a finding that a task names already (the ref
+`testing-finding:<fingerprint>`, which tasks-desktop writes when the task is saved) shows that task instead, with its
+state and **Open <id>**, which opens tasks-desktop at the task (`open --task <id>`); no second task is offered. The
+page asks again when you come back to it, so the task you just saved stands at its finding. Without a vault the hub
+cannot ask, and tasks-desktop itself says so when the same finding is pasted a second time.
+
+A finding of a repository that is not `public` or `internal` has no such button.
 
 ### The result of a task's sheets in the task
 

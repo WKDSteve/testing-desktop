@@ -42,6 +42,8 @@ pub struct TestingRuntime {
     pub(crate) machines: Arc<crate::machines::Machines>,
     /// The start of the hub with the login; `None`: the page offers no switch.
     pub(crate) login: Option<Arc<dyn crate::loginentry::LoginEntry>>,
+    /// tasks-desktop on this machine (`handover`); `None`: the hub looks for none.
+    pub(crate) tasks_app: Option<Arc<dyn crate::handover::TasksApp>>,
     /// The refresher; ended when the hub stops.
     jobs: Mutex<Vec<JoinHandle<()>>>,
     // Kept alive: the refresher ends when every sender of hints is gone.
@@ -93,6 +95,13 @@ impl TestingRuntime {
     #[must_use]
     pub fn with_login(mut self, login: Option<Arc<dyn crate::loginentry::LoginEntry>>) -> Self {
         self.login = login;
+        self
+    }
+
+    /// tasks-desktop as the hub reaches it, for a finding handed to it (`handover`).
+    #[must_use]
+    pub fn with_tasks_app(mut self, app: Option<Arc<dyn crate::handover::TasksApp>>) -> Self {
+        self.tasks_app = app;
         self
     }
 
@@ -207,6 +216,7 @@ impl TestingRuntime {
             release,
             machines,
             login: None,
+            tasks_app: None,
             jobs: Mutex::new(jobs),
             _hints: hints,
             _watcher: watcher,

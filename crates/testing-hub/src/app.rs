@@ -468,6 +468,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         phone: phone.clone(),
         rerun: rerun.clone(),
         login: Some(Arc::new(crate::loginentry::SystemLoginEntry)),
+        tasks_app: Some(Arc::new(crate::handover::FamilyTasks::system())),
     };
     // The port is part of the origin, so the wanted one is tried first. When it is taken the server
     // still starts, on another port, and says so.

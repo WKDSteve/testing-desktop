@@ -3,12 +3,15 @@ import { expect, test, type Page } from './fixture';
 import { isMachineFault } from './fixture';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
+import { origin } from './hub';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
 // "Make a task" at a finding of a red run, against the real hub and the real engine: the page makes an intent
 // `wkd-intent/1` (`tasks.new`) of the finding as the engine wrote it and puts it on the clipboard for tasks-desktop
 // ("Paste an intent"). It sends nothing and writes nothing; what the document holds is src/lib/intent.ts (unit tests
-// against the golden example of appkit). Here: the button, what the page says after it, and a clipboard that refuses.
+// against the golden example of appkit). Here: the button, what the page says after it, a clipboard that refuses,
+// tasks-desktop that is there, that is missing, and a finding a task names already. The hub of the tests finds no
+// tasks-desktop (its family folder is empty, e2e/hub.ts); the other answers of the hub are stood in for.
 
 test.use({ locale: 'en-US' });
 test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });
@@ -21,18 +24,26 @@ declare global {
   }
 }
 
+/** What the hub says for a hand-over, stood in for; `real` leaves the answer of the hub of the tests. */
+type Hub = 'real' | { tasks_app: { installed: boolean; running: boolean } | null; links: Record<string, { id: string; status: string }[]> | null };
+
 /** The findings of alpha.nvim on the hub's page, the clipboard written into a list (the test may not read it) or refused. */
-async function findings(page: Page, clipboard: 'take' | 'refuse'): Promise<{ errors: string[]; asked: string[] }> {
+async function findings(page: Page, clipboard: 'take' | 'refuse', hub: Hub, opened = 'intent'): Promise<{ errors: string[]; asked: string[] }> {
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
   page.on('pageerror', (e) => errors.push(e.message));
-  // every request of the page that is no read: the hand-over must make none
+  // every request of the page that is no read, with its body
   const asked: string[] = [];
   page.on('request', (r) => {
-    if (r.method() !== 'GET') asked.push(`${r.method()} ${new URL(r.url()).pathname}`);
+    if (r.method() !== 'GET') asked.push(`${r.method()} ${new URL(r.url()).pathname} ${r.postData() ?? ''}`);
   });
+  if (hub !== 'real') {
+    await page.route('**/api/testing/handover?*', (route) => route.fulfill({ json: { ...hub, why: null } }));
+    // never the hub itself: it would look for a real tasks-desktop
+    await page.route('**/api/testing/handover/open', (route) => route.fulfill({ json: { opened } }));
+  }
   await watchViolations(page);
   await page.addInitScript(
     ([t, how]) => {
@@ -50,18 +61,22 @@ async function findings(page: Page, clipboard: 'take' | 'refuse'): Promise<{ err
   return { errors, asked };
 }
 
+const OPEN = 'POST /api/testing/handover/open';
+
 test('a finding of a red run is handed to tasks-desktop as an intent on the clipboard', async ({ page }) => {
-  const { errors, asked } = await findings(page, 'take');
+  // a hub that knows no tasks-desktop, as the web variant and a phone have none: the page only copies
+  const { errors, asked } = await findings(page, 'take', { tasks_app: null, links: null });
   const first = page.locator('ul.findings > li').first();
   const title = (await first.locator('.case-head strong').innerText()).trim();
   const said = first.getByRole('status');
   await expect(said).toBeEmpty();
-  // by the keyboard: the button is reached and pressed like any other
+  // by the keyboard: the button is reached and pressed like any other, and says beforehand what it replaces
   const button = first.getByRole('button', { name: 'Make a task…' });
+  await expect(button).toHaveAccessibleDescription('Replaces what is on the clipboard.');
   await button.focus();
   await page.keyboard.press('Enter');
   await expect(said).toContainText('Copied.');
-  await expect(said).toContainText('Paste an intent');
+  await expect(said).toContainText('press Ctrl+V');
   // the button stays: a second press copies again
   await expect(button).toBeEnabled();
   const copied = await page.evaluate(() => window.__copied);
@@ -85,10 +100,69 @@ test('a finding of a red run is handed to tasks-desktop as an intent on the clip
   expect(errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
+test('with tasks-desktop on the machine the hub opens it at "Paste an intent", and the intent itself stays on the clipboard', async ({ page }) => {
+  const { errors, asked } = await findings(page, 'take', { tasks_app: { installed: true, running: false }, links: {} });
+  const first = page.locator('ul.findings > li').first();
+  await first.getByRole('button', { name: 'Make a task…' }).click();
+  await expect(first.getByRole('status')).toContainText('tasks-desktop opens at “Paste an intent”: press Ctrl+V there');
+  // one request, and it names nothing: no finding, no text, no program
+  expect(asked).toEqual([`${OPEN} {}`]);
+  expect(await page.evaluate(() => window.__copied)).toHaveLength(1);
+  expect(errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});
+
+test('an older tasks-desktop is opened at its page, and the page says where to go there', async ({ page }) => {
+  await findings(page, 'take', { tasks_app: { installed: true, running: true }, links: {} }, 'page');
+  const first = page.locator('ul.findings > li').first();
+  await first.getByRole('button', { name: 'Make a task…' }).click();
+  await expect(first.getByRole('status')).toContainText('choose Work › Paste an intent ... there and press Ctrl+V');
+});
+
+test('without tasks-desktop on the machine the page says so and what to do, and starts nothing', async ({ page }) => {
+  // the real hub of the tests: its family folder holds no tasks-desktop, and it was given no vault
+  const { errors, asked } = await findings(page, 'take', 'real');
+  const first = page.locator('ul.findings > li').first();
+  await first.getByRole('button', { name: 'Make a task…' }).click();
+  const said = first.getByRole('status');
+  await expect(said).toContainText('tasks-desktop is not installed on this machine');
+  await expect(said).toContainText('Install it, or paste the intent in the web variant');
+  // still copied, and nothing asked of the hub
+  expect(await page.evaluate(() => window.__copied)).toHaveLength(1);
+  expect(asked).toEqual([]);
+  await expectAccessible(page, 'tasks-desktop is missing');
+  expect(errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});
+
+test('a finding a task names already shows the task and offers no second one', async ({ page }) => {
+  // the fingerprint of the finding is read from the hub, then the hub is stood in for with a task that names it
+  const headers = { Authorization: `Bearer ${token()}` };
+  const fleet = (await (await page.request.get(`${origin()}/api/testing/fleet`, { headers })).json()) as { repos: { key: string; name: string }[] };
+  const key = fleet.repos.find((r) => r.name === 'alpha.nvim')?.key ?? '';
+  const doc = (await (await page.request.get(`${origin()}/api/testing/finding?key=${key}`, { headers })).json()) as { findings: { fp: string }[] };
+  const fp = doc.findings[0]?.fp ?? '';
+  expect(fp).toMatch(/^[0-9a-f]{8,}$/);
+  const links = { [fp]: [{ id: 'alpha.nvim/fix-adds', status: 'open' }, { id: '../../escape', status: 'open' }] };
+  const { errors, asked } = await findings(page, 'take', { tasks_app: { installed: true, running: true }, links }, 'task');
+  const first = page.locator('ul.findings > li').first();
+  const open = first.getByRole('button', { name: 'Open alpha.nvim/fix-adds', exact: true });
+  await expect(open).toBeVisible();
+  // with the state of the task beside it
+  await expect(first.locator('.hand')).toContainText('(open)');
+  // no second task is offered, and what is no id of a task is not shown
+  await expect(first.getByRole('button', { name: 'Make a task…' })).toHaveCount(0);
+  await expect(first.getByText('escape')).toHaveCount(0);
+  await open.click();
+  await expect(first.getByRole('status')).toContainText('tasks-desktop opens at alpha.nvim/fix-adds.');
+  expect(asked).toEqual([`${OPEN} {"task":"alpha.nvim/fix-adds"}`]);
+  expect(await page.evaluate(() => window.__copied)).toHaveLength(0);
+  await expectAccessible(page, 'a finding with its task');
+  expect(errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});
+
 test('a clipboard that refuses leaves the intent on the page to be copied by hand', async ({ page }) => {
   // dark here, light above: the button and the box are held to their contrast in both
   await page.emulateMedia({ colorScheme: 'dark' });
-  const { errors, asked } = await findings(page, 'refuse');
+  const { errors, asked } = await findings(page, 'refuse', { tasks_app: { installed: true, running: true }, links: {} });
   const first = page.locator('ul.findings > li').first();
   await first.getByRole('button', { name: 'Make a task…' }).click();
   await expect(first.getByRole('status')).toContainText('refused the clipboard');
@@ -97,6 +171,7 @@ test('a clipboard that refuses leaves the intent on the page to be copied by han
   expect(JSON.parse(await text.innerText())).toMatchObject({ schema: 'wkd-intent/1', action: 'tasks.new' });
   // the box scrolls: the keyboard reaches it
   await expect(text).toHaveAttribute('tabindex', '0');
+  // nothing to paste, so tasks-desktop is not opened
   expect(asked).toEqual([]);
   await expectAccessible(page, 'the intent shown for a clipboard that refuses');
   expect(errors.filter((line) => !isMachineFault(line))).toEqual([]);

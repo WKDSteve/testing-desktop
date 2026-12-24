@@ -7,6 +7,7 @@ import { signOut } from 'appkit-ui/signout';
 import type { SseMessage } from 'appkit-ui/sse';
 import { messageOf, Reader } from './reader.svelte';
 import { ApiError, type HubSource, type StepCommand } from './source';
+import { handoverOf, isTaskId, type Handover, type Opened } from './handover';
 import { guardsFrom } from './guard';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
 import { fileTextProblem, runFrom, type RunView } from './run';
@@ -91,6 +92,8 @@ export class App extends Reader {
   run = $state<RunView | null>(null);
   /** Why the last start of a run was refused; `null` once one went through. */
   runFailure = $state<string | null>(null);
+  /** What the hub knows for a finding handed to tasks-desktop, of the open repository; `null` until read. */
+  handover = $state<Handover | null>(null);
   private following = false;
 
   /**
@@ -446,6 +449,33 @@ export class App extends Reader {
       if (this.live) this.run = runFrom(doc).run;
     } catch (error) {
       if (this.live && !quiet) this.runFailure = messageOf(error);
+    }
+  }
+
+  /**
+   * Read what the hub knows for a hand-over of the open repository: tasks-desktop on this machine, the tasks that
+   * name its findings. A hub that does not answer (an older one, a phone) leaves nothing: the page then only copies.
+   */
+  async readHandover(): Promise<void> {
+    const key = this.openKey;
+    if (key === null) return;
+    try {
+      const doc = await this.env.hub.handover(key);
+      if (this.live && this.openKey === key) this.handover = handoverOf(doc);
+    } catch {
+      if (this.openKey === key) this.handover = null;
+    }
+  }
+
+  /** Ask the hub to open tasks-desktop at "Paste an intent", or at a task; an id that is none is not sent. */
+  async openTasks(task?: string): Promise<Opened> {
+    if (task !== undefined && !isTaskId(task)) return 'failed';
+    try {
+      const doc = (await this.env.hub.handoverOpen(task)) as { opened?: unknown } | null;
+      const opened = doc?.opened;
+      return opened === 'intent' || opened === 'task' || opened === 'page' ? opened : 'failed';
+    } catch (error) {
+      return error instanceof ApiError && error.code === 'not_installed' ? 'not_installed' : 'failed';
     }
   }
 

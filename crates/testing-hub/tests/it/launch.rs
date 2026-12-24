@@ -175,6 +175,16 @@ async fn start_hub_with(
     program: Option<StepProgram>,
     tasks_vault: Option<PathBuf>,
 ) -> Hub {
+    start_hub_for(fx, program, tasks_vault, None).await
+}
+
+/// With tasks-desktop as the test stands in for it.
+async fn start_hub_for(
+    fx: &Fixture,
+    program: Option<StepProgram>,
+    tasks_vault: Option<PathBuf>,
+    tasks_app: Option<Arc<dyn testing_hub::handover::TasksApp>>,
+) -> Hub {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let (server, work) = testing_hub::start_with_work(testing_hub::Start {
         addr: "127.0.0.1:0".parse().unwrap(),
@@ -202,6 +212,7 @@ async fn start_hub_with(
         phone: None,
         rerun: None,
         login: None,
+        tasks_app,
     })
     .await
     .expect("the hub starts");
@@ -864,4 +875,238 @@ async fn a_hub_that_is_killed_takes_its_run_with_it() {
     hub.kill().unwrap();
     hub.wait().unwrap();
     goes_quiet(&beat, "a process of the run outlived the killed hub").await;
+}
+
+/// tasks-desktop stood in for: what it is on this machine, and every place it was asked to open.
+struct FakeTasks {
+    presence: testing_hub::handover::Presence,
+    /// What an `open` answers: the place, only the page (an older program), or that it could not be started.
+    answer: Result<testing_hub::handover::Opened, testing_hub::handover::OpenError>,
+    asked: std::sync::Mutex<Vec<testing_hub::handover::Open>>,
+}
+
+impl FakeTasks {
+    fn new(
+        installed: bool,
+        running: bool,
+        answer: Result<testing_hub::handover::Opened, testing_hub::handover::OpenError>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            presence: testing_hub::handover::Presence { installed, running },
+            answer,
+            asked: std::sync::Mutex::default(),
+        })
+    }
+
+    fn asked(&self) -> Vec<testing_hub::handover::Open> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl testing_hub::handover::TasksApp for FakeTasks {
+    fn presence(&self) -> testing_hub::handover::Presence {
+        self.presence
+    }
+
+    fn open(
+        &self,
+        what: testing_hub::handover::Open,
+    ) -> appkit_hub::BoxFuture<
+        '_,
+        Result<testing_hub::handover::Opened, testing_hub::handover::OpenError>,
+    > {
+        self.asked.lock().unwrap().push(what);
+        let answer = self.answer.clone();
+        Box::pin(async move { answer })
+    }
+}
+
+#[tokio::test]
+async fn the_hub_says_which_tasks_name_the_findings_and_whether_tasks_desktop_is_there() {
+    use testing_hub::handover::{Open, Opened};
+    let Some(program) = program_or_skip() else {
+        return;
+    };
+    let fx = Fixture::new();
+    let vault = fx.dir.join("vault");
+    std::fs::create_dir_all(&vault).unwrap();
+    let app = FakeTasks::new(true, false, Ok(Opened::Place));
+    let hub = start_hub_for(
+        &fx,
+        Some(program),
+        Some(vault.clone()),
+        Some(app.clone() as Arc<dyn testing_hub::handover::TasksApp>),
+    )
+    .await;
+    let handover = format!("{}?key={KEY}", route("handover"));
+
+    // the tasks that name a finding, by its fingerprint; what is no id of a task is left out
+    let r = hub.get(&handover).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    assert_eq!(
+        r.json(),
+        json!({
+            "tasks_app": { "installed": true, "running": false },
+            "links": { "87cb590a26d45ba9": [
+                { "id": "alpha.nvim/fix-adds", "status": "open" },
+                { "id": "alpha.nvim/done-it", "status": "done" },
+            ] },
+            "why": null,
+        })
+    );
+    // the engine was asked to list, with the vault of the person, and for nothing that writes
+    let argv = fx.argv();
+    assert_eq!(argv[0], "act");
+    assert!(
+        argv.contains(&"--list".to_owned()) && argv.contains(&"--json".to_owned()),
+        "{argv:?}"
+    );
+    assert!(argv.iter().any(|a| a.starts_with("--vault=")), "{argv:?}");
+    assert!(
+        !argv.iter().any(|a| a.starts_with("--do") || a == "--yes"),
+        "{argv:?}"
+    );
+    // no folder of the machine reaches the page
+    assert!(
+        !r.body.contains("vault") && !r.body.contains("root"),
+        "{r:?}"
+    );
+
+    // an engine that could not ask the tasks: the hub does not say "none"
+    std::fs::write(fx.root().join("links.mode"), "unknown").unwrap();
+    let r = hub.get(&handover).await;
+    assert_eq!(r.json()["links"], Value::Null, "{r:?}");
+    assert_eq!(r.json()["why"], "failed", "{r:?}");
+    std::fs::write(fx.root().join("links.mode"), "red").unwrap();
+    let r = hub.get(&handover).await;
+    assert_eq!(
+        (r.status, r.json()["why"].as_str()),
+        (200, Some("failed")),
+        "{r:?}"
+    );
+
+    // a key and nothing else
+    for path in [
+        route("handover"),
+        format!("{}?key=../x", route("handover")),
+        format!("{handover}&root=C:/x"),
+    ] {
+        assert_eq!(hub.get(&path).await.status, 400, "{path}");
+    }
+
+    // tasks-desktop is asked to open "Paste an intent", or a task by its id; the body names nothing else
+    let r = hub.post("handover/open", &json!({})).await;
+    assert_eq!(
+        (r.status, r.json()),
+        (200, json!({ "opened": "intent" })),
+        "{r:?}"
+    );
+    let r = hub
+        .post("handover/open", &json!({ "task": "alpha.nvim/fix-adds" }))
+        .await;
+    assert_eq!(
+        (r.status, r.json()),
+        (200, json!({ "opened": "task" })),
+        "{r:?}"
+    );
+    assert_eq!(
+        app.asked(),
+        [Open::Intent, Open::Task("alpha.nvim/fix-adds".to_owned())]
+    );
+    for body in [
+        json!({ "task": "../../escape" }),
+        json!({ "task": "alpha.nvim/x y" }),
+        json!({ "task": 7 }),
+        json!({ "program": "C:/x.exe" }),
+        json!({ "task": "a/b", "args": ["--yes"] }),
+        json!([]),
+    ] {
+        let r = hub.post("handover/open", &body).await;
+        assert_eq!(r.status, 400, "{body}: {r:?}");
+    }
+    assert_eq!(app.asked().len(), 2, "a refused request starts nothing");
+    hub.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn without_a_vault_or_tasks_desktop_the_hub_says_so_and_starts_nothing() {
+    use testing_hub::handover::{OpenError, Opened};
+    let Some(program) = program_or_skip() else {
+        return;
+    };
+    let fx = Fixture::new();
+    // no vault named: the tasks are not asked, the engine is not started
+    let missing = FakeTasks::new(false, false, Err(OpenError::NotInstalled));
+    let hub = start_hub_for(
+        &fx,
+        Some(program.clone()),
+        None,
+        Some(missing.clone() as Arc<dyn testing_hub::handover::TasksApp>),
+    )
+    .await;
+    let r = hub.get(&format!("{}?key={KEY}", route("handover"))).await;
+    assert_eq!(
+        r.json(),
+        json!({ "tasks_app": { "installed": false, "running": false }, "links": null, "why": "no_vault" }),
+        "{r:?}"
+    );
+    assert!(
+        !fx.root().join("argv.txt").exists(),
+        "the engine was started"
+    );
+    let r = hub.post("handover/open", &json!({})).await;
+    assert_eq!(
+        (r.status, r.json()["error"]["code"].as_str()),
+        (404, Some("not_installed")),
+        "{r:?}"
+    );
+    hub.server.shutdown().await;
+
+    // a program that could not be started: why stays in the log of the hub
+    let broken = FakeTasks::new(
+        true,
+        false,
+        Err(OpenError::Failed("C:/secret/place".to_owned())),
+    );
+    let hub = start_hub_for(
+        &fx,
+        Some(program.clone()),
+        None,
+        Some(broken as Arc<dyn testing_hub::handover::TasksApp>),
+    )
+    .await;
+    let r = hub.post("handover/open", &json!({})).await;
+    assert_eq!(
+        (r.status, r.json()["error"]["code"].as_str()),
+        (502, Some("open_failed")),
+        "{r:?}"
+    );
+    assert!(!r.body.contains("secret"), "{r:?}");
+    hub.server.shutdown().await;
+
+    // an older tasks-desktop: only its page was opened, and the hub says so
+    let old = FakeTasks::new(true, true, Ok(Opened::Page));
+    let hub = start_hub_for(
+        &fx,
+        Some(program),
+        None,
+        Some(old as Arc<dyn testing_hub::handover::TasksApp>),
+    )
+    .await;
+    let r = hub
+        .post("handover/open", &json!({ "task": "alpha.nvim/fix-adds" }))
+        .await;
+    assert_eq!(
+        (r.status, r.json()),
+        (200, json!({ "opened": "page" })),
+        "{r:?}"
+    );
+    hub.server.shutdown().await;
+
+    // a hub that looks for no tasks-desktop
+    let hub = start_hub(&fx, None).await;
+    let r = hub.get(&format!("{}?key={KEY}", route("handover"))).await;
+    assert_eq!(r.json()["tasks_app"], Value::Null, "{r:?}");
+    assert_eq!(hub.post("handover/open", &json!({})).await.status, 503);
+    hub.server.shutdown().await;
 }

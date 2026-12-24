@@ -214,6 +214,7 @@ async fn start_warming(
         phone: None,
         rerun: None,
         login: None,
+        tasks_app: None,
     })
     .await
     .expect("the hub starts");

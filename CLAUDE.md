@@ -137,6 +137,11 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
 - `getByText('Screen')` und ähnliche kurze Wörter treffen auch Erklärtexte: `{ exact: true }` nehmen.
 - testing-web: `ui/e2e-web/page.ts` baut den Ordner nach (`fakePicker`), Binärdateien als `base64:`-Text (`binary()`).
   Jeder Test prüft, dass die Seite keine Anfrage stellt und die CSP nicht verletzt (`clean`).
+- `pnpm web:e2e` läuft `readonly` und `engines` auch in Playwrights Firefox und WebKit
+  (`pnpm exec playwright install firefox webkit`; ohne sie `--project=chrome`). Aus der Claude-App startet Firefox
+  aus `%LOCALAPPDATA%\ms-playwright` nicht (Side-by-side-Fehler, `mozglue`), weil die App AppData umleitet: für
+  Installation und Lauf `PLAYWRIGHT_BROWSERS_PATH` auf `ui/node_modules/.cache/ms-playwright` setzen; die CI nimmt
+  den Tool-Cache des Runners.
 
 ## Web platform
 

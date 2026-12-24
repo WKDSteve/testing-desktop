@@ -10,7 +10,10 @@ import { violations, watchPage as watchKitPage, type Watch } from 'appkit-web/e2
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const FILE = resolve(here, '..', 'dist-web', 'testing.html');
-const GOLDEN = resolve(here, '..', '..', 'crates', 'testing-hub', 'tests', 'fixtures', 'golden-export');
+export const GOLDEN = resolve(here, '..', '..', 'crates', 'testing-hub', 'tests', 'fixtures', 'golden-export');
+
+/** The fixtures of the core of the test case editor: a folder of test cases. */
+export const CASES = resolve(here, '..', '..', 'crates', 'testcase-core', 'tests', 'fixtures');
 
 export type { Watch };
 export { violations };
@@ -38,7 +41,7 @@ export function exportFiles(): Record<string, string> {
   return files;
 }
 
-const RECORDING = resolve(here, '..', '..', 'crates', 'testing-hub', 'tests', 'fixtures', 'recording');
+export const RECORDING = resolve(here, '..', '..', 'crates', 'testing-hub', 'tests', 'fixtures', 'recording');
 
 /** The recording of a stepped run a real run of testing.nvim left: the folder with `events.jsonl`. */
 export function recordingFiles(): Record<string, string> {
@@ -139,6 +142,15 @@ export async function fakePicker(page: Page, files: Record<string, string>, name
   );
 }
 
+/** A browser without `showDirectoryPicker`, as Firefox and Safari are (there it takes nothing away). */
+export async function withoutPicker(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>)['showDirectoryPicker'];
+    delete (Object.getPrototypeOf(window) as Record<string, unknown>)['showDirectoryPicker'];
+    delete (Window.prototype as unknown as Record<string, unknown>)['showDirectoryPicker'];
+  });
+}
+
 /** Open the page and the fake folder, up to the overview. */
 export async function openExport(page: Page): Promise<void> {
   await page.goto(pageUrl());
@@ -148,9 +160,8 @@ export async function openExport(page: Page): Promise<void> {
 
 /** The test cases of testcase-core's fixtures as a repository folder: `TESTS/cases/<name>` -> text, and a README. */
 export function caseFiles(): Record<string, string> {
-  const dir = resolve(here, '..', '..', 'crates', 'testcase-core', 'tests', 'fixtures');
   const files: Record<string, string> = { 'README.md': '# a repository' };
-  for (const name of readdirSync(dir)) if (name.endsWith('.json')) files[`TESTS/cases/${name}`] = readFileSync(join(dir, name), 'utf8');
+  for (const name of readdirSync(CASES)) if (name.endsWith('.json')) files[`TESTS/cases/${name}`] = readFileSync(join(CASES, name), 'utf8');
   return files;
 }
 

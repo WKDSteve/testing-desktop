@@ -59,7 +59,7 @@ try {
   Set-Content -LiteralPath $manifest -Value '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.throwaway"><uses-sdk android:minSdkVersion="24"/><application/></manifest>'
   & $aapt2 link -o $apk --manifest $manifest -I $androidJar.FullName --min-sdk-version 24 --target-sdk-version 34 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $apk)) { throw 'aapt2 could not make the stand-in APK' }
-  function New-Apk([int]$VersionCode) {
+  function Build-Apk([int]$VersionCode) {
     $file = Join-Path $work "unsigned-$VersionCode.apk"
     & $aapt2 link -o $file --manifest $manifest -I $androidJar.FullName --min-sdk-version 24 --target-sdk-version 34 `
       --version-code $VersionCode --version-name '0.1.0' 2>&1 | Out-Null
@@ -153,7 +153,7 @@ try {
     # A process that keeps a file of the build tree open, as a Gradle daemon does: Windows then cannot delete the folder.
     "start `"`" /b powershell -NoProfile -Command `"`$f = [IO.File]::Open('%CD%\hold.lock', 'OpenOrCreate', 'ReadWrite', 'None'); Start-Sleep 12`"`r`n" +
     "ping -n 3 127.0.0.1 >nul`r`nexit /b 0")
-  $built = $passEnv + @{ PATH = "$fake;$env:PATH"; CALLS = $calls; STANDIN = (New-Apk 100002) }
+  $built = $passEnv + @{ PATH = "$fake;$env:PATH"; CALLS = $calls; STANDIN = (Build-Apk 100002) }
   $saved = $script
   $script = Join-Path $repo 'scripts\android-sign-and-upload.ps1'
   try {
@@ -205,8 +205,8 @@ exit 0
     $kept = @(Get-ChildItem -LiteralPath $out -Filter '*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^testing-mobile-dev|^android\.json$|^SHA256SUMS' })
     return [pscustomobject]@{ Code = $r.Code; Out = $r.Out; Changed = $changed; Kept = $kept }
   }
-  $one = New-Apk 100001
-  $two = New-Apk 100002
+  $one = Build-Apk 100001
+  $two = Build-Apk 100002
 
   $r = Publish $commit $one 'none' '' @()
   Check 'an APK with another version code than its commit: exit 1, nothing kept' `

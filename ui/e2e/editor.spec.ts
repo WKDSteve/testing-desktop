@@ -671,6 +671,8 @@ test('a stand-in program gets its answer and a pty case its tmux in the editor, 
   await expect(page.getByRole('combobox', { name: 'In tmux' })).toHaveValue('on', ENGINE);
   await expect(exit).toHaveValue('1');
   await expect(exit).toBeVisible();
+  // gone again: a case without steps does not load, and a later test runs the sheets of this folder
+  rmSync(join(casesDir(), 'stands.case.json'));
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);

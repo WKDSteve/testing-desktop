@@ -28,6 +28,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use appkit_core::fs;
 use appkit_hub::{error_body, json_response};
 use axum::body::Bytes;
 use axum::extract::{RawQuery, State};
@@ -458,7 +459,7 @@ fn write_one(
 fn put(path: &Path, new: bool, bytes: &[u8]) -> std::io::Result<bool> {
     use std::io::Write as _;
     if !new {
-        replace(path, bytes, |tmp, bytes| std::fs::write(tmp, bytes))?;
+        fs::replace(path, bytes)?;
         return Ok(true);
     }
     match create(path, |file| file.write_all(bytes)) {
@@ -479,22 +480,6 @@ fn create(
     drop(file);
     if done.is_err() {
         let _ = std::fs::remove_file(path);
-    }
-    done
-}
-
-/// Put `bytes` at `path` through a file of its own next to it, renamed over it: a reader never sees half a file.
-/// `write` fills that file; when it or the rename fails, the file next to it goes again, half written or not.
-fn replace(
-    path: &Path,
-    bytes: &[u8],
-    write: impl FnOnce(&Path, &[u8]) -> std::io::Result<()>,
-) -> std::io::Result<()> {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("case");
-    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    let done = write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, path));
-    if done.is_err() {
-        let _ = std::fs::remove_file(&tmp);
     }
     done
 }
@@ -950,9 +935,7 @@ fn rename_one(dir: &Path, name: &str, was: &str, to: &str) -> std::io::Result<Mo
         match &change.doc {
             Some(doc) => {
                 let bytes = canonical::encode(doc, &catalog);
-                replace(&dir.join(&change.name), bytes.as_bytes(), |tmp, b| {
-                    std::fs::write(tmp, b)
-                })?;
+                fs::replace(&dir.join(&change.name), bytes)?;
                 along.push(change.name.clone());
             }
             None if case_only => {}
@@ -1173,24 +1156,44 @@ mod tests {
     }
 
     #[test]
-    fn a_write_that_fails_half_way_leaves_no_file_next_to_the_case() {
+    fn two_writes_of_one_case_at_a_time_both_go_through() {
         let scratch = appkit_scratch::Scratch::new("cases-replace");
         let dir = scratch.join("cases");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.case.json");
         std::fs::write(&path, b"before").unwrap();
-        // the file next to it is made and half filled, then the disk is full
-        let failed = replace(&path, b"after", |tmp, bytes| {
-            std::fs::write(tmp, &bytes[..2])?;
-            Err(std::io::Error::other("disk full"))
+        let (one, two) = (vec![b'1'; 200_000], vec![b'2'; 200_000]);
+        // both start each round together
+        let round = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            for bytes in [&one, &two] {
+                let (path, round) = (&path, &round);
+                s.spawn(move || {
+                    let mut done = Vec::new();
+                    for _ in 0..20 {
+                        round.wait();
+                        done.push(put(path, false, bytes));
+                    }
+                    // looked at after the rounds: a panic in one would leave the other waiting
+                    assert!(done.iter().all(|d| matches!(d, Ok(true))), "{done:?}");
+                });
+            }
         });
-        assert_eq!(failed.unwrap_err().to_string(), "disk full");
+        // one of the two whole, and nothing left next to it
+        let now = std::fs::read(&path).unwrap();
+        assert!(now == one || now == two);
         assert_eq!(names_in(&dir), ["a.case.json"]);
-        assert_eq!(std::fs::read(&path).unwrap(), b"before");
-        // and a write that works puts the new bytes there, again with nothing next to it
-        replace(&path, b"after", |tmp, bytes| std::fs::write(tmp, bytes)).unwrap();
+    }
+
+    #[test]
+    fn a_write_that_cannot_take_the_place_leaves_what_is_there() {
+        let scratch = appkit_scratch::Scratch::new("cases-in-the-way");
+        let dir = scratch.join("cases");
+        // a folder of that name: no file can be renamed over it
+        std::fs::create_dir_all(dir.join("a.case.json")).unwrap();
+        assert!(put(&dir.join("a.case.json"), false, b"mine").is_err());
         assert_eq!(names_in(&dir), ["a.case.json"]);
-        assert_eq!(std::fs::read(&path).unwrap(), b"after");
+        assert!(dir.join("a.case.json").is_dir());
     }
 
     #[test]
@@ -1225,7 +1228,9 @@ mod tests {
 
     #[test]
     fn a_file_left_next_to_a_case_is_not_a_file_of_the_cases() {
-        let left = format!(".a.case.json.{}.tmp", std::process::id());
+        // the name of appkit_core::fs::replace, as a hub that was killed leaves it
+        let left = format!("a.case.json.{}.7.tmp", std::process::id());
+        assert!(fs::is_temp(left.as_ref()), "{left}");
         assert!(Kind::of_file(&left).is_none(), "{left}");
         assert!(Kind::of_file("a.case.json").is_some());
     }

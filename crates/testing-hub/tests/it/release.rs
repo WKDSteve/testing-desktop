@@ -28,6 +28,10 @@ const HELLO: &str = include_str!("../fixtures/golden/hello.json");
 /// A repository on the stand-in's list of reviewed commits, and one of the golden fleet whose CI is red.
 const LISTED: &str = "fixture-owner/alpha.nvim";
 const RED: &str = "fixture-owner/beta.nvim";
+/// Why the listed one is not in solo mode any more.
+fn flipped() -> Value {
+    json!({ "by": ["pull_request"], "day": "2027-01-15" })
+}
 const S1: &str = "1111111111111111111111111111111111111111";
 const S2: &str = "2222222222222222222222222222222222222222";
 
@@ -257,7 +261,8 @@ async fn the_steps_are_the_engines_and_a_commit_is_released_only_after_its_revie
     assert_eq!(doc["repos"][0]["listed"], false);
     assert_eq!(
         doc["repos"][1],
-        json!({ "name": LISTED, "listed": true, "mode": "auto", "reviewed": 2, "ci": "success", "red": false })
+        json!({ "name": LISTED, "listed": true, "mode": "auto", "guard": "auto", "flipped": flipped(),
+                "reviewed": 2, "ci": "success", "red": false })
     );
 
     // 2. The commits, each with whether it is released; what is no full id cannot be chosen.
@@ -589,10 +594,86 @@ async fn an_engine_without_the_steps_and_a_second_step_at_once_are_said_as_such(
     hub.server.shutdown().await;
 }
 
+/// The mode of the guard, for the fleet: read beside the steps, and only read.
+#[tokio::test]
+async fn the_guard_mode_is_shown_and_a_repository_in_solo_mode_is_not_offered_for_a_release() {
+    let fx = Fixture::new();
+    let Some(program) = fx.program_or_skip() else {
+        return;
+    };
+    let hub = Arc::new(start_hub(Some(program)).await);
+
+    fx.mode("solo");
+    let r = hub.get("guard").await;
+    assert_eq!(r.status, 200, "{r:?}");
+    assert_eq!(
+        r.json(),
+        json!({ "schema": 1, "kind": "hub.guard", "exit": 0, "problem": null, "list": "read", "repos": [
+            { "name": RED, "guard": "solo", "flipped": null },
+            { "name": LISTED, "guard": "auto", "flipped": flipped() },
+            { "name": "elsewhere/tool", "guard": "always", "flipped": null },
+        ] })
+    );
+    assert_eq!(hub.get("guard?repo=o/r").await.status, 400);
+
+    // It is no step of the assistant: it offers no repository. The assistant names the one in solo mode and refuses it.
+    let of_listed = format!("release/commits?repo={LISTED}");
+    let of_solo = format!("release/commits?repo={RED}");
+    assert_eq!(hub.get(&of_listed).await.status, 404);
+    let doc = hub.repos().await;
+    assert_eq!(
+        (&doc["repos"][0]["name"], &doc["repos"][0]["guard"]),
+        (&json!(RED), &json!("solo"))
+    );
+    assert_eq!(hub.get(&of_listed).await.status, 200);
+    let r = hub.get(&of_solo).await;
+    assert_eq!(
+        (r.status, code(&r).as_str()),
+        (404, "unknown_repo"),
+        "{r:?}"
+    );
+
+    // A list that could not be read whole says nothing of the ones it does not show.
+    fx.mode("torn");
+    let doc = hub.get("guard").await.json();
+    assert_eq!(doc["repos"][0]["guard"], Value::Null, "{doc}");
+    assert_eq!(doc["list"], "partial", "{doc}");
+
+    // A step under way does not hold it off, and it does not make a step wait.
+    let calls = fx.asked().len();
+    fx.mode("wait");
+    let step = {
+        let hub = Arc::clone(&hub);
+        tokio::spawn(async move { hub.get("release/repos").await })
+    };
+    let end = Instant::now() + Duration::from_secs(20);
+    while fx.asked().len() == calls {
+        assert!(Instant::now() < end, "the step did not start");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    fx.mode("");
+    assert_eq!(hub.get("guard").await.status, 200);
+    std::fs::write(fx.dir.join("go"), "").unwrap();
+    assert_eq!(step.await.unwrap().status, 200);
+
+    // Every call was the reading step or the commits: nothing was released, no mode set.
+    assert!(
+        fx.asked()
+            .iter()
+            .all(|a| a == "--repos --json" || a.ends_with("--commits --json")),
+        "{:?}",
+        fx.asked()
+    );
+    assert!(fx.released().is_empty());
+    let hub = Arc::into_inner(hub).expect("the requests are done");
+    hub.server.shutdown().await;
+}
+
 #[tokio::test]
 async fn without_an_engine_no_step_is_there_and_without_a_session_no_route() {
     let hub = start_hub(None).await;
     for path in [
+        "guard",
         "release/repos",
         "release/commits?repo=o/r",
         "release/show?repo=o/r&sha=2222222222222222222222222222222222222222",

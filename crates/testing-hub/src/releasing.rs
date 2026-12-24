@@ -2,12 +2,16 @@
 //!
 //! * `GET release/repos`: the repositories a commit can be released of: those on the engine's list of reviewed
 //!   commits, and those of the fleet that GitHub knows (`ci_remote.repo`), each with the state of its CI;
+//!   A repository in solo mode is named and not offered: its pushes run without a release;
 //! * `GET release/commits?repo=<owner/name>`: the last commits of its default branch, each with `released`;
 //! * `GET release/show?repo=<owner/name>&sha=<40 hex>`: the review aid of one commit (what changed since the last
 //!   reviewed one, the files that deserve a close look). Handing it out is what allows the release of that commit;
 //! * `POST release` `{ "repo": "<owner/name>", "sha": "<40 hex>" }`: start the release of that commit and the re-run
 //!   of its failed runs. `202`: it runs in the background, to its end whatever becomes of the page;
 //! * `GET release/outcome`: where the release that was started last stands, and what it did.
+//!
+//! And `GET /api/testing/guard`: the mode of the runner guard of the same repositories, for the fleet and the page of a
+//! repository. It only shows: no route of the hub changes a mode or the list of ignored accounts.
 //!
 //! Every step is the engine's (`testing ci release ... --json`); an answer is `{ "schema": 1, "kind":
 //! "hub.release.<step>", "exit", "problem", ... }` with the part of the engine's document for the step. `exit` is the
@@ -98,7 +102,16 @@ async fn fleet_repos(st: &Shared) -> Vec<(String, String)> {
 
 /// The rows of `release/repos`: the engine's list first as it names them, then the repositories of the fleet it does
 /// not hold; a repository of both is one row. `red`: its CI has a run that failed, the place a refused job shows.
-pub(crate) fn merged_repos(listed: &Value, fleet: &[(String, String)]) -> Vec<Value> {
+/// `guard`: the mode the guard goes by, of the list or, for a repository that is not on it, the engine's default;
+/// `null` when the engine does not say (an older one, or a list it did not read whole). `flipped`: that solo mode ended by itself,
+/// what was found and the day, as the engine says it: no account is named.
+pub(crate) fn merged_repos(doc: &Value, fleet: &[(String, String)]) -> Vec<Value> {
+    let listed = &doc["repos"];
+    let default = if doc["list_state"] == "read" {
+        &doc["default_mode"]
+    } else {
+        &Value::Null
+    };
     let mut rows: Vec<Value> = Vec::new();
     let state_of = |name: &str| {
         fleet
@@ -122,6 +135,8 @@ pub(crate) fn merged_repos(listed: &Value, fleet: &[(String, String)]) -> Vec<Va
             "name": name,
             "listed": repo["mode"].is_string(),
             "mode": repo["mode"],
+            "guard": if repo["mode"].is_string() { &repo["mode"] } else { default },
+            "flipped": repo["flipped"],
             "reviewed": repo["reviewed"].as_u64().unwrap_or(0),
             "ci": state,
             "red": state.is_some_and(|s| RERUNNABLE.contains(&s)),
@@ -139,6 +154,8 @@ pub(crate) fn merged_repos(listed: &Value, fleet: &[(String, String)]) -> Vec<Va
             "name": name,
             "listed": false,
             "mode": null,
+            "guard": default,
+            "flipped": null,
             "reviewed": 0,
             "ci": state,
             "red": RERUNNABLE.contains(&state.as_str()),
@@ -162,14 +179,42 @@ pub(crate) async fn repos(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
         Ok(doc) => doc,
         Err(error) => return failed(&error),
     };
-    let rows = merged_repos(&doc["repos"], &fleet_repos(&st).await);
+    let rows = merged_repos(&doc, &fleet_repos(&st).await);
     release.set_known(
         rows.iter()
+            .filter(|r| r["guard"] != "solo")
             .filter_map(|r| r["name"].as_str().map(str::to_owned)),
     );
     let mut body = answer("repos", &doc);
     body["repos"] = Value::Array(rows);
     ok(&body)
+}
+
+/// `GET /api/testing/guard`: the guard mode of the repositories, to be shown. It allows no step of a release.
+pub(crate) async fn guard(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    if let Some(response) = no_query(query.as_deref()) {
+        return response;
+    }
+    let release = Arc::clone(&st.rt().release);
+    if !release.available() {
+        return unavailable();
+    }
+    let doc = match release.modes().await {
+        Ok(doc) => doc,
+        Err(error) => return failed(&error),
+    };
+    let repos: Vec<Value> = merged_repos(&doc, &fleet_repos(&st).await)
+        .iter()
+        .map(|r| json!({ "name": r["name"], "guard": r["guard"], "flipped": r["flipped"] }))
+        .collect();
+    ok(&json!({
+        "schema": 1,
+        "kind": "hub.guard",
+        "exit": doc["exit"],
+        "problem": doc["problem"],
+        "list": doc["list_state"],
+        "repos": repos,
+    }))
 }
 
 /// The repository of a request, when it is one the assistant offered.
@@ -371,7 +416,7 @@ mod tests {
             ("WKDSteve/lib.nvim".to_owned(), "failure".to_owned()),
             ("WKDSteve/ui.nvim".to_owned(), "rejected".to_owned()),
         ];
-        let rows = merged_repos(&listed, &fleet);
+        let rows = merged_repos(&json!({ "repos": listed }), &fleet);
         let names: Vec<&str> = rows.iter().filter_map(|r| r["name"].as_str()).collect();
         assert_eq!(
             names,
@@ -384,18 +429,39 @@ mod tests {
         );
         assert_eq!(
             rows[0],
-            json!({ "name": "WKDSteve/lib.nvim", "listed": false, "mode": null, "reviewed": 0,
-                    "ci": "failure", "red": true })
+            json!({ "name": "WKDSteve/lib.nvim", "listed": false, "mode": null, "guard": null,
+                    "flipped": null, "reviewed": 0, "ci": "failure", "red": true })
         );
         assert_eq!(
             rows[1],
-            json!({ "name": "WKDSteve/testing.nvim", "listed": true, "mode": "auto", "reviewed": 3,
-                    "ci": "success", "red": false })
+            json!({ "name": "WKDSteve/testing.nvim", "listed": true, "mode": "auto", "guard": "auto",
+                    "flipped": null, "reviewed": 3, "ci": "success", "red": false })
         );
         assert_eq!(rows[2]["listed"], false);
         assert_eq!(rows[2]["ci"], Value::Null);
         // A workflow GitHub refused is not a job the guard refused: no release starts it.
         assert_eq!(rows[3]["red"], false);
         assert!(merged_repos(&Value::Null, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_repository_that_is_not_on_the_list_goes_by_the_default_unless_the_list_was_not_read() {
+        let why = json!({ "by": ["pull_request"], "day": "2027-01-15" });
+        let mut doc = json!({ "default_mode": "solo", "list_state": "read", "repos": [
+            { "name": "o/lost", "mode": "auto", "reviewed": 1, "flipped": why },
+            { "name": "o/here", "here": true, "reviewed": 0 },
+        ] });
+        let fleet = vec![("o/new".to_owned(), "success".to_owned())];
+        let guards = |doc: &Value| -> Vec<Value> {
+            merged_repos(doc, &fleet)
+                .iter()
+                .map(|r| r["guard"].clone())
+                .collect()
+        };
+        assert_eq!(guards(&doc), ["auto", "solo", "solo"]);
+        assert_eq!(merged_repos(&doc, &fleet)[0]["flipped"], why);
+        // What a list that was not read whole does not show may have a mode of its own: nothing is said of it.
+        doc["list_state"] = json!("partial");
+        assert_eq!(guards(&doc), [json!("auto"), Value::Null, Value::Null]);
     }
 }

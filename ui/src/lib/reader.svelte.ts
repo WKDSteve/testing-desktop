@@ -5,6 +5,7 @@
 
 import type { PaletteItem } from 'appkit-ui/palette';
 import type { Fleet, RepoDoc } from './contract';
+import type { Guards } from './guard';
 import { machinesFrom, type MachinesView } from './machines';
 import { findingsOf, type Finding } from './model';
 import { ApiError, type About, type TestingSource } from './source';
@@ -50,6 +51,9 @@ export class Reader {
   /** The machines could not be asked of the hub at all (no answer, no session); the hub's own words are in `machines`. */
   machinesFailure = $state<string | null>(null);
   protected machinesAbort: AbortController | null = null;
+
+  /** The runner guard of the repositories (the page on the hub only); `null`: nothing to show, the views leave it out. */
+  guards = $state<Guards | null>(null);
 
   /** What this build and its engine are (the help menu); `null` until read, and when the source does not say. */
   about = $state<About | null>(null);

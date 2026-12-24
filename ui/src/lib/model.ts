@@ -21,6 +21,8 @@ export interface View {
   ci: Record<System, { tone: Tone; state: RemoteState | null; link: string | null }>;
   run: { tone: Tone; state: RemoteState | null; link: string | null } | null;
   red: boolean;
+  /** `owner/name` on GitHub, when the CI adapter knows it. */
+  github: string | null;
 }
 
 const RED_STATES: readonly RemoteState[] = ['failure', 'rejected', 'cancelled', 'no_runner'];
@@ -92,7 +94,7 @@ export function viewOf(row: Row): View {
     verdictTone(row.ci_local?.verdict) === 'red' ||
     (remote !== null && RED_STATES.includes(remote.state)) ||
     SYSTEMS.some((s) => ci[s].tone === 'red');
-  return { key: row.key, name: row.name, local, ci, run, red };
+  return { key: row.key, name: row.name, local, ci, run, red, github: remote?.repo ?? null };
 }
 
 /** The sentence that explains one cell of the overview: a key of the words and what fills it. */

@@ -7,6 +7,7 @@ import { signOut } from 'appkit-ui/signout';
 import type { SseMessage } from 'appkit-ui/sse';
 import { messageOf, Reader } from './reader.svelte';
 import { ApiError, type HubSource, type StepCommand } from './source';
+import { guardsFrom } from './guard';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
 import { fileTextProblem, runFrom, type RunView } from './run';
 import type { RunLink } from './runlink';
@@ -187,9 +188,29 @@ export class App extends Reader {
     if (this.stopped || !this.env.hub.hasToken) return;
     void this.readAbout();
     void this.readAutostart();
+    void this.readGuards();
     // It runs for as long as the page: `start` does not wait for it. A start after a stop (a pairing link pasted into
     // the tab) finds the one that ran still going: the kit keeps it and it reads on with the new token.
     void this.followStream();
+  }
+
+  private guardsReading = false;
+
+  /**
+   * Read the guard mode of the repositories: at the start and whenever the window gets the focus, since it is changed in
+   * a terminal, and by the guard itself. A failure leaves what the page holds: the fleet is there without it.
+   */
+  async readGuards(): Promise<void> {
+    if (this.guardsReading) return;
+    this.guardsReading = true;
+    try {
+      const doc = await this.env.hub.guard();
+      if (this.live) this.guards = guardsFrom(doc);
+    } catch {
+      // A hub or an engine that cannot say: nothing new to show.
+    } finally {
+      this.guardsReading = false;
+    }
   }
 
   /** Whether the hub starts with the login (the switch of the help menu); `null`: no switch. */
@@ -696,7 +717,7 @@ export class App extends Reader {
 
   /** Step 1 is done: this repository. Its commits are read. */
   async releaseChooseRepo(name: string): Promise<void> {
-    if (this.release.busy || !this.release.repos?.some((r) => r.name === name)) return;
+    if (this.release.busy || !this.release.repos?.some((r) => r.name === name && r.guard !== 'solo')) return;
     this.release = { ...this.release, stage: 'commit', repo: name, commits: null, sha: null, review: null, looked: false, done: null, doneProblem: null };
     await this.releaseStep(
       () => this.env.hub.releaseCommits(name),
@@ -809,6 +830,7 @@ export class App extends Reader {
     this.phase = 'needs_pairing';
     this.paletteOpen = false;
     this.about = null;
+    this.guards = null;
     this.fleet = null;
     this.etag = null;
     this.step = emptyStep();

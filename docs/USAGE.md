@@ -419,6 +419,23 @@ limit, and never wakes a machine for it. When the machine does not answer in tim
 from when it is; with a testing.nvim that does not know the command yet the page says so in one sentence. The web
 variant (an export folder) has no such tab: an export holds no machines.
 
+### How the runner guard treats a repository
+
+The column **Runner guard** of the fleet, and the page of a repository, say which mode the runner guard of testing.nvim
+(`docs/RUNNER-GUARD.md` there) goes by for a repository on GitHub:
+
+| Word | What it means |
+| --- | --- |
+| solo | You work on it alone: your pushes run on the self-hosted runner without a release. The default of a repository that is not on the guard's list. |
+| guarded | A commit runs there only once it is released or signed by one of your devices. |
+| guarded, solo ended | The guard found somebody else and ended solo mode by itself; the hint of the word and the page of the repository say what it found (a pull request, commits, a collaborator) and on which day; `testing ci trust --list` in a terminal names the account, the page does not. |
+| off | The guard lets every job of the repository through. |
+| unknown | GitHub does not know the repository or was not asked, or testing.nvim does not say. |
+
+It is read when the page starts and when its window gets the focus. The page only shows the mode; change it in a terminal
+with `testing ci trust --mode=solo|auto|always|off <owner/repo>`. With a testing.nvim that does not say the default mode
+yet, a repository that is not on the list reads as unknown. A phone and the web variant do not show it.
+
 ### Releasing a commit for the runner
 
 The runner guard of testing.nvim keeps foreign code off a self-hosted runner: a job of a public repository runs only
@@ -426,7 +443,8 @@ for a commit you released (`docs/RUNNER-GUARD.md` of testing.nvim). A job it ref
 and release › Release a commit for the runner…** (or **Release a commit…** on the page of a repository whose CI run failed) walks
 through the steps of `testing ci release`, the same as in a terminal:
 
-1. **Repository**: the repositories of the fleet that GitHub knows and those on the guard's list, a red CI first.
+1. **Repository**: the repositories of the fleet that GitHub knows and those on the guard's list, a red CI first. One in solo mode is
+   named and cannot be chosen: its pushes run without a release.
 2. **Commit**: the last commits of the default branch, each with whether it is released.
 3. **What changed**: since the last released commit: the commits, the files, and marked those that decide what the
    runner executes (the workflow, scripts, lock files); a warning when nothing was released before, when the history
@@ -448,7 +466,8 @@ The routes, for a program on the PC:
 
 | Route | Query or body | Answer |
 | --- | --- | --- |
-| `GET /api/testing/release/repos` | none | `{ "schema": 1, "kind": "hub.release.repos", "exit", "problem", "repos": [{ "name", "listed", "mode", "reviewed", "ci", "red" }] }` |
+| `GET /api/testing/release/repos` | none | `{ "schema": 1, "kind": "hub.release.repos", "exit", "problem", "repos": [{ "name", "listed", "mode", "guard", "flipped", "reviewed", "ci", "red" }] }`; `guard` is the mode the guard goes by, also for a repository that is not on the list (`null`: the engine does not say), `flipped` that solo mode ended by itself: `null \| { "by": ["collaborator" \| "contributor" \| "pull_request"], "day" }` |
+| `GET /api/testing/guard` | none | `{ "schema": 1, "kind": "hub.guard", "exit", "problem", "list", "repos": [{ "name", "guard", "flipped" }] }`: the same modes for the fleet; `list` says whether the guard's list was `read`, only `partial` or `unread` (`null`: the engine does not say) |
 | `GET /api/testing/release/commits` | `?repo=<owner/name>` | `{ ..., "kind": "hub.release.commits", "repo", "commits": [{ "sha", "title", "author", "date", "released" }] }` |
 | `GET /api/testing/release/show` | `?repo=<owner/name>&sha=<40 hex>` | `{ ..., "kind": "hub.release.show", "repo", "sha", "show": null \| { "already", "prev", "compared", "problem", "status", "total_commits", "commits", "files": [{ "path", "previous", "status", "flag" }], "files_total", "truncated" } }` |
 | `POST /api/testing/release` | `{ "repo": "<owner/name>", "sha": "<40 hex>" }` | `202` and `{ "schema": 1, "kind": "hub.release.started", "repo", "sha" }`: the release runs in the background, to its end whatever becomes of the page; `409 not_shown` without the review aid of that commit read just before, `404 unknown_repo` for a repository `release/repos` did not name, `409 busy` |

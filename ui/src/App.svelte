@@ -32,6 +32,7 @@
       void app.refresh();
       // hub-desktop can switch the start with the login too: the menu shows what is true now.
       void app.readAutostart();
+      void app.readGuards();
       if (app.machinesView) void app.readMachines();
     }
   }

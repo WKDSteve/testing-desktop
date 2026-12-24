@@ -8,6 +8,8 @@
 --
 --   (none)      the step's document
 --   old         an engine without the step: its usage on stderr, nothing on stdout, exit 2
+--   solo        a repository that is not on the list is in solo mode
+--   torn        as solo, and the list could not be read whole
 --   wait        the step's document, once `$FAKE_RELEASE_DIR/go` is there
 --   moved       `show` answers for another commit than the one asked (the id named something else)
 --   rerun-red   the release is recorded, a re-run fails: exit 3 with the document
@@ -111,8 +113,16 @@ if has("--repos") then
   done({
     step = "repos",
     exit = 0,
+    default_mode = (mode == "solo" or mode == "torn") and "solo" or nil,
+    list_state = mode == "torn" and "partial" or mode == "solo" and "read" or nil,
     repos = {
-      { name = "fixture-owner/alpha.nvim", here = false, mode = "auto", reviewed = 2 },
+      {
+        name = "fixture-owner/alpha.nvim",
+        here = false,
+        mode = "auto",
+        reviewed = 2,
+        flipped = { by = { "pull_request" }, day = "2027-01-15" },
+      },
       { name = "elsewhere/tool", here = false, mode = "always", reviewed = 1 },
     },
   })

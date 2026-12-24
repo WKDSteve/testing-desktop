@@ -886,9 +886,12 @@ async fn the_real_engine_lists_the_repositories_of_the_runner_guard_for_the_rele
     let fx = Fixture::new();
     let runners = fx.root().join("runners");
     std::fs::create_dir_all(&runners).unwrap();
+    let found = "pull request by eve (2027-01-15)";
+    // What leaves the engine names no account.
+    let why = serde_json::json!({ "by": ["pull_request"], "day": "2027-01-15" });
     let list = serde_json::json!({
         "v": 1,
-        "repos": { "fixture-owner/alpha.nvim": { "mode": "auto", "shas": [
+        "repos": { "fixture-owner/alpha.nvim": { "mode": "auto", "flipped": found, "shas": [
             { "sha": "1".repeat(40), "at": 1 }, { "sha": "2".repeat(40), "at": 2 },
         ] } },
     });
@@ -914,7 +917,7 @@ async fn the_real_engine_lists_the_repositories_of_the_runner_guard_for_the_rele
     assert_eq!(
         doc["repos"],
         serde_json::json!([{ "name": "fixture-owner/alpha.nvim", "listed": true, "mode": "auto",
-                             "reviewed": 2, "ci": null, "red": false }]),
+                             "guard": "auto", "flipped": why, "reviewed": 2, "ci": null, "red": false }]),
         "{doc}"
     );
     // A repository the engine did not name cannot be asked about, and reading changed nothing of the list.
@@ -925,7 +928,23 @@ async fn the_real_engine_lists_the_repositories_of_the_runner_guard_for_the_rele
     )
     .await;
     assert_eq!(r.status, 404, "{r:?}");
+    // The guard mode for the fleet is the same reading.
+    let r = get(&server, &route_of("guard"), Some(&token)).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc = r.json();
+    assert_eq!(
+        doc["repos"],
+        serde_json::json!([{ "name": "fixture-owner/alpha.nvim", "guard": "auto", "flipped": why }]),
+        "{doc}"
+    );
+    assert_eq!(doc["list"], "read", "{doc}");
     assert_eq!(std::fs::read(&reviewed).unwrap(), before);
+    // A list the engine cannot read says so, and names no folder of this PC.
+    std::fs::write(&reviewed, "torn").unwrap();
+    let doc = get(&server, &route_of("guard"), Some(&token)).await.json();
+    assert_eq!(doc["list"], "unread", "{doc}");
+    assert!(!doc.to_string().contains("reviewed.json"), "{doc}");
+    assert_eq!(std::fs::read(&reviewed).unwrap(), b"torn");
     server.shutdown().await;
     drop(fx);
 }

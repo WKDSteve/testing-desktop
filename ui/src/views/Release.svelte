@@ -59,13 +59,22 @@
       <ul class="choices">
         {#each w.repos as repo, i (i)}
           <li>
-            <button type="button" class="choice" disabled={w.busy} onclick={() => void app.releaseChooseRepo(repo.name)}>
-              <span class="name">{shown(repo.name)}</span>
-              {#if repo.red}<span class="tag red">{t('release.repo.red')}</span>{/if}
-              <span class="muted">
-                {repo.listed ? t('release.repo.listed', { mode: shown(repo.mode) ?? '', n: repo.reviewed }) : t('release.repo.unlisted')}
-              </span>
-            </button>
+            {#if repo.guard === 'solo'}
+              <!-- Not a choice: its pushes run without a release. Named all the same, with the reason. -->
+              <p class="choice solo">
+                <span class="name">{shown(repo.name)}</span>
+                {#if repo.red}<span class="tag red">{t('release.repo.red')}</span>{/if}
+                <span class="muted">{t('release.repo.solo')}</span>
+              </p>
+            {:else}
+              <button type="button" class="choice" disabled={w.busy} onclick={() => void app.releaseChooseRepo(repo.name)}>
+                <span class="name">{shown(repo.name)}</span>
+                {#if repo.red}<span class="tag red">{t('release.repo.red')}</span>{/if}
+                <span class="muted">
+                  {repo.listed ? t('release.repo.listed', { mode: shown(repo.mode) ?? '', n: repo.reviewed }) : t('release.repo.unlisted')}
+                </span>
+              </button>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -292,7 +301,12 @@
     font: inherit;
     cursor: pointer;
   }
-  .choice:hover:not(:disabled) {
+  .choice.solo {
+    margin: 0;
+    background: none;
+    cursor: auto;
+  }
+  .choice:not(.solo):hover:not(:disabled) {
     border-color: var(--accent);
   }
   .choice:disabled {

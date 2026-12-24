@@ -13,6 +13,8 @@
 //!   the release it allowed;
 //! * one step at a time, each under a time limit; the routes are for a session of this PC only (no phone reaches
 //!   them, `phone::DEVICE_ROUTES`);
+//! * the guard mode of the repositories ([`Release::modes`]) is the first step read once more for the fleet and the page
+//!   of a repository. It is read beside the steps, never instead of one, and nothing here changes a mode;
 //! * a reading step is answered within the time the hub gives a request ([`READ_LIMIT`]). The release is not tied to
 //!   a request: it is started, runs to its end whatever becomes of the page that asked, and its outcome is kept to be
 //!   read ([`Release::last`]). A request that was cut off must never end a release half way.
@@ -211,6 +213,7 @@ pub struct Release {
     hidden: Vec<PathBuf>,
     shown_for: Duration,
     busy: Arc<tokio::sync::Mutex<()>>,
+    reading_modes: tokio::sync::Mutex<()>,
     shown: Mutex<Option<Shown>>,
     known: Mutex<Vec<String>>,
     last: Mutex<Option<Last>>,
@@ -241,6 +244,7 @@ impl Release {
             hidden,
             shown_for: SHOWN_FOR,
             busy: Arc::new(tokio::sync::Mutex::new(())),
+            reading_modes: tokio::sync::Mutex::new(()),
             shown: Mutex::new(None),
             known: Mutex::new(Vec::new()),
             last: Mutex::new(None),
@@ -316,6 +320,17 @@ impl Release {
             return Err(StepError::Busy);
         };
         self.ask(step).await
+    }
+
+    /// The document of the first step, for the guard mode of the repositories. It reads one file of this machine, so it
+    /// neither waits for a step of the assistant nor makes one busy; two pages that ask at once are served in turn.
+    ///
+    /// # Errors
+    ///
+    /// [`StepError`], as [`Release::run`], without `Busy`.
+    pub async fn modes(&self) -> Result<Value, StepError> {
+        let _in_turn = self.reading_modes.lock().await;
+        self.ask(&Step::Repos).await
     }
 
     /// The release that was started last, and where it stands; `None` before the first.

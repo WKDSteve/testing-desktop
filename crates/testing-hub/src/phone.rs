@@ -154,6 +154,7 @@ mod tests {
             "sheet-step/start",
             "sheet-step/command",
             "events",
+            "guard",
             "release",
             "release/repos",
             "release/commits",

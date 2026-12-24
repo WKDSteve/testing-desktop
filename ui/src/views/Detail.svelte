@@ -1,6 +1,7 @@
 <script lang="ts">
   // One repository: its rows of the overview again, the link to its CI run, and its red cases with their output.
   import type { Reader } from '../lib/reader.svelte';
+  import { endedBy, guardFor, guardTip, guardWord } from '../lib/guard';
   import type { Key } from '../lib/i18n';
   import { caseTitle, redCases, shown, viewOf, type Tone } from '../lib/model';
   import { mayNeedRelease, releaseCommand } from '../lib/release';
@@ -28,6 +29,8 @@
   // the page on the hub can also walk through the release itself; a folder (the web variant) only names the command.
   const remote = $derived(doc?.repo.ci_remote ?? null);
   const release = $derived(remote && mayNeedRelease(remote.state) ? releaseCommand(remote.repo, remote.sha) : null);
+  // How the runner guard treats it: shown, never changed here. In solo mode there is nothing to release.
+  const guard = $derived(guardFor(app.guards, remote?.repo));
   let fileText = $state('');
   let fileField: HTMLInputElement | undefined = $state();
   // The button stays usable until the run is on its way; a form that cannot be sent says why next to the field and
@@ -149,7 +152,17 @@
       <MetricsView metrics={doc.metrics} {t} />
     {/if}
 
-    {#if release}
+    {#if guard}
+      <h2>{t('col.guard')}</h2>
+      <p><strong>{t(guardWord(guard))}</strong>. {t(guardTip(guard))}</p>
+      {#if guard.flipped}<p class="warn">{t('guard.flipped', { why: endedBy(guard.flipped, t) })} {t('guard.who')}</p>{/if}
+      <p class="muted">{t('guard.how')}</p>
+    {/if}
+
+    {#if release && guard?.mode === 'solo'}
+      <h2>{t('release.detail.heading')}</h2>
+      <p class="muted">{t('release.detail.solo')}</p>
+    {:else if release}
       <h2>{t('release.detail.heading')}</h2>
       <p class="muted">{t('release.detail.note')}</p>
       <CopyText text={release} label={t('release.command.label')} {t} />
@@ -321,6 +334,9 @@
   }
   .bad {
     color: var(--bad);
+  }
+  .warn {
+    color: var(--warn);
   }
   .mono,
   pre {

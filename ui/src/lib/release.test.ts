@@ -67,8 +67,8 @@ describe('the answers of the release assistant', () => {
     });
     expect(read.exit).toBe(0);
     expect(read.repos).toEqual([
-      { name: 'o/red', listed: false, mode: null, reviewed: 0, ci: 'failure', red: true },
-      { name: 'o/listed', listed: true, mode: 'auto', reviewed: 3, ci: null, red: false },
+      { name: 'o/red', listed: false, mode: null, guard: null, reviewed: 0, ci: 'failure', red: true },
+      { name: 'o/listed', listed: true, mode: 'auto', guard: null, reviewed: 3, ci: null, red: false },
     ]);
     expect(reposFrom(null)).toEqual({ exit: null, problem: null, repos: [] });
   });

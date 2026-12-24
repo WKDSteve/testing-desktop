@@ -257,6 +257,7 @@ async fn a_phone_reads_reruns_and_runs_a_tasks_sheets_only_confirmed_and_never_s
         ("POST", "run/abort"),
         // Never the release of a commit for the runner, nor a step of its assistant.
         ("POST", "release"),
+        ("GET", "guard"),
         ("GET", "release/repos"),
         ("GET", "release/commits"),
         ("GET", "release/show"),

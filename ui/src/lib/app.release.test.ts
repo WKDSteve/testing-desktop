@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fleetJson from '../../../crates/testing-hub/tests/fixtures/golden/fleet.json';
 import { App, TOKEN_KEY, type StorageLike } from './app.svelte';
+import { guardFor } from './guard';
 import { HubSource, queryValue } from './source';
 
 // The release assistant on the page: its steps are requests to the hub with exactly the repository and the full
@@ -25,6 +26,8 @@ class Memory implements StorageLike {
 }
 
 interface Options {
+  /** The red repository is in solo mode. */
+  solo?: boolean;
   /** The answer to `release/show`; a function sees the sha asked. */
   show?: (sha: string) => unknown;
   /** The answer to `POST release`, with its status, when the hub refuses to start it. */
@@ -97,6 +100,16 @@ function hub(options: Options = {}) {
         ...options.outcome,
       });
     }
+    if (path === '/api/testing/guard') {
+      return json({
+        schema: 1,
+        kind: 'hub.guard',
+        exit: 0,
+        problem: null,
+        list: 'read',
+        repos: [{ name: RED, guard: options.solo ? 'solo' : 'auto', flipped: null }],
+      });
+    }
     if (path === '/api/testing/release/repos') {
       return json({
         schema: 1,
@@ -104,7 +117,7 @@ function hub(options: Options = {}) {
         exit: 0,
         problem: null,
         repos: [
-          { name: RED, listed: false, mode: null, reviewed: 0, ci: 'failure', red: true },
+          { name: RED, listed: false, mode: null, guard: options.solo ? 'solo' : null, flipped: null, reviewed: 0, ci: 'failure', red: true },
           { name: 'fixture-owner/alpha.nvim', listed: true, mode: 'auto', reviewed: 2, ci: 'success', red: false },
         ],
       });
@@ -187,6 +200,19 @@ describe('the release assistant on the page', () => {
       '/api/testing/release/outcome',
       '/api/testing/release/outcome',
     ]);
+    app.stop();
+  });
+
+  it('names a repository in solo mode and does not choose it: its pushes run without a release', async () => {
+    const { app, asked } = await started({ solo: true });
+    await vi.waitFor(() => expect(guardFor(app.guards, 'Fixture-Owner/Beta.nvim')?.mode).toBe('solo'));
+    app.showRelease(RED);
+    await settled(app);
+    expect(app.release.repos?.[0]).toMatchObject({ name: RED, guard: 'solo' });
+    expect(app.release.stage).toBe('repo');
+    await app.releaseChooseRepo(RED);
+    expect(app.release.stage).toBe('repo');
+    expect(asked.filter((p) => p.includes('release/commits'))).toEqual([]);
     app.stop();
   });
 

@@ -161,6 +161,11 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.postJson<unknown>(this.route('run/abort'), {});
   }
 
+  /** The guard mode of the repositories, as the engine reads it (`lib/guard.ts`). */
+  guard(): Promise<unknown> {
+    return this.json<unknown>(this.route('guard'));
+  }
+
   /** The release assistant: the repositories a commit can be released of (`lib/release.ts` folds the answers). */
   releaseRepos(): Promise<unknown> {
     return this.json<unknown>(this.route('release/repos'));

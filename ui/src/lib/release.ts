@@ -3,6 +3,8 @@
 // The page decides nothing about a release: it shows what the engine says and sends the commit a person chose and
 // looked at. Nothing here touches a transport or the DOM.
 
+import { guardOf, type GuardMode } from './guard';
+
 export interface ReleaseRepo {
   /** `owner/name`. */
   name: string;
@@ -10,6 +12,8 @@ export interface ReleaseRepo {
   listed: boolean;
   /** The mode of the guard for it (`auto`, `always`, `off`); `null`: not on the list. */
   mode: string | null;
+  /** The mode the guard goes by, listed or not; `solo`: nothing to release. `null`: the engine does not say. */
+  guard: GuardMode | null;
   /** How many of its commits are released. */
   reviewed: number;
   /** The state of its CI in the fleet; `null`: not a repository of the fleet. */
@@ -144,6 +148,7 @@ export function reposFrom(doc: unknown): StepHead & { repos: ReleaseRepo[] } {
       name: str(r['name']) ?? '',
       listed: r['listed'] === true,
       mode: str(r['mode']),
+      guard: guardOf(r).mode,
       reviewed: num(r['reviewed']) ?? 0,
       ci: str(r['ci']),
       red: r['red'] === true,

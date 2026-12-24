@@ -1,6 +1,7 @@
 <script lang="ts">
   // The fleet: one row per repository, the last local run and the CI on each system; red rows first.
   import type { Reader } from '../lib/reader.svelte';
+  import { endedBy, guardFor, guardTip, guardWord } from '../lib/guard';
   import type { Key } from '../lib/i18n';
   import { ciTip, localTip, notesOf, rowsOf, shown, SYSTEMS, type Tip as TipWords, type Tone } from '../lib/model';
   import MetricsView from './Metrics.svelte';
@@ -44,6 +45,9 @@
   {#if notes && !notes.localRead}
     <p class="note muted">{t('fleet.local_not_read')}</p>
   {/if}
+  {#if app.guards?.torn}
+    <p class="note warn">{t('guard.note')}</p>
+  {/if}
   {#if app.failure}
     <p class="note warn" role="status">{t('phase.failed', { message: shown(app.failure) ?? '' })}</p>
   {/if}
@@ -60,6 +64,7 @@
             {#each SYSTEMS as system (system)}
               <th scope="col">{t('col.ci')} {system}</th>
             {/each}
+            {#if app.guards}<th scope="col">{t('col.guard')}</th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -88,6 +93,15 @@
                   </Tip>
                 </td>
               {/each}
+              {#if app.guards}
+                {@const guard = guardFor(app.guards, row.github)}
+                {@const ended = guard?.flipped ? ` ${t('guard.flipped', { why: endedBy(guard.flipped, t) })}` : ''}
+                <td>
+                  <Tip text={t(guardTip(guard)) + ended}>
+                    <span class:muted={!guard?.mode} class:warn={ended !== '' || guard?.mode === 'off'}>{t(guardWord(guard))}</span>
+                  </Tip>
+                </td>
+              {/if}
             </tr>
           {/each}
         </tbody>

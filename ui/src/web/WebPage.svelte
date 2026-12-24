@@ -10,6 +10,7 @@
   import logo from '../../../assets/icons/testing-web/testing-web-small.svg?url';
   import { formatsOf, setFormats } from '../lib/format';
   import { langOf, textsOf, type Key } from '../lib/i18n';
+  import '../lib/i18n-web';
   import { ageOf, shown } from '../lib/model';
   import { messageOf } from '../lib/reader.svelte';
   import { Editor as CasesEditor } from '../lib/editor.svelte';

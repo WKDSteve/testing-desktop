@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { DICTIONARIES, langOf, textsOf } from './i18n';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
+import { MOBILE_DICTIONARIES } from './i18n-mobile';
+import { WEB_DICTIONARIES } from './i18n-web';
 
 describe('the words of the page', () => {
-  for (const [name, dicts] of [['the page', DICTIONARIES], ['the editor', EDITOR_DICTIONARIES]] as const) {
+  const all = [
+    ['the page', DICTIONARIES],
+    ['the editor', EDITOR_DICTIONARIES],
+    ['the web variant', WEB_DICTIONARIES],
+    ['the phone', MOBILE_DICTIONARIES],
+  ] as const;
+  for (const [name, dicts] of all) {
     it(`has the same keys and the same placeholders in every language: ${name}`, () => {
       const en = dicts.en as Record<string, string>;
       const de = dicts.de as Record<string, string>;
@@ -29,18 +37,51 @@ describe('the words of the page', () => {
     expect(textsOf('en')('editor.steps.caption', { n: 2 })).toBe('Steps (2)');
   });
 
-  it('takes the words of the editor into the start of the page as a type only', () => {
+  it('keeps the words of the web variant and of the phone out of the page of the hub', () => {
+    const page = Object.keys(DICTIONARIES.en);
+    for (const [dicts, prefixes] of [
+      [WEB_DICTIONARIES, ['web.', 'replay.']],
+      [MOBILE_DICTIONARIES, ['mobile.', 'hint.form.mobile.']],
+    ] as const) {
+      const own = Object.keys(dicts.en);
+      expect(own.length).toBeGreaterThan(50);
+      expect(own.filter((k) => page.includes(k))).toEqual([]);
+      expect(own.filter((k) => !prefixes.some((p) => k.startsWith(p)))).toEqual([]);
+      // a new word of these belongs into their file, not into i18n.ts
+      expect(page.filter((k) => prefixes.some((p) => k.startsWith(p)))).toEqual([]);
+    }
+    expect(textsOf('de')('web.other_folder')).toBe(WEB_DICTIONARIES.de['web.other_folder']);
+    expect(textsOf('en')('mobile.back')).toBe(MOBILE_DICTIONARIES.en['mobile.back']);
+  });
+
+  it('takes the words of the web variant and of the phone in where they are said, and nowhere else', () => {
+    // one import below views/ or lib/ would bring them back to the page of the hub
+    const sources = import.meta.glob(['../**/*.ts', '../**/*.svelte', '!../**/*.test.ts', '!./i18n.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+    const users = (file: string) => Object.keys(sources).filter((path) => (sources[path] ?? '').includes(`/${file}'`)).sort();
+    expect(users('i18n-web')).toEqual(['../web/WebPage.svelte']);
+    expect(users('i18n-mobile')).toEqual(['../mobile/MobilePage.svelte', '../mobile/said.ts']);
+  });
+
+  it('takes the words of the others into the start of the page as types only', () => {
     // a value import would put them into the start chunk again (the budget of ci.yml, job ui)
     const source = Object.values(import.meta.glob('./i18n.ts', { query: '?raw', import: 'default', eager: true }))[0] as string;
-    const imports = [...source.matchAll(/^import .*i18n-editor.*$/gm)].map((m) => m[0]);
-    expect(imports).toEqual(["import type { EditorKey } from './i18n-editor';"]);
+    const imports = [...source.matchAll(/^import .*i18n-\w+.*$/gm)].map((m) => m[0]);
+    expect(imports).toEqual([
+      "import type { EditorKey } from './i18n-editor';",
+      "import type { MobileKey } from './i18n-mobile';",
+      "import type { WebKey } from './i18n-web';",
+    ]);
   });
 
   it('names a rejected run as a workflow file GitHub refused, never as the runner guard', () => {
     // `rejected` of testing.nvim: GitHub did not take the workflow file. A job the guard refused is a `failure`.
     for (const lang of ['en', 'de'] as const) {
       for (const key of ['mobile.rerun.rejected', 'tip.ci.rejected'] as const) {
-        const text = (DICTIONARIES[lang] as Record<string, string>)[key] ?? '';
+        const text = textsOf(lang)(key);
         expect(text, `${lang} ${key}`).toMatch(/workflow/i);
         expect(text, `${lang} ${key}`).not.toMatch(/guard|testing ci release/i);
       }

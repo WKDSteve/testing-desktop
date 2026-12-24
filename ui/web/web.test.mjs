@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { bare, compiled, GENERATED, generate, generateSession, lean, SCHEMA, SESSION_GENERATED, SESSION_SCHEMA } from './gen-validate.mjs';
 import { assemble, CSP, verifyShell } from './pack.mjs';
-import { DICTIONARIES } from '../src/lib/i18n';
+import { WEB_DICTIONARIES } from '../src/lib/i18n-web';
 import validate from '../src/web/validate.generated.js';
 import validateSession from '../src/web/validate-session.generated.js';
 
@@ -311,7 +311,7 @@ describe('the words of the way in', () => {
     const codes = [...words(entry, "code: "), ...words(source, 'type ExportProblem =')];
     expect(codes).toEqual(expect.arrayContaining(['cancelled', 'gone', 'no_manifest', 'invalid']));
     for (const code of codes) {
-      for (const lang of ['en', 'de']) expect(DICTIONARIES[lang][`web.notice.${code}`], `${lang}: ${code}`).toBeTruthy();
+      for (const lang of ['en', 'de']) expect(WEB_DICTIONARIES[lang][`web.notice.${code}`], `${lang}: ${code}`).toBeTruthy();
     }
   });
 });

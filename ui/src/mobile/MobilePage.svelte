@@ -7,6 +7,7 @@
   import { tick, untrack } from 'svelte';
   import { formatsOf, setFormats } from '../lib/format';
   import { langOf, textsOf, type Key } from '../lib/i18n';
+  import '../lib/i18n-mobile';
   import Confirm from '../views/Confirm.svelte';
   import Detail from '../views/Detail.svelte';
   import Machines from '../views/Machines.svelte';

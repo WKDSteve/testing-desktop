@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { bare, GENERATED, generate, generateSession, SESSION_GENERATED } from './gen-validate.mjs';
+import { bare, compiled, GENERATED, generate, generateSession, lean, SCHEMA, SESSION_GENERATED, SESSION_SCHEMA } from './gen-validate.mjs';
 import { assemble, CSP, verifyShell } from './pack.mjs';
 import { DICTIONARIES } from '../src/lib/i18n';
 import validate from '../src/web/validate.generated.js';
@@ -28,6 +28,29 @@ const GENERATING = 60_000;
 
 /** A source without its comments, which may name what the code does not do. */
 const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+
+/** `doc` with one value changed, for every value in it (the first two of a list): gone, or one of a wrong kind. */
+function* broken(doc) {
+  const places = [];
+  (function walk(value, path) {
+    if (value === null || typeof value !== 'object') return;
+    const keys = Array.isArray(value) ? [...value.keys()].slice(0, 2) : Object.keys(value);
+    for (const key of keys) {
+      places.push([...path, key]);
+      walk(value[key], [...path, key]);
+    }
+  })(doc, []);
+  for (const path of places) {
+    for (const wrong of [undefined, null, -7, '', {}, []]) {
+      const copy = structuredClone(doc);
+      const parent = path.slice(0, -1).reduce((at, key) => at[key], copy);
+      if (wrong !== undefined) parent[path.at(-1)] = wrong;
+      else if (Array.isArray(parent)) continue;
+      else delete parent[path.at(-1)];
+      yield copy;
+    }
+  }
+}
 
 describe('the packed page', () => {
   const html = assemble({ css: 'body{color:red}', js: 'console.log(1)', parts: { core: Buffer.from('core') }, build: 'test' });
@@ -75,6 +98,37 @@ describe('the check of the documents', () => {
       bare({ title: 'T', description: 'D', required: ['title'], properties: { title: { type: 'string', description: 'x' }, d: { enum: [{ title: 'kept' }] } }, anyOf: [{ title: 'y', type: 'null' }] }),
     ).toEqual({ required: ['title'], properties: { title: { type: 'string' }, d: { enum: [{ title: 'kept' }] } }, anyOf: [{ type: 'null' }] });
   }, GENERATING);
+
+  it('judge as Ajv does, with the same place and rule, though their errors carry nothing else', () => {
+    const read = (doc) => JSON.parse(readFileSync(join(GOLDEN, doc), 'utf8'));
+    const lines = readFileSync(join(GOLDEN, 'recording/events.jsonl'), 'utf8').split('\n').filter((l) => l.trim() !== '');
+    const said = (errors) => (errors ?? []).map(({ instancePath, keyword }) => ({ instancePath, keyword }));
+    const checks = [
+      { own: validate, full: compiled(SCHEMA, true).validate, docs: ['golden-export/testing-export.json', 'golden-export/fleet.json', 'golden-export/repos/alpha.nvim-356bf237c7fc.json', 'golden/findings.json'].map(read) },
+      { own: validateSession, full: compiled(SESSION_SCHEMA).validate, docs: lines.map((l) => JSON.parse(l)) },
+    ];
+    for (const { own, full, docs } of checks) {
+      let refused = 0;
+      for (const doc of docs) {
+        for (const subject of broken(doc)) {
+          const ok = full(subject);
+          if (own(subject) !== ok || JSON.stringify(own.errors ?? []) !== JSON.stringify(said(full.errors))) {
+            expect({ ok: own(subject), errors: own.errors ?? [] }).toEqual({ ok, errors: said(full.errors) });
+          }
+          if (!ok) refused++;
+        }
+      }
+      expect(refused).toBeGreaterThan(100);
+    }
+  }, GENERATING);
+
+  it('lose the unread fields of an error whole, and an error of an unknown form stops the generator', () => {
+    const error = String.raw`e = {instancePath,schemaPath:"#/a",keyword:"pattern",params:{pattern: "^}\"{2}$", of: {n: 1}}};f({});`;
+    expect(lean(error)).toBe('e = {instancePath,keyword:"pattern"};f({});');
+    expect(() => lean('e = {instancePath,keyword:"type",schemaPath:"#/a",params:{}}')).toThrow(/form/);
+    expect(() => lean('e = {instancePath,schemaPath:"#/a",keyword:"type",params:{')).toThrow(/does not end/);
+    expect(() => lean('e = {instancePath,schemaPath:"#/a",keyword:"type",params:{type: "x')).toThrow(/does not end/);
+  });
 
   it('is what the generator writes from the schema: a new schema needs `pnpm web:gen`', () => {
     expect(readFileSync(GENERATED, 'utf8').replaceAll('\r\n', '\n')).toBe(generate().replaceAll('\r\n', '\n'));

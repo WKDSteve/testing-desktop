@@ -1110,3 +1110,44 @@ async fn without_a_vault_or_tasks_desktop_the_hub_says_so_and_starts_nothing() {
     assert_eq!(hub.post("handover/open", &json!({})).await.status, 503);
     hub.server.shutdown().await;
 }
+
+/// The real way to tasks-desktop, as far as a test may go: its manifest in the family folder is found, and the help
+/// of a program is read by starting it. The program here is this hub (it knows `help open`); nothing is opened.
+#[tokio::test]
+async fn tasks_desktop_is_found_by_its_manifest_and_asked_for_its_help_before_it_is_started() {
+    use appkit_core::family::{write_manifest, Manifest, MANIFEST_SCHEMA};
+    use testing_hub::handover::{
+        help_of_open, open_args, FamilyTasks, Open, Opened, TasksApp, TASKS_MEMBER,
+    };
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_testing-hub"));
+    let dir = Scratch::new("handover-family");
+    let family = dir.path().to_path_buf();
+    write_manifest(
+        &family,
+        &Manifest {
+            schema: MANIFEST_SCHEMA.to_owned(),
+            app: TASKS_MEMBER.app.to_owned(),
+            version: None,
+            program: program.clone(),
+            env_prefix: TASKS_MEMBER.env_prefix.to_owned(),
+        },
+    )
+    .unwrap();
+    // only the family folder is named: the config folder of a real tasks-desktop is not looked at
+    let config = dir.join("config");
+    let app = FamilyTasks::with_vars(move |name| match name {
+        "APPKIT_FAMILY_DIR" => Some(family.clone()),
+        "TASKS_DESKTOP_CONFIG_DIR" => Some(config.clone()),
+        _ => None,
+    });
+    let presence = app.presence();
+    assert!(presence.installed && !presence.running, "{presence:?}");
+
+    // the help of a program that is started with no variable of this process
+    let help = help_of_open(&program).await;
+    assert!(help.starts_with("testing-desktop open"), "{help:?}");
+    // this program knows neither word: it would be opened at its page only
+    assert_eq!(open_args(&Open::Intent, &help).1, Opened::Page);
+    // a program that is not there gives no help, and is not an error
+    assert_eq!(help_of_open(&dir.join("missing.exe")).await, "");
+}

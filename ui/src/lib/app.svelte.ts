@@ -459,13 +459,23 @@ export class App extends Reader {
   async readHandover(): Promise<void> {
     const key = this.openKey;
     if (key === null) return;
+    // what was read of another repository says nothing about this one
+    if (this.#handoverKey !== key) this.handover = null;
+    this.#handoverKey = key;
     try {
       const doc = await this.env.hub.handover(key);
-      if (this.live && this.openKey === key) this.handover = handoverOf(doc);
+      if (!this.live || this.openKey !== key) return;
+      const read = handoverOf(doc);
+      // A hub that could not ask this time (another question under way, the engine slow) takes no task from the page
+      // that it named before.
+      this.handover = read.links === null && this.handover?.links ? { ...read, links: this.handover.links } : read;
     } catch {
-      if (this.openKey === key) this.handover = null;
+      // an older hub, a phone: the page keeps what it has, or only copies
     }
   }
+
+  /** The repository `handover` was read of. */
+  #handoverKey: string | null = null;
 
   /** Ask the hub to open tasks-desktop at "Paste an intent", or at a task; an id that is none is not sent. */
   async openTasks(task?: string): Promise<Opened> {

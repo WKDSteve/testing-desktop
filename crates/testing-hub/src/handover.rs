@@ -131,8 +131,9 @@ impl FamilyTasks {
     }
 }
 
-/// What `<program> help open` prints, or nothing (an old program, one that does not answer in time).
-async fn help_of_open(program: &Path) -> String {
+/// What `<program> help open` prints, or nothing (an old program, one that does not answer in time). The program
+/// gets no variable of this process: it only prints its help.
+pub async fn help_of_open(program: &Path) -> String {
     let start = Start::new("testing-hub handover", program).args(["help", "open"]);
     let Ok(mut child) = child::spawn(&start) else {
         return String::new();

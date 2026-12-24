@@ -49,6 +49,7 @@ return {
         "rolling-workflow",
         "color-literals",
         "process-starts",
+        "lint-ps1-changed",
         "appkit-pin",
         "mobile-appkit-pin",
         "ui-install",
@@ -58,6 +59,7 @@ return {
       },
       full = {
         "quick",
+        "lint-ps1",
         "ui-build",
         "dist-size",
         "mobile-build",
@@ -96,6 +98,20 @@ return {
         timeout = "2m",
       },
       ["process-starts"] = { run = { "python", "tools/check-process-starts.py" }, timeout = "2m" },
+      -- PSScriptAnalyzer as in the CI (one script, one version). It takes seconds, so quick runs it only when a .ps1 was
+      -- changed. Without the module it skips itself; nothing is installed here.
+      ["lint-ps1-changed"] = {
+        run = { "scripts/lint-ps1.ps1", "-Changed" },
+        when = { os = { "windows" } },
+        skip_exit = 3,
+        timeout = "3m",
+      },
+      ["lint-ps1"] = {
+        run = { "scripts/lint-ps1.ps1" },
+        when = { os = { "windows" } },
+        skip_exit = 3,
+        timeout = "3m",
+      },
       ["appkit-pin"] = { run = { "python", "tools/check-appkit-pin.py" }, timeout = "2m" },
       ["mobile-appkit-pin"] = {
         run = { "python", "tools/check-appkit-pin.py", "--lock", "mobile/Cargo.lock" },

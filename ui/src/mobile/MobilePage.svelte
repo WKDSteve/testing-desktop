@@ -157,6 +157,16 @@
   const openRow = $derived(reader?.fleet?.repos.find((r) => r.key === reader?.openKey) ?? null);
   const red = $derived(['failure', 'cancelled', 'no_runner'].includes(openRow?.ci_remote?.state ?? ''));
   const canRerun = $derived(phone !== null && phone.way !== null && WAY_ABILITIES[phone.way].trigger && !phone.vault);
+  const offersRerun = $derived(red && canRerun && phone?.confirm === true && !reader?.machinesView);
+
+  // A question's box goes with the part of the page that asked (a reload turned the run green, the pairing is gone),
+  // without an answer: drop the question, or it opens again by itself the next time that part is there.
+  $effect(() => {
+    if (!offersRerun) askRerun = false;
+  });
+  $effect(() => {
+    if (!phone?.paired) askUnpair = false;
+  });
 
   async function rerun(yes: boolean): Promise<void> {
     askRerun = false;

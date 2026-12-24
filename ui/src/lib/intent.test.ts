@@ -81,6 +81,8 @@ describe('what is handed over of an excerpt', () => {
     expect(scrubbed(`fatal: unable to access 'https://erika:${word}@git.example.test/a/b.git/': 403`)).toBe("fatal: unable to access 'https://<login>@git.example.test/a/b.git/': 403");
     expect(scrubbed(`remote ssh://deploy@host.example.test:22/x and postgres://app:${word}@db.example.test:5432/main`)).toBe('remote ssh://<login>@host.example.test:22/x and postgres://<login>@db.example.test:5432/main');
     expect(scrubbed(`HTTPS://x-access-token:${word}@example.test`)).not.toContain(word);
+    // a password with an `@` in it: all of it goes, up to the last `@` before the path
+    expect(scrubbed(`https://erika:hun@${word}@git.example.test/a@b`)).toBe('https://<login>@git.example.test/a@b');
     for (const plain of ['https://example.test/a@b/c', 'see https://example.test/path?to=me@example.test', 'mail erika@example.test about it', 'http://127.0.0.1:17615/#pair=00ff']) {
       expect(scrubbed(plain)).toBe(plain);
     }

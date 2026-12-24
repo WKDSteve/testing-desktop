@@ -322,7 +322,9 @@
             {/if}
             {#if intent}
               <p class="hand">
-                <button type="button" onclick={() => void makeTask(i, intent)}>{t('findings.task')}</button>
+                <button type="button" aria-describedby="hand-hint-{i}" onclick={() => void makeTask(i, intent)}>{t('findings.task')}</button>
+                <!-- Said before the press: the button takes the place of what the person copied last. -->
+                <span class="muted" id="hand-hint-{i}">{t('findings.task.hint')}</span>
                 <!-- Beside the button, never in it: what happened, and what to do next in the other app. -->
                 <span class="outcome" class:bad={handed?.at === i && !handed.ok} role="status">
                   {handed?.at === i ? t(handed.ok ? 'findings.task.copied' : 'findings.task.failed') : ''}
@@ -403,7 +405,7 @@
   }
   .hand .outcome {
     min-width: 0;
-    flex: 1 1 16rem;
+    flex: 1 1 100%;
   }
   .findings > li {
     margin-bottom: 1rem;

@@ -265,14 +265,11 @@ jobs:
         run: python3 ../tools/check-dist-size.py dist-mobile --budget 505
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm audit --audit-level high
-      # Informative only (never red): legacy web-platform patterns against the target in .mwgrc. The scanner is an
-      # exact devDependency, so the policy of ui/pnpm-workspace.yaml applies to it; no telemetry.
-      - name: Legacy web patterns (informative)
+      # No legacy web-platform pattern beyond ui/lint/legacy-scan.baseline.json, against the target in .mwgrc: a gate.
+      # The scanner is an exact devDependency, so the policy of ui/pnpm-workspace.yaml applies to it; no telemetry.
+      - name: Legacy web patterns
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        continue-on-error: true
-        env:
-          DISABLE_TELEMETRY: "1"
-        run: pnpm exec modern-web-guidance legacy-scan src --json
+        run: pnpm lint:legacy
 
   rust:
     needs: plan

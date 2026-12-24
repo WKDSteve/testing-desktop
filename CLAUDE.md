@@ -151,9 +151,10 @@ mit `TESTING_TRUST=1` und `LIB_NVIM_DIR`.
 - Rules: the maintainer's ruleset for the web platform (private, so not named or cited here by id).
 - The `browserslist` in `ui/package.json` is read by no build tool today (no autoprefixer/PostCSS); what Vite emits is
   set by `build.target: 'es2022'` in `ui/vite.config.ts`.
-- The scanner is an exact devDependency of `ui` (the policy of `ui/pnpm-workspace.yaml` applies):
-  `cd ui && DISABLE_TELEMETRY=1 pnpm exec modern-web-guidance legacy-scan src --json`; CI runs it as an informative
-  step. `.claude/settings.json` turns the tool's telemetry off and allows only `npx -y modern-web-guidance@latest *`.
+- `cd ui && pnpm lint:legacy` is a CI gate: the legacy scan of the pinned scanner (an exact devDependency of `ui`, the
+  policy of `ui/pnpm-workspace.yaml` applies) finds nothing beyond `ui/lint/legacy-scan.baseline.json`. A new finding is
+  fixed, or goes there with its reason; a new version of the scanner renews the file in the same commit.
+  `.claude/settings.json` turns the tool's telemetry off and allows only `npx -y modern-web-guidance@latest *`.
 
 ## Nie
 

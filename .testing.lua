@@ -55,6 +55,7 @@ return {
         "ui-install",
         "ui-check",
         "lint-css",
+        "lint-legacy",
         "ui-test",
       },
       full = {
@@ -122,6 +123,8 @@ return {
         timeout = "10m",
       },
       ["ui-check"] = { run = { pnpm, "--dir", "ui", "check" }, timeout = "10m" },
+      -- no new legacy web pattern in the page (modern-web-guidance, ui/lint/legacy-scan.baseline.json)
+      ["lint-legacy"] = { run = { pnpm, "--dir", "ui", "lint:legacy" }, timeout = "5m" },
       -- every CSS feature of the page against the target of .mwgrc (Biome useBaseline, ui/biome.jsonc)
       ["lint-css"] = { run = { pnpm, "--dir", "ui", "lint:css" }, timeout = "5m" },
       ["ui-test"] = { run = { pnpm, "--dir", "ui", "test" }, timeout = "15m" },

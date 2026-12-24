@@ -676,6 +676,29 @@ test('a stand-in program gets its answer and a pty case its tmux in the editor, 
   expect(await violations(page)).toEqual([]);
 });
 
+test('the example of testing.nvim that runs in tmux opens without a problem and is saved byte for byte as it was', async ({ page }) => {
+  const example = readFileSync(join(import.meta.dirname, '..', '..', 'crates', 'testcase-core', 'tests', 'fixtures', 'in-tmux.case.json'), 'utf8');
+  const file = join(casesDir(), 'in-tmux.case.json');
+  writeFileSync(file, example);
+  try {
+    const { title } = JSON.parse(example) as { title: string };
+    await openEditor(page);
+    await item(page, /^in-tmux/).click();
+    await expect(page.getByText('The core finds no problem.')).toBeVisible(ENGINE);
+    const name = page.getByRole('textbox', { name: /^Title/ });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    // a change and its way back, each saved: what stands there is what the core wrote, not the file that was never touched
+    await name.fill(`${title} (changed)`);
+    await save.click();
+    await expect.poll(() => readFileSync(file, 'utf8'), ENGINE).toContain('(changed)');
+    await name.fill(title);
+    await save.click();
+    await expect.poll(() => readFileSync(file, 'utf8'), ENGINE).toBe(example);
+  } finally {
+    rmSync(file, { force: true });
+  }
+});
+
 /** A scan of a sign-in page as `testing sheets scan` writes it (testing-scan/1), read from a file. */
 const SCAN = {
   schema: 'testing-scan/1',

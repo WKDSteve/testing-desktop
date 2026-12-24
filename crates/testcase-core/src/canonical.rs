@@ -43,6 +43,7 @@ pub const CASE_ORDER: &[&str] = &[
     "live",
     "perf",
     "limits",
+    "tmux",
     "steps",
     "judge",
     "manual",

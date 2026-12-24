@@ -6,8 +6,9 @@
 import type { Problem } from './editor';
 
 /** How a field is typed in: one line, an id, several lines (a list of texts), a longer text, a choice, sizes, a host
- * (name and path), the limits of the steps (four numbers in ms). */
-export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host' | 'limits';
+ * (name and path), the limits of the steps (four numbers in ms), the stand-in programs (`fakes.ts`), a tmux around the
+ * terminal. */
+export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host' | 'limits' | 'fakes' | 'tmux';
 
 export interface HeadField {
   name: string;
@@ -23,6 +24,7 @@ export interface HeadField {
 /** The engines whose sizes are pixels (width × height) and that run an app of `.testing.lua`. */
 export const PIXEL_ENGINES: readonly string[] = ['browser', 'desktop', 'webview'];
 const RPC: readonly string[] = ['rpc'];
+const PTY: readonly string[] = ['pty'];
 /** The engines whose target is the child editor (`pty`: the rpc child seen through a real terminal); what starts and
  * sets up that child belongs to both, `prompts` and `ui` to rpc alone (`sheet/init.lua` of testing.nvim). */
 const CHILD: readonly string[] = ['rpc', 'pty'];
@@ -61,7 +63,7 @@ export const HEAD_FIELDS: readonly HeadField[] = [
   field('args', 'lines', CHILD),
   field('prompts', 'choice', RPC, ['cancel', 'real']),
   field('ui', 'choice', RPC, ['after-start', 'before-enter']),
-  field('fakes', 'lines', CHILD),
+  field('fakes', 'fakes', CHILD),
   // the rest in the order of the canonical form
   field('extension', 'text', BROWSER, NONE, true),
   // the extension's native messaging host, `{ name, path }`: only with an extension, which the core says
@@ -72,6 +74,7 @@ export const HEAD_FIELDS: readonly HeadField[] = [
   // the real clipboard of the machine: the steps copy and clipboard run in every engine that runs steps
   field('clipboard', 'choice', [...PIXEL_ENGINES, ...CHILD], ['real'], true),
   field('limits', 'limits', RPC, NONE, true),
+  field('tmux', 'tmux', PTY, NONE, true),
 ];
 
 /**
@@ -190,6 +193,22 @@ export function limitValue(value: unknown, part: LimitPart, text: string): Recor
   const { [part]: _, ...rest } = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const next = text.trim() === '' ? rest : { ...rest, [part]: /^\s*\d+\s*$/.test(text) ? Number(text) : text };
   return Object.keys(next).length > 0 ? next : undefined;
+}
+
+/** How the terminal of a pty case runs: no tmux, one with `allow-passthrough` off (its default) or on; `other`: the file
+ * has something else there, which the core marks. */
+export type TmuxChoice = '' | 'off' | 'on' | 'other';
+
+export function tmuxChoice(value: unknown): TmuxChoice {
+  if (value === undefined) return '';
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'other';
+  const { allow_passthrough: pass, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) return 'other';
+  return pass === undefined || pass === false ? 'off' : pass === true ? 'on' : 'other';
+}
+
+export function tmuxValue(choice: string): { allow_passthrough: boolean } | undefined {
+  return choice === 'on' || choice === 'off' ? { allow_passthrough: choice === 'on' } : undefined;
 }
 
 /** What the core says of a field of several parts: at each part (`<name>.<part>`), and at the rest as `whole`. */

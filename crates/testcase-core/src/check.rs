@@ -25,10 +25,12 @@ pub const MANUAL: &str = "manual";
 
 /// The engine that drives a Neovim of its own: the only one with `minit`, `config`, `args`, `prompts`, `ui`, `fakes`.
 const RPC: &str = "rpc";
+/// The engine that drives its Neovim through a real terminal: the only one with `tmux`.
+const PTY: &str = "pty";
 
 /// The engines whose target is the child editor (`pty`: the rpc child seen through a real terminal): what starts and
 /// sets up that child (`config`, `args`, `fakes`) belongs to both, as does an `app` (`testing.sheet.CHILD_ENGINES`).
-const CHILD_ENGINES: [&str; 2] = [RPC, "pty"];
+const CHILD_ENGINES: [&str; 2] = [RPC, PTY];
 
 /// The engines whose sizes are pixels and that run an app of `.testing.lua` (`testing.sheet.PIXEL_ENGINES`).
 const PIXEL_ENGINES: [&str; 3] = ["browser", "desktop", "webview"];
@@ -409,38 +411,92 @@ fn args_problem(v: &Value) -> Option<String> {
 const MAX_FAKES: usize = 8;
 const MAX_FAKE_BYTES: usize = 40;
 
-/// Why `fakes` (programs the child finds as recording stand-ins) is wrong, as `testing.sheet.check_fakes` says it:
-/// 1 to 8 program names, each once; a name is a letter, then letters, digits, `_` and `-`, with `.exe` allowed at the
-/// end (what WSL calls through Windows interop).
-fn fakes_problem(v: &Value) -> Option<String> {
-    let list = v.as_array().filter(|l| (1..=MAX_FAKES).contains(&l.len()));
-    let Some(list) = list else {
-        return Some(format!("a list of 1 to {MAX_FAKES} program names"));
+/// The longest a stand-in runs on after it has printed, in ms (`testing.sheet.MAX_FAKE_MS`).
+const MAX_FAKE_MS: u64 = 60_000;
+/// What a stand-in may answer, in the order of the documentation.
+const FAKE_KEYS: [&str; 4] = ["stdout", "stderr", "exit_code", "sleep_ms"];
+
+/// Whether `name` is a program name as a stand-in has it: a letter, then letters, digits, `_` and `-`, with `.exe`
+/// allowed at the end (what WSL calls through Windows interop).
+fn is_program(name: &str) -> bool {
+    let bare = name.strip_suffix(".exe").unwrap_or(name);
+    let mut b = bare.bytes();
+    name.len() <= MAX_FAKE_BYTES
+        && b.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && b.all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
+const PROGRAM_WORDS: &str =
+    "a program name (letters, digits, '_', '-'; no path, no extension but .exe)";
+
+/// A whole number within `min` and `max`; whole also with a fraction of zero (`10.0`), as the engine takes it.
+fn is_whole(v: &Value, min: u64, max: u64) -> bool {
+    v.as_f64()
+        .is_some_and(|n| n.fract() == 0.0 && (min as f64..=max as f64).contains(&n))
+}
+
+/// What is wrong with `fakes` (programs the child finds as recording stand-ins), each as where and why, by the rules of
+/// `testing.sheet.check_fakes`: 1 to 8 programs, as a list of names, each once, or as an object of names with what each
+/// prints and ends with. A `null` in an object is a field that is not there, as the engine decodes it.
+fn fakes_problems(v: &Value) -> Vec<(String, String)> {
+    let whole = |why: String| vec![("fakes".to_owned(), why)];
+    let form = || {
+        whole(format!(
+            "1 to {MAX_FAKES} programs: a list of names, or an object of names with their answers"
+        ))
     };
-    let mut seen = Vec::new();
-    for (i, name) in list.iter().enumerate() {
-        let n = i + 1;
-        let ok = name.as_str().is_some_and(|name| {
-            let bare = name.strip_suffix(".exe").unwrap_or(name);
-            let mut b = bare.bytes();
-            name.len() <= MAX_FAKE_BYTES
-                && b.next().is_some_and(|c| c.is_ascii_alphabetic())
-                && b.all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-        });
-        if !ok {
-            return Some(format!(
-                "program {n}: a program name (letters, digits, '_', '-'; no path, no extension but .exe)"
-            ));
+    let mut found = Vec::new();
+    match v {
+        Value::Array(list) if (1..=MAX_FAKES).contains(&list.len()) => {
+            for (i, name) in list.iter().enumerate() {
+                let n = i + 1;
+                match name.as_str().filter(|name| is_program(name)) {
+                    None => return whole(format!("program {n}: {PROGRAM_WORDS}")),
+                    Some(text) if list[..i].contains(name) => {
+                        return whole(format!("program {n}: {text} twice"));
+                    }
+                    Some(_) => {}
+                }
+            }
         }
-        if seen.contains(name) {
-            return Some(format!(
-                "program {n}: {} twice",
-                name.as_str().unwrap_or_default()
-            ));
+        Value::Object(map)
+            if (1..=MAX_FAKES).contains(&map.values().filter(|v| !v.is_null()).count()) =>
+        {
+            for (name, answer) in map.iter().filter(|(_, v)| !v.is_null()) {
+                let at = format!("fakes.{name}");
+                if !is_program(name) {
+                    found.push((at, PROGRAM_WORDS.to_owned()));
+                    continue;
+                }
+                let answer = match answer {
+                    Value::Object(answer) => answer,
+                    // the engine reads an empty list as an empty table: no answer
+                    Value::Array(a) if a.is_empty() => continue,
+                    _ => {
+                        found.push((at, format!("an object with {}", FAKE_KEYS.join(", "))));
+                        continue;
+                    }
+                };
+                for (key, v) in answer.iter().filter(|(_, v)| !v.is_null()) {
+                    let why = match key.as_str() {
+                        "stdout" | "stderr" => (!v.as_str().is_some_and(|s| !s.contains('\0')))
+                            .then(|| "a text without NUL".to_owned()),
+                        "exit_code" => (!is_whole(v, 0, 255))
+                            .then(|| "a whole number from 0 to 255".to_owned()),
+                        "sleep_ms" => (!is_whole(v, 1, MAX_FAKE_MS)).then(|| {
+                            format!("milliseconds, a whole number from 1 to {MAX_FAKE_MS}")
+                        }),
+                        _ => Some(format!("not an answer (one of {})", FAKE_KEYS.join(", "))),
+                    };
+                    if let Some(why) = why {
+                        found.push((format!("{at}.{key}"), why));
+                    }
+                }
+            }
         }
-        seen.push(name.clone());
+        _ => return form(),
     }
-    None
+    found
 }
 
 /// Whether a value names a target of a module: `{ "module": <id>, "target": <name> }`, nothing else.
@@ -676,6 +732,9 @@ impl Checker<'_> {
         if let Some(limits) = doc.get("limits") {
             self.limits(limits, engine);
         }
+        if let Some(tmux) = doc.get("tmux") {
+            self.tmux(tmux, engine);
+        }
         if let Some(touch) = doc.get("touch") {
             if !touch.is_boolean() {
                 self.problem(None, Some("touch"), "true or false");
@@ -722,10 +781,10 @@ impl Checker<'_> {
             {
                 self.problem(None, Some("args"), why);
             }
-            if let Some(fakes) = doc.get("fakes")
-                && let Some(why) = fakes_problem(fakes)
-            {
-                self.problem(None, Some("fakes"), why);
+            if let Some(fakes) = doc.get("fakes") {
+                for (at, why) in fakes_problems(fakes) {
+                    self.problem(None, Some(&at), why);
+                }
             }
         }
         let Some(engine) = engine else { return };
@@ -792,6 +851,33 @@ impl Checker<'_> {
                     Some(&at),
                     format!("milliseconds, a whole number from 1 to {MAX_MS}"),
                 );
+            }
+        }
+    }
+
+    /// `tmux` of a case (pty only), as `testing.sheet` takes it: the terminal UI runs in a tmux of its own.
+    fn tmux(&mut self, tmux: &Value, engine: Option<&str>) {
+        const PASS: &str = "allow_passthrough";
+        // the engine reads an empty list as an empty table: tmux with its defaults
+        let none = Map::new();
+        let m = match tmux {
+            Value::Object(m) => m,
+            Value::Array(a) if a.is_empty() => &none,
+            _ => {
+                self.problem(None, Some("tmux"), format!("an object {{ {PASS} }}"));
+                return;
+            }
+        };
+        if engine.is_some_and(|e| e != PTY) {
+            self.problem(None, Some("tmux"), "belongs to a pty case");
+        }
+        // a `null` is a field that is not there, as the engine decodes it
+        for (key, v) in m.iter().filter(|(_, v)| !v.is_null()) {
+            let at = format!("tmux.{key}");
+            if key != PASS {
+                self.problem(None, Some(&at), format!("not a field of tmux ({PASS})"));
+            } else if !v.is_boolean() {
+                self.problem(None, Some(&at), "true or false");
             }
         }
     }

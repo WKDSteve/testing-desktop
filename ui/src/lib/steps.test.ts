@@ -35,6 +35,10 @@ describe('the catalog of an engine', () => {
     expect(inputOf(f('blur', 'true'))).toBe('true');
     expect(inputOf(f('scheme', 'enum'))).toBe('enum');
     expect(inputOf(f('masks', 'table'))).toBe('json');
+    // the fields of a `call` step: a text typed there is no value (`"x"` is)
+    for (const type of ['call_target', 'json', 'json_list']) expect(inputOf(f('call', type))).toBe('json');
+    expect(parseText(f('returns', 'json'), 'x')).toEqual({ ok: false, problem: 'json' });
+    expect(parseText(f('returns', 'json'), '"x"')).toEqual({ ok: true, value: 'x' });
     expect(inputOf(f('click', 'target'))).toBe('target');
     expect(inputOf(f('expect', 'js'))).toBe('text');
     expect(takesModule(f('click', 'target'))).toBe(true);

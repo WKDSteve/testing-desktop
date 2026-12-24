@@ -250,7 +250,24 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
         [
             "judge: a list of texts, none empty",
             "args: argument 1: -c takes a command after it",
-            "fakes: a list of 1 to 8 program names",
+            "fakes: 1 to 8 programs: a list of names, or an object of names with their answers",
+        ]
+    );
+    // a stand-in with an answer: each problem at its own part, all of them at once
+    assert_eq!(
+        head_problems(
+            "pty",
+            r#""fakes":{"gh":{"stdout":1,"stdin":true},"git.exe":{"exit_code":256,"sleep_ms":0},"../x":{},"jq":"1"},"tmux":{"allow_passthrough":"on","x":1},"#
+        ),
+        [
+            "tmux.allow_passthrough: true or false",
+            "tmux.x: not a field of tmux (allow_passthrough)",
+            "fakes.../x: a program name (letters, digits, '_', '-'; no path, no extension but .exe)",
+            "fakes.gh.stdin: not an answer (one of stdout, stderr, exit_code, sleep_ms)",
+            "fakes.gh.stdout: a text without NUL",
+            "fakes.git.exe.exit_code: a whole number from 0 to 255",
+            "fakes.git.exe.sleep_ms: milliseconds, a whole number from 1 to 60000",
+            "fakes.jq: an object with stdout, stderr, exit_code, sleep_ms",
         ]
     );
     assert_eq!(

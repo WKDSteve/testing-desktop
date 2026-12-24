@@ -5,9 +5,10 @@
   // saved; a size that is no whole number is marked here and not handed on. A rare field (`rare` in HEAD_FIELDS) that is
   // empty and has no problem waits in a folded group of its own, so that the table of steps is not pushed down.
   import type { Editor } from '../lib/editor.svelte';
-  import { belongs, HOST_PARTS, headFieldsFor, hostText, hostValue, LIMIT_PARTS, limitValue, partProblems, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, type HeadField, type HostPart, type LimitPart, type SizeRow } from '../lib/head';
+  import { belongs, HOST_PARTS, headFieldsFor, hostText, hostValue, LIMIT_PARTS, limitValue, partProblems, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, tmuxChoice, tmuxValue, type HeadField, type HostPart, type LimitPart, type SizeRow } from '../lib/head';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
+  import Fakes from './Fakes.svelte';
 
   let { editor, t }: { editor: Editor; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
 
@@ -32,6 +33,8 @@
   const partValue = (f: HeadField, part: string, text: string): unknown =>
     f.input === 'host' ? hostValue(doc?.[f.name], part as HostPart, text) : limitValue(doc?.[f.name], part as LimitPart, text);
   const messagesOf = (f: HeadField): string[] => {
+    // a stand-in marks its own parts (Fakes.svelte): here only what is said of the field as a whole
+    if (f.input === 'fakes') return problems.filter((p) => p.step === null && p.at === f.name).map((p) => shown(p.message) ?? '');
     const parts = partsOf(f);
     return (parts.length > 0 ? partProblems(problems, f.name, parts).whole! : problemsOfField(problems, f.name)).map((p) => shown(p.message) ?? '');
   };
@@ -75,7 +78,7 @@
   {@const messages = messagesOf(f)}
   {@const invalid = messages.length > 0 || (f.input === 'sizes' && badSizes.length > 0)}
   {@const describedBy = invalid ? `${id}-${f.name}-p` : undefined}
-  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' || f.input === 'host' || f.input === 'limits' }]}>
+  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' || f.input === 'host' || f.input === 'limits' || f.input === 'fakes' }]}>
     {#if f.input === 'host' || f.input === 'limits'}
       {@const parts = partsOf(f)}
       {@const hp = partProblems(problems, f.name, parts)}
@@ -109,6 +112,12 @@
           {/each}
         </div>
       </fieldset>
+    {:else if f.input === 'fakes'}
+      <fieldset class={{ invalid }} aria-describedby={describedBy} data-hint={t('hint.form.editor.head.fakes')}>
+        <legend>{t('editor.head.field.fakes')}</legend>
+        {#if !belongs(f, engine)}<span class="muted">{t('editor.head.other_engine')}</span>{/if}
+        <Fakes value={doc?.[f.name]} problems={problems.filter((p) => p.step === null)} set={(value) => setHead(f, value)} {t} />
+      </fieldset>
     {:else if f.input === 'sizes'}
       <fieldset class={{ invalid }} aria-describedby={describedBy} data-hint={t('hint.form.editor.head.sizes')}>
         <legend>{t('editor.head.field.sizes')}</legend>
@@ -136,6 +145,14 @@
           <select aria-invalid={invalid} aria-describedby={describedBy} value={typeof doc?.[f.name] === 'string' ? doc[f.name] : ''} onchange={(e) => setHead(f, e.currentTarget.value || undefined)}>
             <option value="">—</option>
             {#each f.values as v (v)}<option value={v}>{v}</option>{/each}
+          </select>
+        {:else if f.input === 'tmux'}
+          {@const choice = tmuxChoice(doc?.[f.name])}
+          <select aria-invalid={invalid} aria-describedby={describedBy} value={choice} onchange={(e) => setHead(f, tmuxValue(e.currentTarget.value))}>
+            <option value="">—</option>
+            <option value="off">{t('editor.head.tmux.off')}</option>
+            <option value="on">{t('editor.head.tmux.on')}</option>
+            {#if choice === 'other'}<option value="other">{textOf(doc?.[f.name])}</option>{/if}
           </select>
         {:else if f.input === 'lines' || f.input === 'longtext'}
           <textarea rows="3" aria-invalid={invalid} aria-describedby={describedBy} value={textIn(f)} oninput={(e) => typed(f, e.currentTarget.value)} onblur={() => settled(f)}></textarea>

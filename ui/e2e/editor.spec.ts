@@ -608,6 +608,74 @@ test('a browser case is made wholly in the editor, its head too, and runs green 
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
+test('a stand-in program gets its answer and a pty case its tmux in the editor, and the file has them', async ({ page }, info) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New test case' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('stands');
+  await page.getByRole('textbox', { name: /^Title/ }).fill('Stand-ins with an answer');
+  await page.getByRole('combobox', { name: 'Engine' }).selectOption('pty');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('stands.case.json created.', ENGINE);
+  await page.getByText('More fields of the test case').click();
+
+  // two programs without an answer: a list of names
+  const group = page.getByRole('group', { name: 'Stand-in programs' });
+  const add = group.getByRole('button', { name: 'Add a program' });
+  await add.click();
+  await add.click();
+  await group.getByRole('textbox', { name: 'Program 1', exact: true }).fill('git');
+  await group.getByRole('textbox', { name: 'Program 2', exact: true }).fill('gh');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('stands.case.json saved.', ENGINE);
+  expect(read('stands.case.json')['fakes']).toEqual(['git', 'gh']);
+
+  // the answer opens with the keyboard; what is no exit code is marked at its part, and only there
+  const exit = group.getByRole('textbox', { name: 'Exit code of program 1' });
+  await expect(exit).toBeHidden();
+  await group.getByText('Answer of program 1').focus();
+  await page.keyboard.press('Enter');
+  await exit.fill('300');
+  await expect(exit).toHaveAccessibleDescription('a whole number from 0 to 255', ENGINE);
+  const name = group.getByRole('textbox', { name: 'Program 1', exact: true });
+  await expect(name).toHaveAttribute('aria-invalid', 'false');
+  await exit.fill('1');
+  await expect(exit).toHaveAttribute('aria-invalid', 'false', ENGINE);
+  await group.getByRole('textbox', { name: 'Program 1 prints', exact: true }).fill('git version 2.50\n');
+  // a name an object of programs has already is said on the page
+  await group.getByRole('textbox', { name: 'Program 2', exact: true }).fill('git');
+  await expect(group.getByText('This program is there already.')).toBeVisible();
+  await group.getByRole('button', { name: 'Remove program 2' }).click();
+  await expect(group.getByText('This program is there already.')).toHaveCount(0);
+
+  await page.getByText(/^Rare fields/).click();
+  const tmux = page.getByRole('combobox', { name: 'In tmux' });
+  await tmux.selectOption('yes, allow-passthrough on');
+  await expect(tmux).toHaveValue('on');
+  await expect(tmux).toHaveAttribute('aria-invalid', 'false', ENGINE);
+  await expectAccessible(page, 'a stand-in program with its answer');
+  await info.attach('stand-ins', { body: await page.locator('section.editor').screenshot(), contentType: 'image/png' });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a stand-in program with its answer (dark)');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect
+    .poll(() => read('stands.case.json'), ENGINE)
+    .toMatchObject({ engine: 'pty', fakes: { git: { stdout: 'git version 2.50\n', exit_code: 1 } }, tmux: { allow_passthrough: true } });
+
+  // read anew, the answer of the file shows at once
+  await page.reload();
+  await openEditor(page);
+  await item(page, /^stands/).click();
+  await expect(page.getByRole('combobox', { name: 'In tmux' })).toHaveValue('on', ENGINE);
+  await expect(exit).toHaveValue('1');
+  await expect(exit).toBeVisible();
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 /** A scan of a sign-in page as `testing sheets scan` writes it (testing-scan/1), read from a file. */
 const SCAN = {
   schema: 'testing-scan/1',

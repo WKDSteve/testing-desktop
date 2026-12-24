@@ -364,7 +364,9 @@ value of the wrong type, a target of a module that is not there); a word in a nu
 webview case the app (a name of `sheets.apps` in `.testing.lua`, which a desktop or webview case needs) and the sizes
 (width × height in pixels, one run each); for an rpc or pty case the app too (optional: a local server the child
 talks to, started before the child editor), the sizes (rows × columns), the minimal init,
-`config`, the arguments (`+cmd`, `-c cmd`, `--cmd cmd` and file names) and the stand-in programs, for an rpc case also
+`config`, the arguments (`+cmd`, `-c cmd`, `--cmd cmd` and file names) and the stand-in programs (up to
+eight, each with what it prints, its exit code and how long it runs on, folded under **Answer** while it has none), for a pty
+case a tmux around its terminal (under **Rare fields**), for an rpc case also
 the prompts and when the UI is attached and the limits of the steps (`limits`: wait, lua, settle, expect in ms, one field
 each, under **Rare fields**); for every case the task, the feature,
 the criteria for a person and the manual steps (one per line) and the notes. An emptied field is taken out of the file;

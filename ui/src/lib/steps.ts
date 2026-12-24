@@ -74,6 +74,9 @@ export function inputOf(field: FieldSpec): InputKind {
     case 'enum':
       return 'enum';
     case 'table':
+    case 'json':
+    case 'json_list':
+    case 'call_target':
       return 'json';
     default:
       return TARGET_TYPES.has(field.type) ? 'target' : 'text';

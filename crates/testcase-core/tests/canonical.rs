@@ -20,6 +20,10 @@ fn the_examples_of_testing_nvim_are_written_back_byte_for_byte() {
         ),
         ("float.case.json", include_str!("fixtures/float.case.json")),
         (
+            "in-tmux.case.json",
+            include_str!("fixtures/in-tmux.case.json"),
+        ),
+        (
             "login.module.json",
             include_str!("fixtures/login.module.json"),
         ),
@@ -56,6 +60,31 @@ fn a_file_written_otherwise_comes_out_as_testing_nvim_writes_it() {
         "}\n",
     );
     assert_eq!(canonical::reformat(messy, &catalog()).unwrap(), want);
+}
+
+#[test]
+fn stand_ins_with_an_answer_and_tmux_stand_where_testing_nvim_puts_them() {
+    // the input and expectation of `TESTS/testing/case_spec.lua` ("the canonical form of fakes and tmux")
+    let mixed = concat!(
+        r#"{"schema":"testing-case/1","kind":"case","id":"w","title":"t","engine":"pty","zzz":1,"#,
+        r#""tmux":{},"fakes":{"gh":{},"git":{"stdout":"x","exit_code":1}},"steps":[{"ask":"ok?"}]}"#,
+    );
+    let want = concat!(
+        "{\n",
+        "  \"schema\": \"testing-case/1\",\n",
+        "  \"kind\": \"case\",\n",
+        "  \"id\": \"w\",\n",
+        "  \"title\": \"t\",\n",
+        "  \"engine\": \"pty\",\n",
+        "  \"fakes\": {\"gh\":{},\"git\":{\"exit_code\":1,\"stdout\":\"x\"}},\n",
+        "  \"tmux\": {},\n",
+        "  \"steps\": [\n",
+        "    {\"ask\":\"ok?\"}\n",
+        "  ],\n",
+        "  \"zzz\": 1\n",
+        "}\n",
+    );
+    assert_eq!(canonical::reformat(mixed, &catalog()).unwrap(), want);
 }
 
 #[test]

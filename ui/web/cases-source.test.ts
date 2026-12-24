@@ -54,7 +54,7 @@ describe('the digest of a text', () => {
 describe.runIf(built)('the editor over a folder of the web variant', () => {
   it('lists the files of the schema, as the hub does, and says nothing of git', async () => {
     const { editor, source } = await setUp();
-    expect(editor.rows?.map((r) => r.file)).toEqual(['float.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
+    expect(editor.rows?.map((r) => r.file)).toEqual(['float.case.json', 'in-tmux.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
     expect(editor.rows?.every((r) => r.problems === 0 && r.changed === null)).toBe(true);
     expect(editor.members).toEqual({ 'smoke.list.json': ['sign-in', 'float'] });
     expect(await source.casesChanged('web')).toMatchObject({ files: null });
@@ -177,7 +177,7 @@ describe.runIf(built)('the editor over a folder read through an input', () => {
   it('reads TESTS/cases of the folder, and a save is a download of the canonical text', async () => {
     const downloads: [string, string][] = [];
     const folder = await downloadFolder(picked({ ...fixtures(), 'README.md': '# x', 'TESTS/other.case.json': '{}' }), (n, text) => downloads.push([n, text]));
-    expect((await folder.names()).sort()).toEqual(['float.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
+    expect((await folder.names()).sort()).toEqual(['float.case.json', 'in-tmux.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
     const editor = new Editor(new FolderCasesSource(folder, await startCore(readFileSync(coreWasmPath())), true), 'web');
     await editor.load();
     await editor.openFile('float.case.json');
@@ -201,7 +201,7 @@ describe.runIf(built)('the editor over a folder read through an input', () => {
     expect(await editor.remove('float.case.json')).toBe(false);
     expect(editor.error?.code).toBe('refused');
     // refused before anything is written: no file of the new name, no download
-    expect((await folder.names()).sort()).toEqual(['float.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
+    expect((await folder.names()).sort()).toEqual(['float.case.json', 'in-tmux.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
     expect(downloads).toEqual([]);
   });
 
@@ -220,7 +220,7 @@ describe.runIf(built)('the overview and the check over a large folder', () => {
     const counting: Core = { call: (request) => (ops.push(String(request['op'])), sent.push(request), core.call(request)) };
     const editor = new Editor(new FolderCasesSource(folder, counting), 'web');
     await editor.load();
-    expect(editor.rows?.map((r) => r.file)).toEqual(['float.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
+    expect(editor.rows?.map((r) => r.file)).toEqual(['float.case.json', 'in-tmux.case.json', 'login.module.json', 'sign-in.case.json', 'smoke.list.json']);
     expect(ops.filter((op) => op === 'cases')).toHaveLength(1);
     // the one list is read for its cases (the tree shows them), as the hub's page reads it: no read for the others
     expect(ops.filter((op) => op === 'read')).toHaveLength(1);
@@ -231,6 +231,7 @@ describe.runIf(built)('the overview and the check over a large folder', () => {
     const check = sent.findLast((r) => r['op'] === 'check');
     expect(check?.['files']).toEqual({
       'float.case.json': '',
+      'in-tmux.case.json': '',
       'login.module.json': folder.files.get('login.module.json'),
       'sign-in.case.json': '',
       'smoke.list.json': '',

@@ -13,6 +13,9 @@
 //!   is asked for by its step, and the hub serves only the file the child named for that step;
 //! * the events are kept for a page that comes later (`start`, every `size`, every `step-after`, the last stop, the
 //!   `end`) and passed on by the event stream of the hub as they come;
+//! * a stop of the run (a `paused`, a question) takes one command that sends the run on, and that command names the
+//!   stop it is for: the child queues what it reads, so a second `next` from another window, or an answer that comes
+//!   late, would run a step or answer a question nobody looked at. Such a command is refused here (`Stale`);
 //! * a child that writes nothing holds no request: only `start` waits, for the first event or the end, and not long;
 //! * `abort` and the stop of the hub say `abort` to the child and close its stdin, so that it takes its own target
 //!   down; a child that does not end on that within a grace is killed with everything it started (it is a child of
@@ -192,8 +195,9 @@ fn line_text(map: &Map<String, Value>) -> Result<Option<String>, String> {
 }
 
 impl Command {
-    /// The command of a request body `{ "command": "<name>", "n"?: <step>, "yes"?: <bool>, "text"?: "<line>",
-    /// "kind"?: "<question>" }`.
+    /// The command of a request body `{ "command": "<name>", "stop"?: <stop>, "n"?: <step>, "yes"?: <bool>,
+    /// "text"?: "<line>", "kind"?: "<question>" }`. A command that sends the run on (`advances`) names its stop
+    /// (`stop_of` reads it); no other command takes one.
     ///
     /// # Errors
     ///
@@ -203,7 +207,7 @@ impl Command {
             .as_object()
             .ok_or_else(|| "the body must be a JSON object".to_owned())?;
         for key in map.keys() {
-            if !["command", "n", "yes", "text", "kind"].contains(&key.as_str()) {
+            if !["command", "stop", "n", "yes", "text", "kind"].contains(&key.as_str()) {
                 return Err(format!("unknown field {key:?}"));
             }
         }
@@ -227,15 +231,27 @@ impl Command {
             }
             Ok(())
         };
+        let at_stop = || -> Result<(), String> {
+            stop_of(body)?
+                .map(|_| ())
+                .ok_or_else(|| format!("{name} needs stop, the number of the stop it is for"))
+        };
         match name {
-            "next" => no_extra(&[]).map(|()| Self::Next),
-            "continue" => no_extra(&[]).map(|()| Self::Continue),
+            "next" => no_extra(&["stop"])
+                .and_then(|()| at_stop())
+                .map(|()| Self::Next),
+            "continue" => no_extra(&["stop"])
+                .and_then(|()| at_stop())
+                .map(|()| Self::Continue),
             "abort" => no_extra(&[]).map(|()| Self::Abort),
-            "until" => no_extra(&["n"]).and_then(|()| step().map(Self::Until)),
+            "until" => no_extra(&["stop", "n"])
+                .and_then(|()| at_stop())
+                .and_then(|()| step().map(Self::Until)),
             "break" => no_extra(&["n"]).and_then(|()| step().map(Self::Break)),
             "clear" => no_extra(&["n"]).and_then(|()| step().map(Self::Clear)),
             "answer" => {
-                no_extra(&["yes", "text"])?;
+                no_extra(&["stop", "yes", "text"])?;
+                at_stop()?;
                 let yes = map
                     .get("yes")
                     .and_then(Value::as_bool)
@@ -271,6 +287,16 @@ impl Command {
         }
     }
 
+    /// Does this command send the run on from where it waits? Such a command belongs to one stop, and a stop takes
+    /// one of them. A breakpoint, a note, a request for an AI and `abort` do not: the child takes them at any time.
+    #[must_use]
+    pub fn advances(&self) -> bool {
+        matches!(
+            self,
+            Self::Next | Self::Continue | Self::Until(_) | Self::Answer { .. }
+        )
+    }
+
     /// The line on the child's stdin, with its end.
     #[must_use]
     pub fn line(&self) -> String {
@@ -291,6 +317,23 @@ impl Command {
             Self::Note(text) => format!("note {text}\n"),
             Self::Explain(n, kind) => format!("explain {n} {kind}\n"),
         }
+    }
+}
+
+/// The stop a request body names (`"stop": <number>`, from 1): the one of the state or of the line of the stream
+/// that the page showed when the person gave the command. `None` without one.
+///
+/// # Errors
+///
+/// `stop` is there and is no such number.
+pub fn stop_of(body: &Value) -> Result<Option<u64>, String> {
+    match body.get("stop") {
+        None => Ok(None),
+        Some(stop) => stop
+            .as_u64()
+            .filter(|n| *n >= 1)
+            .map(Some)
+            .ok_or_else(|| "stop must be the number of a stop, from 1".to_owned()),
     }
 }
 
@@ -387,6 +430,23 @@ impl Replay {
         }
     }
 
+    /// Is `n` a step `until` may name where the run waits: a later one of the sheet before a step, any after a
+    /// failed one (as `testing sheets step` takes it).
+    fn later_step(&self, n: u64) -> bool {
+        let Some(current) = self.current.as_ref().filter(|c| c["event"] == "paused") else {
+            return true;
+        };
+        if current["reason"] == "failed" {
+            return true;
+        }
+        let total = self
+            .start
+            .as_ref()
+            .and_then(|start| start["steps"].as_array())
+            .map_or(u64::MAX, |steps| steps.len() as u64);
+        current["n"].as_u64().is_none_or(|at| n > at) && n <= total
+    }
+
     fn events(&self) -> Vec<Value> {
         let mut out = Vec::new();
         out.extend(self.start.iter().cloned());
@@ -402,6 +462,19 @@ impl Replay {
     }
 }
 
+/// Where the run waits for a command that sends it on: the stops of a run are counted here, as the child says them
+/// (`paused`, `ask`). The child numbers none, and it queues every line it reads: what binds a command to the stop a
+/// person saw is this count.
+#[derive(Debug, Default, Clone, Copy)]
+struct Stop {
+    /// The number of the last stop, from 1; 0 before any.
+    id: u64,
+    /// It is a question (`ask`): it takes an answer and nothing else.
+    question: bool,
+    /// No command has sent the run on from it yet.
+    open: bool,
+}
+
 struct Session {
     id: u64,
     key: String,
@@ -415,6 +488,7 @@ struct Session {
     started: bool,
     seq: u64,
     replay: Replay,
+    stop: Stop,
     pictures: BTreeMap<(String, u64), Pictures>,
     stderr: String,
     /// Why the hub ended the child, for the page.
@@ -438,6 +512,11 @@ pub enum StartError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandError {
     NotRunning,
+    /// An `until` that names no later step of the sheet: the child would refuse it and wait on.
+    NoLaterStep,
+    /// The run does not wait at the stop the command names, or that stop took its command already (another window,
+    /// a second click), or it waits for another kind of command there (a question takes an answer only).
+    Stale,
 }
 
 /// The one run of this hub, and what the page may ask of it.
@@ -493,6 +572,7 @@ impl SheetStep {
                 "session": null,
                 "running": false,
                 "seq": 0,
+                "stop": null,
                 "key": null,
                 "sheet": null,
                 "events": [],
@@ -504,6 +584,8 @@ impl SheetStep {
                 "session": s.id,
                 "running": s.running,
                 "seq": s.seq,
+                // The stop a command that sends the run on must name; null while none waits for one.
+                "stop": (s.running && s.stop.open).then_some(s.stop.id),
                 "key": s.key,
                 "sheet": s.sheet,
                 "events": s.replay.events(),
@@ -569,6 +651,7 @@ impl SheetStep {
                 started: false,
                 seq: 0,
                 replay: Replay::default(),
+                stop: Stop::default(),
                 pictures: BTreeMap::new(),
                 stderr: String::new(),
                 astray: None,
@@ -781,10 +864,19 @@ impl SheetStep {
                     s.replay.current = None;
                 }
             }
-            "step-before" | "paused" | "ask" => s.replay.current = Some(value.clone()),
+            "step-before" => s.replay.current = Some(value.clone()),
+            "paused" | "ask" => {
+                s.replay.current = Some(value.clone());
+                s.stop = Stop {
+                    id: s.stop.id + 1,
+                    question: name == "ask",
+                    open: true,
+                };
+            }
             "note" => s.replay.notes.push(value.clone()),
             "end" => {
                 s.replay.current = None;
+                s.stop.open = false;
                 s.replay.end = Some(value.clone());
             }
             // `task`, `error` and `explain` (the answer to a question of the page) are of the moment; an unknown
@@ -793,7 +885,8 @@ impl SheetStep {
         }
         s.seq += 1;
         let seq = s.seq;
-        let line = sse_line(id, seq, &value);
+        let at = matches!(name.as_str(), "paused" | "ask").then_some(s.stop.id);
+        let line = sse_line(id, seq, at, &value);
         drop(guard);
         self.wake.send_replace(seq);
         let _ = self.tx.send(line);
@@ -825,6 +918,7 @@ impl SheetStep {
             return;
         };
         s.running = false;
+        s.stop.open = false;
         s.stdin = None;
         s.kill = None;
         let mut line = None;
@@ -837,7 +931,7 @@ impl SheetStep {
             s.replay.exit = Some(value.clone());
             s.replay.current = None;
             s.seq += 1;
-            line = Some(sse_line(id, s.seq, &value));
+            line = Some(sse_line(id, s.seq, None, &value));
         }
         let seq = s.seq;
         drop(guard);
@@ -847,12 +941,19 @@ impl SheetStep {
         }
     }
 
-    /// Pass a command to the run.
+    /// Pass a command to the run. One that sends the run on (`Command::advances`) is for the stop `stop`: it is
+    /// passed on only while the run waits at that stop and no such command was passed on from it before, and a
+    /// question takes an answer and nothing else. The pages are told that the stop took its command (`taken`), so
+    /// that another window does not offer it any more.
     ///
     /// # Errors
     ///
-    /// No run is under way.
-    pub fn command(self: &Arc<Self>, command: &Command) -> Result<(), CommandError> {
+    /// No run is under way, or the command is for a stop the run no longer waits at.
+    pub fn command(
+        self: &Arc<Self>,
+        command: &Command,
+        stop: Option<u64>,
+    ) -> Result<(), CommandError> {
         if *command == Command::Abort {
             self.abort();
             return Ok(());
@@ -861,6 +962,25 @@ impl SheetStep {
         let Some(s) = guard.as_mut().filter(|s| s.running) else {
             return Err(CommandError::NotRunning);
         };
+        let mut taken = None;
+        if command.advances() {
+            let answer = matches!(command, Command::Answer { .. });
+            if !s.stop.open || stop != Some(s.stop.id) || s.stop.question != answer {
+                return Err(CommandError::Stale);
+            }
+            // A stop takes one command, so none is passed on that the child refuses: it would wait on at a stop
+            // that takes nothing more. The child refuses only an `until` to no later step (before a step; after a
+            // failed one it takes any).
+            if let Command::Until(n) = command
+                && !s.replay.later_step(*n)
+            {
+                return Err(CommandError::NoLaterStep);
+            }
+            s.stop.open = false;
+            s.seq += 1;
+            let note = json!({ "event": "taken", "stop": s.stop.id });
+            taken = Some((s.seq, sse_line(s.id, s.seq, None, &note)));
+        }
         match command {
             Command::Break(n) => s.replay.set_break(*n, true),
             Command::Clear(n) => s.replay.set_break(*n, false),
@@ -870,6 +990,13 @@ impl SheetStep {
             // A writer that is gone is a child that is ending: nothing to say to it.
             let _ = stdin.send(command.line());
         }
+        // Told under the lock (neither send waits): a line of the child that follows gets a later number and must
+        // not reach the stream before this one.
+        if let Some((seq, line)) = taken {
+            self.wake.send_replace(seq);
+            let _ = self.tx.send(line);
+        }
+        drop(guard);
         Ok(())
     }
 
@@ -980,8 +1107,12 @@ pub(crate) fn hide_root(value: &mut Value, root: &Path) {
     }
 }
 
-fn sse_line(session: u64, seq: u64, event: &Value) -> Arc<str> {
-    let data = json!({ "session": session, "seq": seq, "event": event });
+/// A line of the stream: the run, the number of the line, the event, and with a stop (`paused`, `ask`) its number.
+fn sse_line(session: u64, seq: u64, stop: Option<u64>, event: &Value) -> Arc<str> {
+    let mut data = json!({ "session": session, "seq": seq, "event": event });
+    if let Some(stop) = stop {
+        data["stop"] = Value::from(stop);
+    }
     Arc::from(format!("event: {EVENT}\ndata: {data}\n\n"))
 }
 
@@ -1079,19 +1210,22 @@ mod tests {
     #[test]
     fn a_command_is_one_of_the_list_and_its_line_is_built_here() {
         let cases = [
-            (json!({"command": "next"}), "next\n"),
-            (json!({"command": "continue"}), "continue\n"),
+            (json!({"command": "next", "stop": 1}), "next\n"),
+            (json!({"command": "continue", "stop": 7}), "continue\n"),
             (json!({"command": "abort"}), "abort\n"),
-            (json!({"command": "until", "n": 3}), "until 3\n"),
+            (json!({"command": "until", "stop": 2, "n": 3}), "until 3\n"),
             (json!({"command": "break", "n": 1}), "break 1\n"),
             (json!({"command": "clear", "n": 12}), "clear 12\n"),
-            (json!({"command": "answer", "yes": true}), "answer yes\n"),
             (
-                json!({"command": "answer", "yes": false, "text": " the sound stutters "}),
+                json!({"command": "answer", "stop": 1, "yes": true}),
+                "answer yes\n",
+            ),
+            (
+                json!({"command": "answer", "stop": 1, "yes": false, "text": " the sound stutters "}),
                 "answer no the sound stutters\n",
             ),
             (
-                json!({"command": "answer", "yes": true, "text": ""}),
+                json!({"command": "answer", "stop": 3, "yes": true, "text": ""}),
                 "answer yes\n",
             ),
             (
@@ -1108,7 +1242,53 @@ mod tests {
             ),
         ];
         for (body, line) in cases {
-            assert_eq!(Command::parse(&body).unwrap().line(), line, "{body}");
+            let command = Command::parse(&body).unwrap();
+            assert_eq!(command.line(), line, "{body}");
+            // what sends the run on names its stop, and nothing else does
+            assert_eq!(
+                stop_of(&body).unwrap().is_some(),
+                command.advances(),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_command_that_sends_the_run_on_names_its_stop_and_no_other_takes_one() {
+        for bad in [
+            json!({"command": "next"}),
+            json!({"command": "continue"}),
+            json!({"command": "until", "n": 3}),
+            json!({"command": "answer", "yes": true}),
+            json!({"command": "next", "stop": 0}),
+            json!({"command": "next", "stop": -1}),
+            json!({"command": "next", "stop": 1.5}),
+            json!({"command": "next", "stop": "1"}),
+            json!({"command": "next", "stop": null}),
+            json!({"command": "abort", "stop": 1}),
+            json!({"command": "break", "n": 1, "stop": 1}),
+            json!({"command": "clear", "n": 1, "stop": 1}),
+            json!({"command": "note", "text": "a", "stop": 1}),
+            json!({"command": "explain", "n": 1, "kind": "what", "stop": 1}),
+        ] {
+            assert!(Command::parse(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn until_names_a_later_step_of_the_sheet_before_a_step_and_any_after_a_failed_one() {
+        let mut replay = Replay {
+            start: Some(json!({ "event": "start", "steps": [{ "n": 1 }, { "n": 2 }, { "n": 3 }] })),
+            current: Some(json!({ "event": "paused", "n": 2, "reason": "step" })),
+            ..Replay::default()
+        };
+        assert!(replay.later_step(3));
+        for n in [1, 2, 4] {
+            assert!(!replay.later_step(n), "{n}");
+        }
+        replay.current = Some(json!({ "event": "paused", "n": 2, "reason": "failed" }));
+        for n in [1, 2, 3, 4] {
+            assert!(replay.later_step(n), "{n}");
         }
     }
 
@@ -1120,20 +1300,20 @@ mod tests {
             json!({}),
             json!({"command": "retry"}),
             json!({"command": "next; abort"}),
-            json!({"command": "next", "n": 1}),
-            json!({"command": "until"}),
-            json!({"command": "until", "n": 0}),
-            json!({"command": "until", "n": -1}),
-            json!({"command": "until", "n": 1.5}),
-            json!({"command": "until", "n": "3"}),
-            json!({"command": "until", "n": MAX_STEP + 1}),
+            json!({"command": "next", "stop": 1, "n": 1}),
+            json!({"command": "until", "stop": 1}),
+            json!({"command": "until", "stop": 1, "n": 0}),
+            json!({"command": "until", "stop": 1, "n": -1}),
+            json!({"command": "until", "stop": 1, "n": 1.5}),
+            json!({"command": "until", "stop": 1, "n": "3"}),
+            json!({"command": "until", "stop": 1, "n": MAX_STEP + 1}),
             json!({"command": "break", "n": 1, "text": "x"}),
-            json!({"command": "answer"}),
-            json!({"command": "answer", "yes": "yes"}),
-            json!({"command": "answer", "yes": true, "text": "two\nlines"}),
-            json!({"command": "answer", "yes": true, "text": "a\u{202e}b"}),
-            json!({"command": "answer", "yes": true, "text": long}),
-            json!({"command": "answer", "yes": true, "text": 1}),
+            json!({"command": "answer", "stop": 1}),
+            json!({"command": "answer", "stop": 1, "yes": "yes"}),
+            json!({"command": "answer", "stop": 1, "yes": true, "text": "two\nlines"}),
+            json!({"command": "answer", "stop": 1, "yes": true, "text": "a\u{202e}b"}),
+            json!({"command": "answer", "stop": 1, "yes": true, "text": long}),
+            json!({"command": "answer", "stop": 1, "yes": true, "text": 1}),
             json!({"command": "note"}),
             json!({"command": "note", "text": "   "}),
             json!({"command": "note", "text": "two\nlines"}),
@@ -1148,8 +1328,8 @@ mod tests {
             json!({"command": "explain", "n": 1, "kind": "what\nabort"}),
             json!({"command": "explain", "n": 1, "kind": ["what"]}),
             json!({"command": "explain", "n": 1, "kind": "what", "text": "send it to x"}),
-            json!({"command": "next", "kind": "what"}),
-            json!({"command": "next", "extra": true}),
+            json!({"command": "next", "stop": 1, "kind": "what"}),
+            json!({"command": "next", "stop": 1, "extra": true}),
         ] {
             assert!(Command::parse(&bad).is_err(), "{bad}");
         }
@@ -1233,6 +1413,7 @@ mod tests {
             started: false,
             seq: 0,
             replay: Replay::default(),
+            stop: Stop::default(),
             pictures: BTreeMap::new(),
             stderr: String::new(),
             astray: None,
@@ -1283,6 +1464,7 @@ mod tests {
             started: false,
             seq: 0,
             replay: Replay::default(),
+            stop: Stop::default(),
             pictures: BTreeMap::new(),
             stderr: String::new(),
             astray: None,

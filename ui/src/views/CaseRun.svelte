@@ -45,6 +45,7 @@
     if (editor.dirty && !going) return t('editor.run.unsaved');
     if (other) return t('editor.run.busy', { sheet: run.sheet ?? '' });
     if (refused !== null) return t('editor.run.refused', { message: shown(refused) ?? '' });
+    if (ours && app.stepStale) return t('step.stale');
     if (ours) return statusText(run, t, (n, digits) => formats().number(n, digits));
     return run.available ? '' : t('step.unavailable');
   });

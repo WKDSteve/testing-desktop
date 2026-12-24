@@ -53,13 +53,20 @@ export interface TestingSource {
   machines?(signal?: AbortSignal): Promise<unknown>;
 }
 
-/** A command to a stepped run, as the hub takes it (`sheetstep::Command`): a closed list, the hub builds the line. */
+/**
+ * A command to a stepped run, as the hub takes it (`sheetstep::Command`): a closed list, the hub builds the line.
+ * `next`, `continue`, `until` and `answer` send the run on from where it waits: on the wire they name the stop they
+ * are for (`StepCommandSent`), and the hub passes on one of them per stop.
+ */
 export type StepCommand =
   | { command: 'next' | 'continue' | 'abort' }
   | { command: 'until' | 'break' | 'clear'; n: number }
   | { command: 'answer'; yes: boolean; text?: string }
   | { command: 'note'; text: string }
   | { command: 'explain'; n: number; kind: 'what' | 'watch' | 'result' };
+
+/** A command as it goes to the hub: one that sends the run on carries the stop the page showed. */
+export type StepCommandSent = StepCommand & { stop?: number };
 
 /**
  * A value of a query as the hub takes it: the kit refuses an escape (`parse_query` of appkit-hub: letters, digits, `.`,
@@ -137,7 +144,7 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
   }
 
   /** One command of the list to the run. */
-  stepCommand(command: StepCommand): Promise<unknown> {
+  stepCommand(command: StepCommandSent): Promise<unknown> {
     return this.postJson<unknown>(this.route('sheet-step/command'), command);
   }
 

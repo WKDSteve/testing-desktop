@@ -6,6 +6,7 @@
 --
 --   green    two steps of one size; the first leaves a picture, the second a screen; ends green
 --   ask      one step that is a question; the answer decides
+--   ask2     two questions, one after the other with no stop between; green when both are answered yes
 --   refused  no event, the refusal of the workstation on stderr, exit 2
 --   hang     stops before the first step and waits for its stdin to close (writes started, ended)
 --   deaf     stops before the first step and never reads its stdin; writes `alive` every 100 ms, and a process of a
@@ -216,6 +217,42 @@ elseif sheet == "ask" then
     ms = 3,
   })
   os.exit(yes and 0 or 1)
+elseif sheet == "ask2" then
+  local questions = { "Does it sound right?", "Is the level right?" }
+  start({
+    { n = 1, action = "ask", value = questions[1] },
+    { n = 2, action = "ask", value = questions[2] },
+  })
+  local all = true
+  for n, text in ipairs(questions) do
+    emit("step-before", { size = SIZE, n = n, total = #questions, action = "ask", value = text })
+    emit("ask", { size = SIZE, n = n, text = text })
+    local yes
+    while yes == nil do
+      local line = next_command()
+      if line == nil or line == "abort" then
+        emit("end", { status = "aborted", ok = false, verdict = false, failures = {}, snapshots = {}, ms = 1 })
+        os.exit(3)
+      end
+      local word = line:match("^answer%s+(%a+)")
+      if word == "yes" or word == "no" then
+        yes = word == "yes"
+      else
+        emit("error", { message = "this step waits for: answer yes|no [text]" })
+      end
+    end
+    all = all and yes
+    emit("step-after", { size = SIZE, n = n, status = yes and "pass" or "fail", ms = 2 })
+  end
+  emit("end", {
+    status = all and "pass" or "fail",
+    ok = all,
+    verdict = true,
+    failures = all and {} or { "80x24: answered no" },
+    snapshots = {},
+    ms = 3,
+  })
+  os.exit(all and 0 or 1)
 elseif sheet == "green" then
   start(STEPS)
   -- the picture of step 1: a real PNG of one pixel, in a folder of the run

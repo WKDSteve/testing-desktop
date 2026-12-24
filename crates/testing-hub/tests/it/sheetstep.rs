@@ -38,7 +38,7 @@ impl Fixture {
         let dir = Scratch::new("sheetstep");
         let sheets = dir.join("root").join("TESTS").join("sheets");
         std::fs::create_dir_all(&sheets).unwrap();
-        for name in ["green", "ask", "hang"] {
+        for name in ["green", "ask", "ask2", "hang"] {
             std::fs::write(sheets.join(format!("{name}.sheet.lua")), "return {}\n").unwrap();
         }
         std::fs::write(sheets.join("README.md"), "not a sheet\n").unwrap();
@@ -225,8 +225,44 @@ impl Hub {
         .await
     }
 
-    async fn command(&self, body: Value) -> appkit_testkit::wire::Reply {
+    /// A command to the run. One that sends the run on and names no stop gets the stop the run waits at, as a page
+    /// that shows the run sends it (it waits for that stop first); a test of the stops names its own.
+    async fn command(&self, mut body: Value) -> appkit_testkit::wire::Reply {
+        let advances = matches!(
+            body["command"].as_str(),
+            Some("next" | "continue" | "until" | "answer")
+        );
+        if advances && body.get("stop").is_none() {
+            body["stop"] = Value::from(self.stop().await);
+        }
         self.post("sheet-step/command", &body.to_string()).await
+    }
+
+    /// The stop the run waits at, once it waits at one.
+    async fn stop(&self) -> u64 {
+        let end = Instant::now() + Duration::from_secs(15);
+        loop {
+            let state = self.state().await;
+            if let Some(stop) = state["stop"].as_u64() {
+                return stop;
+            }
+            assert!(Instant::now() < end, "the run waits at no stop: {state}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    /// The stop after `stop`, once the run waits there.
+    async fn stop_after(&self, stop: u64) -> u64 {
+        let end = Instant::now() + Duration::from_secs(15);
+        loop {
+            let state = self.state().await;
+            match state["stop"].as_u64() {
+                Some(next) if next > stop => return next,
+                _ => {}
+            }
+            assert!(Instant::now() < end, "no stop after {stop}: {state}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     }
 
     async fn state(&self) -> Value {
@@ -279,7 +315,7 @@ async fn the_sheets_of_a_repository_are_listed_by_name_and_nothing_else() {
         .get(&format!("{}?key={KEY}", route("sheet-step/sheets")))
         .await;
     assert_eq!(r.status, 200, "{r:?}");
-    assert_eq!(r.json()["sheets"], json!(["ask", "green", "hang"]));
+    assert_eq!(r.json()["sheets"], json!(["ask", "ask2", "green", "hang"]));
     assert_eq!(r.json()["key"], KEY);
     assert!(
         !r.body
@@ -340,8 +376,8 @@ async fn a_run_goes_step_by_step_and_its_lines_come_on_the_stream_without_a_path
     assert!(state["events"][0].get("path").is_none());
     stream.until(r#""event":"paused""#).await;
 
-    // One step: its picture is named as a yes, never as a file.
-    let r = hub.command(json!({ "command": "next" })).await;
+    // One step, as an `until` to the step after it: its picture is named as a yes, never as a file.
+    let r = hub.command(json!({ "command": "until", "n": 2 })).await;
     assert_eq!(r.status, 200, "{r:?}");
     stream
         .until(r#""event":"step-after","image":true,"ms":5,"n":1"#)
@@ -349,7 +385,7 @@ async fn a_run_goes_step_by_step_and_its_lines_come_on_the_stream_without_a_path
     assert!(!stream.seen.contains("evidence"), "{}", stream.seen);
     assert!(stream.seen.contains(r#""image":true"#), "{}", stream.seen);
 
-    // A breakpoint, cleared again, and an `until`: the lines the child reads are built by the hub.
+    // A breakpoint, cleared again, and the last step: the lines the child reads are built by the hub.
     assert_eq!(
         hub.command(json!({ "command": "break", "n": 2 }))
             .await
@@ -365,12 +401,7 @@ async fn a_run_goes_step_by_step_and_its_lines_come_on_the_stream_without_a_path
         200
     );
     assert_eq!(hub.state().await["events"][0]["breaks"], json!([]));
-    assert_eq!(
-        hub.command(json!({ "command": "until", "n": 2 }))
-            .await
-            .status,
-        200
-    );
+    assert_eq!(hub.command(json!({ "command": "next" })).await.status, 200);
     let state = hub.ended().await;
     assert_eq!(
         events(&state),
@@ -378,7 +409,7 @@ async fn a_run_goes_step_by_step_and_its_lines_come_on_the_stream_without_a_path
     );
     assert_eq!(state["events"][4]["status"], "pass");
     assert_eq!(state["events"][3]["screen"], json!(["~", "float", "~"]));
-    assert_eq!(fx.commands(), ["next", "break 2", "clear 2", "until 2"]);
+    assert_eq!(fx.commands(), ["until 2", "break 2", "clear 2", "next"]);
     // The stream carried every line, numbered, of this run.
     stream.until(r#""event":"end""#).await;
     assert!(
@@ -429,7 +460,7 @@ async fn a_run_goes_step_by_step_and_its_lines_come_on_the_stream_without_a_path
     }
 
     // A command after the end is refused; the state of the run that ended stays for the page.
-    let late = hub.command(json!({ "command": "next" })).await;
+    let late = hub.command(json!({ "command": "next", "stop": 2 })).await;
     assert_eq!(late.status, 409, "{late:?}");
     assert_eq!(hub.state().await["sheet"], "green");
 }
@@ -467,6 +498,144 @@ async fn a_second_run_is_refused_while_one_runs_and_abort_closes_the_childs_stdi
     assert_eq!(next.json()["session"], 2);
     hub.command(json!({ "command": "abort" })).await;
     hub.ended().await;
+}
+
+/// Two windows show the same stop, and `next` is pressed in both (or twice in one, before the first answer is back).
+/// The child queues what it reads: without the stop in the command the second `next` would run the step after. A
+/// stop takes one command that sends the run on.
+#[tokio::test]
+async fn a_stop_takes_one_next_and_the_second_from_another_window_runs_no_step() {
+    let fx = Fixture::new();
+    let Some(program) = program_or_skip() else {
+        return;
+    };
+    let hub = start_hub(&fx, Some(program)).await;
+    let mut stream = Stream::open(&hub.server, &route("events"), &hub.token).await;
+    stream.until("event: hello").await;
+    let r = hub.start("green").await;
+    assert_eq!(r.status, 200, "{r:?}");
+    // The stop comes with its number on the stream, and the state names it for a window that comes now.
+    stream.until(r#""event":"paused""#).await;
+    assert!(stream.seen.contains(r#""stop":1}"#), "{}", stream.seen);
+    let first = hub.stop().await;
+    assert_eq!(first, 1);
+
+    // A command that names no stop, or another one, is not passed on.
+    let none = hub
+        .post(
+            "sheet-step/command",
+            &json!({ "command": "next" }).to_string(),
+        )
+        .await;
+    assert_eq!(none.status, 400, "{none:?}");
+    let other = hub.command(json!({ "command": "next", "stop": 2 })).await;
+    assert_eq!(other.status, 409, "{other:?}");
+    assert_eq!(other.json()["error"]["code"], "stale");
+    // A question is not what the run waits for here: an answer is refused, and the stop still takes its command.
+    let answer = hub
+        .command(json!({ "command": "answer", "stop": first, "yes": true }))
+        .await;
+    assert_eq!(answer.status, 409, "{answer:?}");
+
+    // Both windows say `next` for the stop they show.
+    let one = hub
+        .command(json!({ "command": "next", "stop": first }))
+        .await;
+    assert_eq!(one.status, 200, "{one:?}");
+    // The answer says that the stop is taken, and so does the stream, for the other window.
+    assert!(one.json()["stop"].is_null(), "{one:?}");
+    stream.until(r#""event":"taken","stop":1"#).await;
+    let two = hub
+        .command(json!({ "command": "next", "stop": first }))
+        .await;
+    assert_eq!(two.status, 409, "{two:?}");
+    assert_eq!(two.json()["error"]["code"], "stale");
+
+    // Step 1 ran, and the run waits before step 2: the second `next` ran nothing.
+    let second = hub.stop_after(first).await;
+    assert_eq!(second, 2);
+    let state = hub.state().await;
+    assert_eq!(state["running"], true, "{state}");
+    assert_eq!(
+        events(&state),
+        ["start", "size", "step-after", "paused"],
+        "{state}"
+    );
+    assert_eq!(state["events"][3]["n"], 2);
+    assert_eq!(fx.commands(), ["next"]);
+    // What does not send the run on is free at any time: a breakpoint from the window that lost.
+    let free = hub.command(json!({ "command": "break", "n": 2 })).await;
+    assert_eq!(free.status, 200, "{free:?}");
+    // An `until` the child would refuse is not passed on: the stop would be spent on it.
+    for n in [1, 2, 3] {
+        let r = hub
+            .command(json!({ "command": "until", "stop": second, "n": n }))
+            .await;
+        assert_eq!(r.status, 400, "until {n}: {r:?}");
+    }
+    assert_eq!(hub.state().await["stop"], second);
+    let r = hub
+        .command(json!({ "command": "next", "stop": second }))
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let state = hub.ended().await;
+    assert_eq!(
+        state["events"].as_array().unwrap().last().unwrap()["status"],
+        "pass"
+    );
+    assert!(state["stop"].is_null(), "{state}");
+    assert_eq!(fx.commands(), ["next", "break 2", "next"]);
+}
+
+/// The serious case: a yes that comes late. Two windows show the first question, both say yes; the child goes
+/// straight on to the second question and would read the queued yes as its answer. Nobody looked at that question.
+#[tokio::test]
+async fn an_answer_that_comes_late_does_not_answer_the_next_question() {
+    let fx = Fixture::new();
+    let Some(program) = program_or_skip() else {
+        return;
+    };
+    let hub = start_hub(&fx, Some(program)).await;
+    let r = hub.start("ask2").await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let first = hub.stop().await;
+    // A question takes an answer and nothing else.
+    let next = hub
+        .command(json!({ "command": "next", "stop": first }))
+        .await;
+    assert_eq!(next.status, 409, "{next:?}");
+    let one = hub
+        .command(json!({ "command": "answer", "stop": first, "yes": true }))
+        .await;
+    assert_eq!(one.status, 200, "{one:?}");
+    let late = hub
+        .command(json!({ "command": "answer", "stop": first, "yes": true }))
+        .await;
+    assert_eq!(late.status, 409, "{late:?}");
+    assert_eq!(late.json()["error"]["code"], "stale");
+    // The second question stands, unanswered, and is a stop of its own.
+    let second = hub.stop_after(first).await;
+    let state = hub.state().await;
+    assert_eq!(state["running"], true, "{state}");
+    let current = state["events"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(current["event"], "ask", "{state}");
+    assert_eq!(current["text"], "Is the level right?");
+    assert_eq!(fx.commands(), ["answer yes"]);
+    // The late yes again, still for the first question: no.
+    let late = hub
+        .command(json!({ "command": "answer", "stop": first, "yes": true }))
+        .await;
+    assert_eq!(late.status, 409, "{late:?}");
+    let r = hub
+        .command(json!({ "command": "answer", "stop": second, "yes": false }))
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let state = hub.ended().await;
+    assert_eq!(
+        state["events"].as_array().unwrap().last().unwrap()["status"],
+        "fail"
+    );
+    assert_eq!(fx.commands(), ["answer yes", "answer no"]);
 }
 
 #[tokio::test]
@@ -599,7 +768,7 @@ async fn what_is_not_a_command_of_the_list_never_reaches_the_child() {
     };
     let hub = start_hub(&fx, Some(program)).await;
     // No run: a command is refused, whatever it is.
-    let r = hub.command(json!({ "command": "next" })).await;
+    let r = hub.command(json!({ "command": "next", "stop": 1 })).await;
     assert_eq!(r.status, 409, "{r:?}");
     let r = hub.start("green").await;
     assert_eq!(r.status, 200, "{r:?}");

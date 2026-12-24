@@ -757,28 +757,45 @@ async fn a_real_sheet_runs_step_by_step_through_the_hub() {
         started.body
     );
 
-    for command in ["next", "continue"] {
-        // Paused before the step: the command goes through.
+    for (command, at) in [("next", 1), ("continue", 2)] {
+        // Paused before the step, at a stop of its own: the command for that stop goes through.
         let end = std::time::Instant::now() + Duration::from_secs(60);
-        loop {
+        let stop = loop {
             let state = get(&server, &route_of("sheet-step"), Some(&token))
                 .await
                 .json();
-            let last = state["events"].as_array().unwrap().last().cloned();
-            if last.is_some_and(|e| e["event"] == "paused") {
-                break;
+            if let Some(stop) = state["stop"].as_u64() {
+                let last = state["events"].as_array().unwrap().last().cloned();
+                assert!(last.is_some_and(|e| e["event"] == "paused"), "{state}");
+                break stop;
             }
             assert!(std::time::Instant::now() < end, "{state}");
             tokio::time::sleep(Duration::from_millis(100)).await;
-        }
+        };
+        assert_eq!(
+            stop, at,
+            "the stops of the engine are counted as it says them"
+        );
+        let body = serde_json::json!({ "command": command, "stop": stop }).to_string();
         let r = common::post(
             &server,
             &route_of("sheet-step/command"),
             Some(&token),
-            &serde_json::json!({ "command": command }).to_string(),
+            &body,
         )
         .await;
         assert_eq!(r.status, 200, "{r:?}");
+        // The same command again, as a second window would send it: the engine would queue it and run on from
+        // its next stop.
+        let again = common::post(
+            &server,
+            &route_of("sheet-step/command"),
+            Some(&token),
+            &body,
+        )
+        .await;
+        assert_eq!(again.status, 409, "{again:?}");
+        assert_eq!(again.json()["error"]["code"], "stale");
     }
     let state = run_ended(&server, &token).await;
     let events = state["events"].as_array().unwrap();

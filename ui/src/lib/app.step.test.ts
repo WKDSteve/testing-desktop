@@ -48,6 +48,10 @@ function hub() {
   let holdStart: Promise<void> | null = null;
   let state: Record<string, unknown> = { schema: 1, kind: 'hub.sheet_step', available: true, session: null, running: false, seq: 0, key: null, sheet: null, events: [] };
   let stateReads = 0;
+  // the run reaches its first stop after the answer of the start, as the stream or a read of the state tells a page
+  let stopOnRead = false;
+  // the hub's answer to the next command that sends the run on: another window gave it first
+  let stale = false;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
@@ -59,6 +63,9 @@ function hub() {
     if (path.startsWith('/api/testing/sheet-step/sheets?key=')) return json({ schema: 1, kind: 'hub.sheets', sheets: ['float', 'smoke'] });
     if (path === '/api/testing/sheet-step') {
       stateReads += 1;
+      if (stopOnRead && state['running'] === true && state['stop'] === undefined) {
+        state = { ...state, seq: 3, stop: 1, events: [...(state['events'] as unknown[]), ev('paused', { size: '80x24', n: 1, reason: 'start' })] };
+      }
       return json(state);
     }
     if (init?.method === 'POST') {
@@ -70,7 +77,13 @@ function hub() {
         state = { ...state, session: 7, running: true, seq: 2, key: 'alpha.nvim-356bf237c7fc', sheet: body.sheet ?? body.case, events: [START, ev('size', { size: '80x24', state: 'open' })] };
         return json(state);
       }
-      if (path === '/api/testing/sheet-step/command') return json(state);
+      if (path === '/api/testing/sheet-step/command') {
+        if (stale) {
+          stale = false;
+          return json({ error: { code: 'stale', message: 'the run does not wait for this command at this stop any more' } }, 409);
+        }
+        return json(state);
+      }
     }
     return json({ error: { code: 'nope', message: 'nope' } }, 404);
   }) as typeof fetch;
@@ -79,6 +92,8 @@ function hub() {
     posts,
     stateReads: () => stateReads,
     setState: (s: Record<string, unknown>) => (state = s),
+    stopOnRead: (on: boolean) => (stopOnRead = on),
+    staleOnce: () => (stale = true),
     holdStart: (p: Promise<void> | null) => (holdStart = p),
   };
 }
@@ -92,7 +107,11 @@ async function started() {
   return { ...h, app };
 }
 
-const line = (session: number, seq: number, event: unknown) => ({ event: 'sheet-step', data: JSON.stringify({ session, seq, event }) });
+/** A line of the stream; a stop (`paused`, `ask`) comes with the number the hub counts for it. */
+const line = (session: number, seq: number, event: unknown, stop?: number) => ({
+  event: 'sheet-step',
+  data: JSON.stringify(stop === undefined ? { session, seq, event } : { session, seq, stop, event }),
+});
 
 describe('the stepped run on the page', () => {
   it('lists the sheets of the open repository and starts one with its key and name', async () => {
@@ -112,15 +131,17 @@ describe('the stepped run on the page', () => {
   });
 
   it('runs a test case of the editor by its file, gives it the breakpoints first and stays in the editor', async () => {
-    const { app, posts } = await started();
+    const { app, posts, stopOnRead } = await started();
     const key = app.fleet!.repos[0]!.key;
     await app.open(key);
+    stopOnRead(true);
     expect(await app.stepCase('float.case.json', [2, 1], true)).toBe(true);
     expect(posts).toEqual([
       { path: '/api/testing/sheet-step/start', body: { key, case: 'float.case.json' } },
       { path: '/api/testing/sheet-step/command', body: { command: 'break', n: 1 } },
       { path: '/api/testing/sheet-step/command', body: { command: 'break', n: 2 } },
-      { path: '/api/testing/sheet-step/command', body: { command: 'continue' } },
+      // `continue` waits for the first stop of the run and is for that stop
+      { path: '/api/testing/sheet-step/command', body: { command: 'continue', stop: 1 } },
     ]);
     expect(app.stepView).toBe(false);
     expect(app.step.sheet).toBe('float.case.json');
@@ -176,19 +197,30 @@ describe('the stepped run on the page', () => {
     // A line the state already holds changes nothing; a later one does.
     await app.onMessage(line(7, 2, ev('size', { size: '80x24', state: 'open' })));
     expect(app.step.seq).toBe(2);
-    await app.onMessage(line(7, 3, ev('paused', { size: '80x24', n: 1, reason: 'start' })));
+    // Before the run waits at a stop nothing that sends it on goes out.
+    await app.stepNext();
+    expect(posts).toEqual([]);
+    await app.onMessage(line(7, 3, ev('paused', { size: '80x24', n: 1, reason: 'start' }), 1));
     expect(app.step.paused).toBe('start');
     expect(app.step.at).toBe(1);
+    expect(app.step.stop).toBe(1);
     await app.stepNext();
-    expect(posts.at(-1)?.body).toEqual({ command: 'next' });
+    expect(posts.at(-1)?.body).toEqual({ command: 'next', stop: 1 });
     const asked = posts.length;
-    await app.onMessage(line(7, 4, ev('step-before', { size: '80x24', n: 1, total: 2, action: 'keys', value: ':UI<CR>' })));
+    // The hub says that the stop took its command, before any line of the step: nothing waits there any more.
+    await app.onMessage(line(7, 4, { event: 'taken', stop: 1 }));
+    expect(app.step.stop).toBeNull();
+    await app.stepNext();
+    expect(posts.length).toBe(asked);
+    await app.onMessage(line(7, 5, ev('step-before', { size: '80x24', n: 1, total: 2, action: 'keys', value: ':UI<CR>' })));
     // While the step runs a key sends nothing: the command would wait in the pipe and run the next step unasked.
     await app.stepNext();
     await app.stepContinue();
     expect(posts.length).toBe(asked);
-    await app.onMessage(line(7, 5, ev('step-after', { size: '80x24', n: 1, status: 'pass', ms: 3, image: true })));
-    await app.onMessage(line(7, 6, ev('paused', { size: '80x24', n: 2, reason: 'step' })));
+    await app.onMessage(line(7, 6, ev('step-after', { size: '80x24', n: 1, status: 'pass', ms: 3, image: true })));
+    expect(app.step.stop).toBeNull();
+    await app.onMessage(line(7, 7, ev('paused', { size: '80x24', n: 2, reason: 'step' }), 2));
+    expect(app.step.stop).toBe(2);
     expect(app.step.marks['80x24']?.[1]?.image).toBe(true);
     app.stepChosen = 3;
     await app.stepUntil();
@@ -196,18 +228,22 @@ describe('the stepped run on the page', () => {
     expect(app.step.breaks).toEqual([2]);
     await app.stepToggleBreak(2);
     expect(app.step.breaks).toEqual([]);
+    // The hub says that the stop took its command (from this window or another): nothing waits here any more, and
+    // a key sends nothing.
+    await app.onMessage(line(7, 8, { event: 'taken', stop: 2 }));
+    expect(app.step.stop).toBeNull();
     await app.stepContinue();
+    await app.stepNext();
     await app.stepAbort();
     expect(posts.map((p) => p.body)).toEqual([
-      { command: 'next' },
-      { command: 'until', n: 3 },
+      { command: 'next', stop: 1 },
+      { command: 'until', n: 3, stop: 2 },
       { command: 'break', n: 2 },
       { command: 'clear', n: 2 },
-      { command: 'continue' },
       { command: 'abort' },
     ]);
     // The answer of the hub to a command is an older state than the stream brought: it is not taken.
-    expect(app.step.seq).toBe(6);
+    expect(app.step.seq).toBe(8);
     expect(app.step.marks['80x24']?.[1]).toBeDefined();
     app.stop();
   });
@@ -217,20 +253,81 @@ describe('the stepped run on the page', () => {
     await app.open(app.fleet!.repos[0]!.key);
     await app.stepSheet('float');
     posts.length = 0;
-    await app.onMessage(line(7, 3, ev('ask', { size: '80x24', n: 1, text: 'Does it sound right?' })));
+    await app.onMessage(line(7, 3, ev('ask', { size: '80x24', n: 1, text: 'Does it sound right?' }), 1));
     expect(app.step.question?.text).toBe('Does it sound right?');
     await app.stepYes();
     await app.stepAnswer(false, '  the sound stutters ');
     await app.stepNext();
     expect(posts.map((p) => p.body)).toEqual([
-      { command: 'answer', yes: true },
-      { command: 'answer', yes: false, text: 'the sound stutters' },
-      { command: 'answer', yes: false },
+      { command: 'answer', yes: true, stop: 1 },
+      { command: 'answer', yes: false, text: 'the sound stutters', stop: 1 },
+      { command: 'answer', yes: false, stop: 1 },
     ]);
     // Without a question, y does nothing.
     await app.onMessage(line(7, 4, ev('step-after', { size: '80x24', n: 1, status: 'pass', ms: 1 })));
     await app.stepYes();
     expect(posts.length).toBe(3);
+    app.stop();
+  });
+
+  it('says that another window was faster when its command is for a stop the run has left, and shows the stop of now', async () => {
+    const { app, posts, setState, staleOnce } = await started();
+    await app.open(app.fleet!.repos[0]!.key);
+    await app.stepSheet('float');
+    posts.length = 0;
+    await app.onMessage(line(7, 3, ev('ask', { size: '80x24', n: 1, text: 'Does it sound right?' }), 1));
+    // Another window answered: the run went on to its next question, and this page has not heard of it yet.
+    setState({
+      schema: 1,
+      kind: 'hub.sheet_step',
+      available: true,
+      session: 7,
+      running: true,
+      seq: 7,
+      stop: 2,
+      key: 'k',
+      sheet: 'float',
+      events: [START, ev('size', { size: '80x24', state: 'open' }), ev('step-after', { size: '80x24', n: 1, status: 'pass', ms: 1 }), ev('ask', { size: '80x24', n: 2, text: 'Is the level right?' })],
+    });
+    staleOnce();
+    await app.stepYes();
+    expect(posts.map((p) => p.body)).toEqual([{ command: 'answer', yes: true, stop: 1 }]);
+    // No failure of the hub: the page says what happened and shows the question that waits now, unanswered.
+    expect(app.stepStale).toBe(true);
+    expect(app.stepFailure).toBeNull();
+    expect(app.step.question?.text).toBe('Is the level right?');
+    expect(app.step.stop).toBe(2);
+    expect(app.step.marks['80x24']?.[1]?.status).toBe('pass');
+    // The next command is for the stop of now, and the line is gone.
+    await app.stepAnswer(false, '');
+    expect(posts.at(-1)?.body).toEqual({ command: 'answer', yes: false, stop: 2 });
+    expect(app.stepStale).toBe(false);
+    app.stop();
+  });
+
+  it('sends nothing for a stop that took its command in another window, also as a page that comes later', async () => {
+    const { app, posts, setState } = await started();
+    // The events still name the stop; the hub says that no stop waits for a command.
+    setState({
+      schema: 1,
+      kind: 'hub.sheet_step',
+      available: true,
+      session: 7,
+      running: true,
+      seq: 4,
+      stop: null,
+      key: 'k',
+      sheet: 'float',
+      events: [START, ev('size', { size: '80x24', state: 'open' }), ev('paused', { size: '80x24', n: 1, reason: 'start' })],
+    });
+    await app.readStep();
+    expect(app.step.running).toBe(true);
+    expect(app.step.stop).toBeNull();
+    await app.stepNext();
+    app.stepChosen = 2;
+    await app.stepUntil();
+    await app.stepContinue();
+    expect(posts).toEqual([]);
     app.stop();
   });
 
@@ -291,8 +388,8 @@ describe('the stepped run on the page', () => {
     expect(commands()).toEqual([]);
     expect(app.stepExplainAsked).toBeNull();
 
-    await app.onMessage(line(7, 4, ev('paused', { size: '80x24', n: 1, reason: 'start' })));
-    setState({ schema: 1, available: true, session: 7, running: true, seq: 4, key: 'k', sheet: 'float', events: [START, ev('size', { size: '80x24', state: 'open' }), ev('paused', { size: '80x24', n: 1, reason: 'start' })] });
+    await app.onMessage(line(7, 4, ev('paused', { size: '80x24', n: 1, reason: 'start' }), 1));
+    setState({ schema: 1, available: true, session: 7, running: true, seq: 4, stop: 1, key: 'k', sheet: 'float', events: [START, ev('size', { size: '80x24', state: 'open' }), ev('paused', { size: '80x24', n: 1, reason: 'start' })] });
     await app.stepExplainAsk(1, 'what');
     expect(commands()).toEqual([{ command: 'explain', n: 1, kind: 'what' }]);
     expect(app.stepExplainAsked).toEqual({ n: 1, kind: 'what' });

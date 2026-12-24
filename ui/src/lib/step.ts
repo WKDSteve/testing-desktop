@@ -105,6 +105,11 @@ export interface StepState {
   session: number | null;
   /** The last line taken, of that run. */
   seq: number;
+  /**
+   * The stop the run waits at, as the hub counts them: a command that sends the run on names it, and the hub takes
+   * one such command per stop. `null` while no stop waits for one (a step runs, or another window gave the command).
+   */
+  stop: number | null;
   /** Whether the hub can run a sheet at all. */
   available: boolean;
   running: boolean;
@@ -141,6 +146,7 @@ export function emptyStep(): StepState {
   return {
     session: null,
     seq: 0,
+    stop: null,
     available: true,
     running: false,
     key: null,
@@ -288,9 +294,10 @@ export function reduce(state: StepState, event: unknown): StepState {
         stepping: false,
         question: null,
         running: false,
+        stop: null,
       };
     case 'exit':
-      return { ...state, exit: { code: num(e['code']), detail: str(e['detail']) ?? '' }, paused: null, stepping: false, question: null, running: false };
+      return { ...state, exit: { code: num(e['code']), detail: str(e['detail']) ?? '' }, paused: null, stepping: false, question: null, running: false, stop: null };
     default:
       return state;
   }
@@ -311,6 +318,9 @@ export function fromDocument(doc: unknown): StepState {
   for (const event of Array.isArray(d['events']) ? d['events'] : []) state = reduce(state, event);
   // The document says whether it runs; an `end` among the events says the same.
   state.running = base.running && state.finished === null && state.exit === null;
+  // `null` while the events still name a stop: it took its command (in another window), and nothing is sent for it.
+  // The hub names none for a run that is over.
+  state.stop = num(d['stop']);
   return state;
 }
 
@@ -333,7 +343,12 @@ export function fromStream(state: StepState, data: string): StepState {
   if (missed) return { ...state, session, seq: 0, stale: true } as StepState;
   if (seq <= state.seq) return state;
   const next = reduce(state, line['event']);
-  return { ...next, session, seq, running: next.finished === null && next.exit === null };
+  // A stop comes with its number beside the event (the child numbers none, the hub counts them).
+  const name = obj(line['event'])?.['event'];
+  // `taken` is the hub's own note: the stop took its command (from this window or another), nothing waits there now.
+  // It comes before every line of the step that follows, so those need not clear the stop.
+  const stop = name === 'taken' ? null : (name === 'paused' || name === 'ask') && next !== state ? num(line['stop']) : next.stop;
+  return { ...next, session, seq, stop, running: next.finished === null && next.exit === null };
 }
 
 /**

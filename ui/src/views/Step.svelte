@@ -124,6 +124,9 @@
   {#if app.stepFailure && !refusedStart}
     <p class="bad" role="alert">{t('step.failed', { message: shown(app.stepFailure) ?? '' })}</p>
   {/if}
+  {#if app.stepStale}
+    <p class="warn" role="status">{t('step.stale')}</p>
+  {/if}
   {#if run.error}
     <p class="warn" role="status">{t('step.error', { message: shown(run.error) ?? '' })}</p>
   {/if}

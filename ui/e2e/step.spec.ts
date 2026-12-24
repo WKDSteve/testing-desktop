@@ -160,6 +160,50 @@ test('a run can be aborted, and a sheet the engine does not know is refused with
   expect(await violations(page)).toEqual([]);
 });
 
+test('a stop takes one command: a second window that is behind sends nothing on, says so and shows where the run stands', async ({ page, context }) => {
+  const seen = await watch(page);
+  await openRepository(page);
+  await page.getByRole('button', { name: 'Step through smoke' }).click();
+  await expect(page.getByRole('status').first()).toContainText('paused before step 1', ENGINE);
+
+  // A second window on the same run, without the stream: it knows only what it read when it opened, as a window
+  // does whose line has not come yet.
+  const second = await context.newPage();
+  await second.route('**/api/testing/events', (route) => route.abort());
+  await second.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), state().token);
+  await second.goto('/');
+  await expect(second.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await chooseView(second, 'Step by step');
+  await expect(second.getByRole('status').first()).toContainText('paused before step 1', ENGINE);
+
+  // The first window goes one step on; the run waits before step 2.
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status').first()).toContainText('paused before step 2', ENGINE);
+
+  // The second window still shows the stop before step 1 and says Next for it. The engine queues what it reads:
+  // passed on, this Next would run step 2, which nobody asked for. The hub refuses it; the window says what
+  // happened and shows the stop of now.
+  await expect(second.getByRole('status').first()).toContainText('paused before step 1');
+  await second.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(second.getByText('Another window was faster')).toBeVisible(ENGINE);
+  await expect(second.getByRole('status').first()).toContainText('paused before step 2');
+  await expectAccessible(second, 'a command another window gave first');
+  // Step 2 did not run: both windows wait before it, and it has no result.
+  const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  await expect(page.getByRole('status').first()).toContainText('paused before step 2');
+  await expect(steps.nth(0)).toContainText('pass');
+  await expect(steps.nth(1)).not.toContainText('pass');
+
+  // From the stop it shows now the second window sends the run on, and the line is gone.
+  await second.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('status').first()).toContainText('finished: pass', ENGINE);
+  await expect(second.getByText('Another window was faster')).toHaveCount(0);
+  await second.close();
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('until the hub answers the start, the view says which sheet starts; a refused start says why in the same line', async ({ page }) => {
   const seen = await watch(page);
   // the hub answers a start with the first event of the run, seconds later for a browser sheet: held here until the

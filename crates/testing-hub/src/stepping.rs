@@ -19,7 +19,8 @@ use crate::answer::{engine_failure, engine_unavailable};
 use crate::engine::{is_repo_key, Calls, EngineError};
 use crate::routes::Shared;
 use crate::sheetstep::{
-    is_sheet_name, is_size, list_sheets, Command, CommandError, StartError, MAX_IMAGE_BYTES,
+    is_sheet_name, is_size, list_sheets, stop_of, Command, CommandError, StartError,
+    MAX_IMAGE_BYTES,
 };
 
 /// The longest body of a POST here: a key, a name and a word; a line of an answer.
@@ -247,24 +248,40 @@ pub(crate) async fn start(State(st): State<Arc<Shared>>, body: Bytes) -> Respons
 }
 
 /// `POST /api/testing/sheet-step/command` `{ "command": "next" | "continue" | "until" | "break" | "clear" |
-/// "answer" | "note" | "explain" | "abort", "n"?: <step>, "yes"?: <bool>, "text"?: "<line>", "kind"?: "what" |
-/// "watch" | "result" }`: one command of the list to the run. `explain` asks the run for the request an AI would get
-/// about a step; the answer comes on the stream as an `explain` event, and nothing is sent anywhere.
+/// "answer" | "note" | "explain" | "abort", "stop"?: <stop>, "n"?: <step>, "yes"?: <bool>, "text"?: "<line>",
+/// "kind"?: "what" | "watch" | "result" }`: one command of the list to the run. `next`, `continue`, `until` and
+/// `answer` send the run on and name the stop they are for (`stop` of the state, or of the `paused` or `ask` line of
+/// the stream): a stop takes one of them, and one for a stop the run no longer waits at is `409 stale`, so that a
+/// second window or a second click never runs a step or answers a question nobody looked at. `explain` asks the run
+/// for the request an AI would get about a step; the answer comes on the stream as an `explain` event, and nothing is
+/// sent anywhere.
 pub(crate) async fn command(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
     let map = match object_of(&body) {
         Ok(map) => map,
         Err(r) => return *r,
     };
-    let command = match Command::parse(&Value::Object(map)) {
-        Ok(command) => command,
+    let body = Value::Object(map);
+    let parsed = Command::parse(&body).and_then(|command| Ok((command, stop_of(&body)?)));
+    let (command, stop) = match parsed {
+        Ok(parsed) => parsed,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_command", &why),
     };
     let step = Arc::clone(&st.rt().sheet_step);
-    match step.command(&command) {
+    match step.command(&command, stop) {
         Ok(()) => json_response(StatusCode::OK, step.state().to_string(), None),
         Err(CommandError::NotRunning) => {
             error_body(StatusCode::CONFLICT, "not_running", "no run is under way")
         }
+        Err(CommandError::NoLaterStep) => error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_command",
+            "until needs a later step of the sheet",
+        ),
+        Err(CommandError::Stale) => error_body(
+            StatusCode::CONFLICT,
+            "stale",
+            "the run does not wait for this command at this stop any more",
+        ),
     }
 }
 

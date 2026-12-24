@@ -6,7 +6,7 @@ import { StreamSession } from 'appkit-ui/session';
 import { signOut } from 'appkit-ui/signout';
 import type { SseMessage } from 'appkit-ui/sse';
 import { messageOf, Reader } from './reader.svelte';
-import { ApiError, type HubSource, type StepCommand } from './source';
+import { ApiError, type HubSource, type StepCommand, type StepCommandSent } from './source';
 import { handoverOf, isRuleId, isTaskId, type Handover, type Opened } from './handover';
 import { guardsFrom } from './guard';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
@@ -78,6 +78,11 @@ export class App extends Reader {
    * starts Neovim, node and Chrome first); `null` when no start is under way.
    */
   stepStarting = $state<string | null>(null);
+  /**
+   * The last command was for a stop the run had left already: another window (or a second click) gave the command
+   * first. The page read where the run stands now; the view says so until the next command.
+   */
+  stepStale = $state(false);
   /** The step whose tile is shown, chosen in the list; `null`: the last one that did something. */
   stepChosen = $state<number | null>(null);
   /**
@@ -366,6 +371,7 @@ export class App extends Reader {
     this.machinesView = false;
     this.stepView = true;
     this.stepFailure = null;
+    this.stepStale = false;
     this.stepChosen = null;
     this.stepStarting = name;
     try {
@@ -637,30 +643,54 @@ export class App extends Reader {
     }
     this.step = { ...this.step, breaks: [...breaks].sort((a, b) => a - b) };
     for (const n of this.step.breaks) await this.stepCommand({ command: 'break', n });
-    if (go) await this.stepCommand({ command: 'continue' });
+    if (go) {
+      // `continue` is for a stop: the first one of the run, which comes after the answer of the start. The stream
+      // brings it, a read of the state every 200 ms as well, for half a minute.
+      for (let i = 0; i < 150 && this.live && this.step.running && this.step.stop === null; i++) {
+        await this.tick(200);
+        await this.readStep();
+      }
+      await this.stepCommand({ command: 'continue' });
+    }
     return this.stepFailure === null;
   }
 
-  /** One command to the run; what the hub answers is where the run stands now. */
+  /**
+   * One command to the run; what the hub answers is where the run stands now. A command that sends the run on goes
+   * with the stop this page shows, and not at all when the run waits at none: the hub takes one such command per
+   * stop. When another window gave it first (`stale`), nothing ran twice: the page reads where the run stands and
+   * says so (`stepStale`).
+   */
   async stepCommand(command: StepCommand): Promise<void> {
     this.stepFailure = null;
+    this.stepStale = false;
+    let sent: StepCommandSent = command;
+    // these send the run on from a stop: they are for one stop, and the hub wants its number
+    if (/^(next|continue|until|answer)$/.test(command.command)) {
+      const stop = this.step.stop;
+      if (stop === null) return;
+      sent = { ...command, stop };
+    }
     try {
-      const doc = await this.env.hub.stepCommand(command);
+      const doc = await this.env.hub.stepCommand(sent);
       if (this.live) this.takeStep(doc);
     } catch (error) {
-      if (this.live) this.stepFailure = messageOf(error);
+      if (!this.live) return;
+      if (error instanceof ApiError && error.code === 'stale') {
+        this.stepStale = true;
+        await this.readStep();
+      } else this.stepFailure = messageOf(error);
     }
   }
 
-  /** Run this step; to a question this is a no. */
+  /** Run this step; to a question this is a no. Nothing while no stop waits (`stepCommand`). */
   stepNext(): Promise<void> {
-    if (this.step.question) return this.stepCommand({ command: 'answer', yes: false });
-    return this.step.paused === null ? Promise.resolve() : this.stepCommand({ command: 'next' });
+    return this.step.question ? this.stepAnswer(false, '') : this.stepCommand({ command: 'next' });
   }
 
   /** Yes to the question; nothing without one. */
   stepYes(): Promise<void> {
-    return this.step.question ? this.stepCommand({ command: 'answer', yes: true }) : Promise.resolve();
+    return this.step.question ? this.stepAnswer(true, '') : Promise.resolve();
   }
 
   /** The answer to the question, with a note. */
@@ -695,14 +725,13 @@ export class App extends Reader {
 
   /** Run on from a stop; nothing while a step runs or a question waits. */
   stepContinue(): Promise<void> {
-    if (this.step.paused === null || this.step.question) return Promise.resolve();
-    return this.stepCommand({ command: 'continue' });
+    return this.step.question ? Promise.resolve() : this.stepCommand({ command: 'continue' });
   }
 
   /** Run on up to the chosen step; nothing when it is not a later one. */
   stepUntil(): Promise<void> {
     const n = this.stepChosen;
-    if (n === null || n <= (this.step.at ?? 0) || this.step.paused === null || this.step.question) return Promise.resolve();
+    if (n === null || n <= (this.step.at ?? 0) || this.step.question) return Promise.resolve();
     return this.stepCommand({ command: 'until', n });
   }
 

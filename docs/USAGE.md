@@ -299,6 +299,11 @@ the view says that the sheet starts; a start the hub refuses says why in the sam
   fails the step with the note as its reason.
 - The last line says where the run stands: paused before a step, a failed step, the question, or `finished: pass`.
   A run that went through without an abort counts as a verdict, as the line under it says.
+- The run may be open in two windows; both follow it and both may use the buttons. Each stop of the run (before a
+  step, after a failed one, a question) takes one **Next**, **Continue**, **Until here** or answer: once one window
+  gave it, the other sends none for that stop any more. A window that is behind and gives it again changes nothing: no step
+  runs twice and no question is answered that nobody read. It says "Another window was faster" and shows where the
+  run stands now. A breakpoint, a note and **Abort** go at any time, from either window.
 - **Explain this step with AI**, under the tile of a step, is closed until you open it. It offers the three questions
   of `E` in the editor's panel: what the step does, what to watch out for, and (once the step ran) what its result
   means. A click asks the run for the request an AI would get: testing.nvim builds it from what the run reported about

@@ -94,11 +94,15 @@ test('the overview shows the released repositories, red first, and leaves the pr
 
   // The last cell of the last row: the table scrolls sideways (`overflow-x: auto`), which clips downwards too; the
   // sentence is read whole all the same, inside the window.
-  const last = page.getByRole('row', { name: /beta\.nvim/ }).locator('.tip').last();
+  const tips = page.getByRole('row', { name: /beta\.nvim/ }).locator('.tip');
   const notAsked = 'GitHub was not asked about beta.nvim: no token, or switched off (see Help).';
-  await expect(last).toHaveAttribute('data-hint', notAsked);
+  await expect(tips.and(page.locator(`[data-hint="${notAsked}"]`))).toHaveCount(3); // one for each system
+  // the column of the runner guard is the last one, once the hub has read it
+  const last = tips.last();
+  const noMode = 'No mode is known: GitHub does not know this repository or was not asked, or testing.nvim does not say.';
+  await expect(last).toHaveAttribute('data-hint', noMode);
   await last.hover();
-  await expect(popup).toHaveText(notAsked);
+  await expect(popup).toHaveText(noMode);
   expect(await wholeInView(popup)).toBe(true);
   await page.getByRole('heading', { name: 'Repositories' }).hover();
   await expect(popup).toBeHidden();

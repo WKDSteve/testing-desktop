@@ -31,6 +31,7 @@ pub const CASE_ORDER: &[&str] = &[
     "ui",
     "fakes",
     "extension",
+    "chromium",
     "native_host",
     "media",
     "touch",

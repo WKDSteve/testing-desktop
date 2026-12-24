@@ -310,6 +310,15 @@ impl Modules {
     }
 }
 
+/// The name of a Chromium in `sheets.browser.chromium` of `.testing.lua`, as `testing.sheet` takes it
+/// (`^%w[%w._-]*$`): never a path, which stands in `.testing.lua` alone.
+fn is_chromium_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
 /// Chromium's rule for the name of a native messaging host: dot-separated parts of `a-z`, `0-9` and `_`, at most 200
 /// bytes (`testing.sheet.native_host.valid_name`).
 fn is_host_name(s: &str) -> bool {
@@ -719,6 +728,21 @@ impl Checker<'_> {
         self.choice(doc, "ui", &["after-start", "before-enter"]);
         // a case of a headless way (a CLI): `testing perf` counts its starts apart
         self.choice(doc, "perf", &["cli"]);
+        if let Some(name) = doc.get("chromium") {
+            if !name.as_str().is_some_and(is_chromium_name) {
+                self.problem(
+                    None,
+                    Some("chromium"),
+                    "a name of sheets.browser.chromium in .testing.lua (letters, digits, '.', '_', '-'), not a path",
+                );
+            } else if !doc.contains_key("extension") {
+                self.problem(
+                    None,
+                    Some("chromium"),
+                    "belongs to a browser case with an extension",
+                );
+            }
+        }
         if let Some(host) = doc.get("native_host") {
             if !doc.contains_key("extension") {
                 self.problem(

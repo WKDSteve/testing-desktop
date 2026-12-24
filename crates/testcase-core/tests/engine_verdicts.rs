@@ -84,6 +84,43 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ("bare-desktop", "desktop", r#""app":"demo","#),
     ("bare-webview", "webview", r#""app":"demo","#),
     ("bare-manual", "manual", ""),
+    // chromium: only with an extension, a name of .testing.lua and never a path
+    (
+        "chromium-ok",
+        "browser",
+        r#""extension":"ext","chromium":"chrome-for-testing_1.2","#,
+    ),
+    ("chromium-alone", "browser", r#""chromium":"stable","#),
+    (
+        "chromium-path",
+        "browser",
+        r#""extension":"ext","chromium":"C:/chrome.exe","#,
+    ),
+    (
+        "chromium-slash",
+        "browser",
+        r#""extension":"ext","chromium":"bin/chrome","#,
+    ),
+    (
+        "chromium-dot",
+        "browser",
+        r#""extension":"ext","chromium":".hidden","#,
+    ),
+    (
+        "chromium-empty",
+        "browser",
+        r#""extension":"ext","chromium":"","#,
+    ),
+    (
+        "chromium-umlaut",
+        "browser",
+        r#""extension":"ext","chromium":"chröme","#,
+    ),
+    (
+        "chromium-number",
+        "browser",
+        r#""extension":"ext","chromium":1,"#,
+    ),
     // native_host: only with an extension, `{ name, path, env }`, the name by Chromium's rule, the path in the project
     (
         "host-ok",

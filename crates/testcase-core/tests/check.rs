@@ -312,6 +312,29 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
 }
 
 #[test]
+fn the_chromium_of_an_extension_is_a_name_and_never_a_path() {
+    let of = |v: &str| head_problems("browser", &format!(r#""extension":"ext","chromium":{v},"#));
+    assert_eq!(of(r#""chrome-for-testing""#), Vec::<String>::new());
+    for bad in [
+        r#""C:/chrome.exe""#,
+        r#""../chrome""#,
+        r#""-x""#,
+        r#""""#,
+        "1",
+    ] {
+        assert_eq!(
+            of(bad),
+            ["chromium: a name of sheets.browser.chromium in .testing.lua (letters, digits, '.', '_', '-'), not a path"],
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        head_problems("browser", r#""chromium":"stable","#),
+        ["chromium: belongs to a browser case with an extension"]
+    );
+}
+
+#[test]
 fn the_native_host_is_checked_at_its_parts_and_only_goes_with_an_extension() {
     let host = |v: &str| {
         head_problems(

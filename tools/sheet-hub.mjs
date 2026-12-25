@@ -208,25 +208,45 @@ for (;;) {
   }
   await new Promise((resolveWait) => setTimeout(resolveWait, 200));
 }
-const link = spawnSync(exe, ['link'], { env, encoding: 'utf8' }).stdout.trim();
-console.log(link);
+const newLink = () => spawnSync(exe, ['link'], { env, encoding: 'utf8' }).stdout.trim();
+// With `live` a session of this script's own beside the page's, to ask the hub what it shows (below).
+const session = mode === 'live' ? await signIn(newLink()) : null;
+console.log(newLink());
+
+async function signIn(link) {
+  const origin = `http://127.0.0.1:${port}`;
+  const answer = await fetch(`${origin}/auth/exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify({ code: link.split('#pair=')[1] ?? '' }),
+  });
+  if (!answer.ok) {
+    console.error(`the hub refused the pairing of sheet-hub: ${answer.status}`);
+    hub.kill();
+    process.exit(1);
+  }
+  return (await answer.json()).token;
+}
 
 // With `live`: a result that shows on the open page by itself. The two runs of the fixture are in the run's metrics
-// file; once a third is there (the sheet starts it from the page, after it looked at the page as it was), alpha.nvim
-// is fixed and run again from here, as a terminal would run it: nothing of the page asks for it, so only the hub's
-// stream can bring the green alpha.nvim to the page. Once, never before the page's own run, and 5 s after it: the
-// sheet goes back to the overview in that time and sees alpha.nvim still red.
+// file; once the hub itself counts a third (the sheet starts it from the page, after it looked at the page as it was),
+// alpha.nvim is fixed and run again from here, as a terminal would run it: nothing of the page asks for it, so only the
+// hub's stream can bring the green alpha.nvim to the page. Once, never before the page's own run, and 5 s after the hub
+// counts it: the sheet goes back to the overview in that time and sees alpha.nvim still red. The hub's count, not the
+// line in the file: the hub reads the fleet anew after a run, on a full machine for 10 s and more, and a run from
+// outside in that time was read with it, so the page went from two runs to four and the sheet never saw the third.
 if (mode === 'live') {
-  const counted = () => (existsSync(metrics) ? readFileSync(metrics, 'utf8').split('\n').filter((l) => l.trim() !== '').length : 0);
-  const watch = setInterval(() => {
-    if (counted() < 3) return;
-    clearInterval(watch);
-    setTimeout(() => {
-      const dir = join(repos, 'alpha.nvim');
-      writeFileSync(join(dir, 'tests', 'alpha_spec.lua'), 'describe("alpha", function()\n  it("adds", function()\n    assert.are.equal(2, 1 + 1)\n  end)\nend)\n');
-      spawn('nvim', runArgs, { cwd: dir, env: runEnv, stdio: 'ignore' }).on('exit', (code) => {
-        if (code !== 0) console.error(`the run of alpha.nvim from outside ended with ${code}`);
-      });
-    }, 5000);
-  }, 250);
+  const lines = () => (existsSync(metrics) ? readFileSync(metrics, 'utf8').split('\n').filter((l) => l.trim() !== '').length : 0);
+  const counted = async () => {
+    const answer = await fetch(`http://127.0.0.1:${port}/api/testing/fleet`, { headers: { Authorization: `Bearer ${session}` } });
+    return answer.ok ? ((await answer.json()).metrics?.runs ?? 0) : 0;
+  };
+  // the file first: the hub is not asked before there is something new to count
+  while (lines() < 3 || (await counted().catch(() => 0)) < 3) await new Promise((r) => setTimeout(r, 500));
+  await new Promise((r) => setTimeout(r, 5000));
+  const dir = join(repos, 'alpha.nvim');
+  writeFileSync(join(dir, 'tests', 'alpha_spec.lua'), 'describe("alpha", function()\n  it("adds", function()\n    assert.are.equal(2, 1 + 1)\n  end)\nend)\n');
+  spawn('nvim', runArgs, { cwd: dir, env: runEnv, stdio: 'ignore' }).on('exit', (code) => {
+    if (code !== 0) console.error(`the run of alpha.nvim from outside ended with ${code}`);
+  });
 }

@@ -1,8 +1,8 @@
 -- A result shows on the open page by itself, without a reload, on the real hub (.testing.lua, app "hub-live": the
 -- hub of the fixture, alpha.nvim red and beta.nvim green, and tools/sheet-hub.mjs live). The sheet runs the suite of
--- beta.nvim from the page; 5 s after that run is counted, sheet-hub fixes alpha.nvim and runs it again from outside,
--- as a terminal would. The page asks nothing for it: only the hub's stream can bring the green alpha.nvim and the
--- fourth run to the overview, and a mark set in the page shows it was not loaded again.
+-- beta.nvim from the page; 5 s after the hub counts that run, sheet-hub fixes alpha.nvim and runs it again from
+-- outside, as a terminal would. The page asks nothing for it: only the hub's stream can bring the green alpha.nvim and
+-- the fourth run to the overview, and a mark set in the page shows it was not loaded again.
 -- The steps find what they need by its place, its class and its role, not its words: the page speaks the browser's
 -- language.
 --   testing sheets step testing-desktop.live-results --headed
@@ -34,7 +34,7 @@ return {
     { expect = row("alpha.nvim") .. ".classList.contains('red')", note = "alpha.nvim is red" },
     { shot = "before" },
 
-    -- a run of the page's own: the suite of beta.nvim (after it, sheet-hub waits 5 s and runs alpha.nvim)
+    -- a run of the page's own: the suite of beta.nvim (once the hub counts it, sheet-hub waits 5 s and runs alpha.nvim)
     { click = FLEET .. " tr:not(.red) th button.link", note = "beta.nvim" },
     {
       wait = "document.getElementById('detail-heading')?.textContent.trim() === 'beta.nvim'",
@@ -49,7 +49,8 @@ return {
       note = "the run of the page ended green",
     },
     { click = "button.back", note = "back to the overview" },
-    { wait = RUNS .. "?.textContent.trim() === '3'", timeout = 10000, note = "the page's run is counted" },
+    -- the hub reads the whole fleet anew after a run: over 10 s on a full machine
+    { wait = RUNS .. "?.textContent.trim() === '3'", timeout = 60000, note = "the page's run is counted" },
     { expect = row("alpha.nvim") .. ".classList.contains('red')", note = "alpha.nvim is still red" },
     { expect = "(window.__liveMark = 'not loaded again', true)", note = "a mark in the page" },
 

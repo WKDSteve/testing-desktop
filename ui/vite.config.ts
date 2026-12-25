@@ -11,6 +11,9 @@ const test = {
   // e2e/*.test.ts: the cleanup of the browser tests, checked without a hub (the browser tests are e2e/*.spec.ts).
   // web/: the packing, the checks and the sources of the web page (with Node's file system, so not under src/).
   // build/: the steps of the build (the packing of the dictionaries), checked against a real build.
+  // Some tests parse every component of the page, a second on an idle machine: the runner that publishes shares its
+  // machine and took 5 to 6 s for them (web.yml on aa2140b, red on the default of 5 s).
+  testTimeout: 30_000,
   include: ['src/**/*.test.ts', 'e2e/**/*.test.ts', 'web/**/*.test.mjs', 'web/**/*.test.ts', 'build/**/*.test.ts'],
 };
 

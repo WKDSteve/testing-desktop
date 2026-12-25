@@ -49,7 +49,9 @@ jobs:
       && github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: [self-hosted, windows]
-    timeout-minutes: 5
+    # Beside other work on the machine of the runner every step takes a few times as long: the checkout alone took over two
+    # minutes, and at five the page was not published for a day (2026-12-25).
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read        # the CI runs of main: which commits are green

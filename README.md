@@ -12,7 +12,7 @@ after that. The sibling of [tasks-desktop](https://github.com/WKDSteve/tasks-des
 them. Its web variant, one HTML file opened from disk, is published to
 [testing-web](https://github.com/WKDSteve/testing-web).
 
-**Status: alpha, early development. No release yet.** The hub starts, pairs a browser, passes the security matrix of
+**Status: alpha, early development.** One release, `v0.1.0` (Windows only); the rolling build `latest` is newer. The hub starts, pairs a browser, passes the security matrix of
 [appkit](https://github.com/WKDSteve/appkit) and reads the fleet, one repository and its findings from testing.nvim
 (`/api/testing/fleet`, `/api/testing/repo?key=...`, `/api/testing/finding?key=...`, with the digest of the document as
 the ETag). The fleet is a snapshot: a watcher of the state folder renews it, one question to the engine per change, and
@@ -52,7 +52,7 @@ releases a commit. See [docs/MOBILE.md](docs/MOBILE.md).
 | engine | the engine seam to testing.nvim and the routes of the fleet, a repository and its findings |
 | ui-read | the read-only interface: overview, filter "red", detail with the red cases, link to the CI run |
 | release | CI, the rolling build, releases and the install scripts |
-| web | the same interface as `testing.html` for `file://`, reading an export folder: built (`pnpm web:build`), not published yet. It edits the test cases of a folder too (Chrome, Edge), checked by the core as WebAssembly. It also plays back the recording of a stepped run (`events.jsonl` of `testing sheets step`), step by step, from a folder: no live stream, by decision |
+| web | the same interface as `testing.html` for `file://`, reading an export folder: built (`pnpm web:build`) and published to [testing-web](https://github.com/WKDSteve/testing-web). It edits the test cases of a folder too (Chrome, Edge), checked by the core as WebAssembly. It also plays back the recording of a stepped run (`events.jsonl` of `testing sheets step`), step by step, from a folder: no live stream, by decision |
 | sheets | a test sheet step by step from the page (`/api/testing/sheet-step`): the engine's `testing sheets step` as a child of the hub, its events on the stream, the page as its client (the same as the panel in the editor) |
 | run | a run through the engine from the page and the hub (`/api/testing/run`): the suite of a repository, its spec files of one name, or the test sheets bound to a task (the one a phone may start) |
 | guard-mode | how the runner guard treats each repository (solo, guarded, off, and why solo mode ended), on the fleet and the page of a repository (`/api/testing/guard`); shown only |
@@ -67,6 +67,8 @@ The planning notes live outside this repository, in the maintainer's task vault.
 ```
 crates/testing-hub/   the hub: names, settings, the engine seam to testing.nvim, routes, on appkit
 crates/sheet-read/    a test sheet (`*.sheet.lua`) read as data for the test case editor: its steps with their places, literal or built by code; nothing run, no dependency
+crates/testcase-wasm/ the same core as WebAssembly, for the web variant
+crates/test-priority/ a dev dependency of the engine tests: it raises their process priority
 crates/testcase-core/ the editor's test cases (`testing-case/1` of testing.nvim): the canonical form, byte for byte the one of testing.nvim; a file read and checked against the catalog of the pinned engine, each problem with its file, step and field (`--example check`); the import of a sheet whose steps are literals (`--example import` over many folders)
 engine.lock           the testing.nvim, lib.nvim and tasks.nvim commits this is built and tested against
 ui/                   the page (Svelte 5, Vite, TypeScript, appkit-ui), read through a source of its own (`TestingSource`)
@@ -78,7 +80,7 @@ ui/src/mobile/        the page of testing mobil (the third entry, `main.mobile.t
 mobile/               testing mobil, the Tauri 2 shell for Android (its own Cargo project): the way to the hub, the keys
 tools/                checks of the repository (appkit pin, lock age, control characters, colours, temp leftovers)
 scripts/              build and install from a checkout, uninstall, the tests of both
-docs/                 usage, security of the server, releasing
+docs/                 usage, security of the server, releasing, the phone app, the processes the hub starts
 .github/workflows/    ci, rolling (`latest` after a green CI), release (a tag makes a draft); Windows on a self-hosted runner, Linux and macOS on hosted ones
 ```
 
@@ -149,18 +151,18 @@ testing-desktop open --run <key> [--file <file>]  the same, and the page asks wh
 testing-desktop open --commits <repo>@<sha>[,...]  the same, and the page shows the CI state of these commits
 testing-desktop start [--open]  run the hub in the background (log in the config folder)
 testing-desktop stop | quit     end it
-testing-desktop restart         stop, then start
+testing-desktop restart [--open] stop, then start
 testing-desktop status [--json] does it run (process, port, version)? exit code 0 yes, 1 no
 testing-desktop link            print a one-time pairing link (for a script or a tunnel)
-testing-desktop logs [-f]       the end of the log of the hub in the background
+testing-desktop logs [-f] [-n N] the end of the log of the hub in the background
 testing-desktop paths           where the program, the settings and the log are
 testing-desktop help [<cmd>]    all commands, or one
 testing-desktop completions <shell>  tab completion script for powershell or bash
 testing-desktop serve [--port N]               run the hub until Ctrl-C
 testing-desktop autostart on|off|status
-testing-desktop install [--autostart] [--shortcut]
+testing-desktop install [--autostart] [--shortcut] [--no-path]
 testing-desktop uninstall [--purge-settings]
-testing-desktop phone pair [--tailnet <name> | --tunnel]   pair testing mobil (a QR code)
+testing-desktop phone pair [--tailnet <name> | --tunnel] [--no-window]   pair testing mobil (a QR code)
 testing-desktop phone list | level <id> <level> | revoke <id>
 ```
 

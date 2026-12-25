@@ -91,17 +91,18 @@ testing-desktop open --run <key> [--file <file>]  the same, and the page asks wh
 testing-desktop open --commits <repo>@<sha>[,...]  the same, and the page shows the CI state of these commits
 testing-desktop start [--open]  run the hub in the background (log in the config folder)
 testing-desktop stop | quit     end it
-testing-desktop restart         stop, then start
+testing-desktop restart [--open] stop, then start
 testing-desktop status [--json] does it run (process, port, version)? exit code 0 yes, 1 no
 testing-desktop link            print a one-time pairing link (for a script or a tunnel)
-testing-desktop logs [-f]       the end of the log of the hub in the background
+testing-desktop logs [-f] [-n N] the end of the log of the hub in the background
 testing-desktop paths           where the program, the settings and the log are
 testing-desktop help [<cmd>]    all commands, or one
+testing-desktop completions <shell>  tab completion script for powershell or bash
 testing-desktop serve [--port N]               run the hub until Ctrl-C
 testing-desktop autostart on|off|status
-testing-desktop install [--autostart] [--shortcut]
+testing-desktop install [--autostart] [--shortcut] [--no-path]
 testing-desktop uninstall [--purge-settings]
-testing-desktop phone pair [--tailnet <name> | --tunnel]   pair testing mobil (a QR code)
+testing-desktop phone pair [--tailnet <name> | --tunnel] [--no-window]   pair testing mobil (a QR code)
 testing-desktop phone list | level <id> <level> | revoke <id>
 testing-desktop version
 ```

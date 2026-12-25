@@ -39,4 +39,4 @@ entry and the uninstall entry go through the registry API), `icacls.exe` (the ri
 control secret go through the security API), `cmd.exe` or a script host.
 
 The release build is a window program (GUI subsystem): the link, the login entry and a double
-click open no console window. `testing-hub setup` opens a console window only for its questions.
+click open no console window.

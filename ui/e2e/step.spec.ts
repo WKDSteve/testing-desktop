@@ -147,6 +147,90 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   await expectAccessible(page, 'stepped run (dark)');
 });
 
+// A picture of 4 x 3 pixels in one colour (18, 52, 86): what the hub hands out for a step that left one.
+const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGMQMgmDIwacHACLjwdRgfEbewAAAABJRU5ErkJggg==';
+
+test('the tile of a step that left a picture shows it, and says so when it cannot be read', async ({ page }) => {
+  // The sheet of the fixture runs in the rpc engine, which leaves a screen and no picture: the answer of the hub about
+  // the run is given a picture for step 1, and the route of the picture a file. The rest is the real hub and engine.
+  const seen = await watch(page);
+  const asked: { query: string; authorization: string | undefined }[] = [];
+  let missing = false;
+  await page.route(
+    (url) => url.pathname.endsWith('/sheet-step'),
+    async (route) => {
+      const response = await route.fetch();
+      const doc = (await response.json()) as { events?: { event?: string; n?: number; image?: boolean }[] };
+      for (const event of doc.events ?? []) if (event.event === 'step-after' && event.n === 1) event.image = true;
+      await route.fulfill({ response, json: doc });
+    },
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/sheet-step/image'),
+    async (route) => {
+      const request = route.request();
+      asked.push({ query: new URL(request.url()).search, authorization: request.headers()['authorization'] });
+      if (missing) {
+        return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: { code: 'not_found', message: 'this step left no picture' } }) });
+      }
+      await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PICTURE, 'base64') });
+    },
+  );
+  await openRepository(page);
+  await page.getByRole('button', { name: 'Step through smoke' }).click();
+  await expect(page.getByRole('status')).toContainText('paused before step 1', ENGINE);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status').first()).toContainText('paused before step 2', ENGINE);
+  // The stream named no picture: the tile of step 1 has its screen alone, and nothing was asked for.
+  await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible();
+  const picture = page.getByRole('img', { name: 'Picture of the target after this step' });
+  await expect(picture).toHaveCount(0);
+  expect(asked).toEqual([]);
+
+  // The page opened again reads the run from the hub: step 1 left a picture, and its tile draws it.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await chooseView(page, 'Step by step');
+  await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible(ENGINE);
+  await expect(picture).toBeVisible();
+  const canvas = picture.locator('canvas');
+  await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.width)).toBe(4);
+  const drawn = await canvas.evaluate((c: HTMLCanvasElement) => ({
+    height: c.height,
+    pixels: [0, 3].flatMap((x) => Array.from(c.getContext('2d')?.getImageData(x, 2, 1, 1).data ?? [])),
+  }));
+  expect(drawn).toEqual({ height: 3, pixels: [18, 52, 86, 255, 18, 52, 86, 255] });
+  // Asked of the hub with the session: the step, its size and that it is the picture of the target; no file name.
+  expect(asked.length).toBeGreaterThan(0);
+  for (const one of asked) {
+    expect(one.query).toMatch(/^\?size=\d+x\d+&n=1&kind=image$/);
+    expect(one.authorization).toBe(`Bearer ${state().token}`);
+  }
+  await expect(page.getByText(/The picture could not be read/)).toHaveCount(0);
+  await expectAccessible(page, 'a tile with a picture');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a tile with a picture (dark)');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // A picture the hub does not have is said in the tile, in the words of the hub.
+  missing = true;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await chooseView(page, 'Step by step');
+  await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible(ENGINE);
+  await expect(page.getByText('The picture could not be read: not_found: this step left no picture')).toBeVisible();
+  await expectAccessible(page, 'a tile whose picture could not be read');
+
+  // The run goes on to its end. The line about the picture is a status too, while its tile stays open.
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'finished: pass' })).toBeVisible(ENGINE);
+
+  // The 404 for the picture is the one error the console may name.
+  expect(seen.errors.filter((line) => !isMachineFault(line) && !/404/.test(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('a run can be aborted, and a sheet the engine does not know is refused with its reason', async ({ page }) => {
   const seen = await watch(page);
   await openRepository(page);

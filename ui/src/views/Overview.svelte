@@ -88,7 +88,7 @@
                     <button type="button" data-release aria-label={t('waits.open_for', { repo: shown(row.name) ?? '' })} onclick={() => app.showRelease(row.github ?? undefined, row.refused ?? undefined)}>{t('waits.open')}</button>
                   {/if}
                 {:else if restartedFor(row, app.released) !== null}
-                  <Tip text={t('waits.restarted_tip')}><span class="waits" data-restarted>{t('waits.restarted')}</span></Tip>
+                  <Tip text={t('waits.restarted_tip')}><span class="waits settled" data-restarted>{t('waits.restarted')}</span></Tip>
                 {/if}
               </th>
               <td>
@@ -165,6 +165,10 @@
     color: var(--warn);
     font-weight: 400;
     white-space: nowrap;
+  }
+  /* Released here and started again: nothing is left to do, so no warning tone; the frame stays. */
+  .waits.settled {
+    color: var(--muted);
   }
   th [data-release] {
     font-weight: 400;

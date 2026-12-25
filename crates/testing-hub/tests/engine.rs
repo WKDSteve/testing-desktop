@@ -133,6 +133,12 @@ fn a_test_started_below_normal_starts_its_engine_at_normal_priority() {
     assert_eq!(test_priority::current().unwrap(), Class::Normal);
 }
 
+/// Shown as ignored elsewhere, with the reason, instead of missing from the list.
+#[cfg(not(windows))]
+#[test]
+#[ignore = "n/a: only Windows has priority classes a program may raise again by itself"]
+fn a_test_started_below_normal_starts_its_engine_at_normal_priority() {}
+
 /// The real engine takes the token on stdin and says that it does. The repositories of the root have no remote, so no
 /// request goes out (no network in a test); the answers of GitHub are recorded in the specs of testing.nvim.
 #[tokio::test]

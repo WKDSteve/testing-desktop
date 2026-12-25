@@ -50,7 +50,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.121.0#f76a544239e09b1a18746ea690358bb0379207aa"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
 dependencies = [
  "serde",
  "serde_json",
@@ -60,7 +60,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.121.0#f76a544239e09b1a18746ea690358bb0379207aa"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
 dependencies = [
  "appkit-check-start",
  "getrandom 0.4.3",
@@ -74,7 +74,7 @@ dependencies = [
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.121.0#f76a544239e09b1a18746ea690358bb0379207aa"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
 dependencies = [
  "appkit-core",
  "getrandom 0.4.3",
@@ -3696,7 +3696,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-appkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.121.0#f76a544239e09b1a18746ea690358bb0379207aa"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
 dependencies = [
  "serde",
  "serde_json",

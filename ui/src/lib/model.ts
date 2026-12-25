@@ -184,6 +184,11 @@ export interface FleetNotes {
   localRead: boolean;
 }
 
+/** The words for the repositories the data classes keep back: one is said in the singular. */
+export function excludedKey(n: number): Key {
+  return n === 1 ? 'fleet.excluded_one' : 'fleet.excluded';
+}
+
 export function notesOf(fleet: Fleet): FleetNotes {
   return {
     classesProblem: fleet.classes?.problem ?? null,

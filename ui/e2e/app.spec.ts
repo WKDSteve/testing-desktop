@@ -71,7 +71,7 @@ test('the overview shows the released repositories, red first, and leaves the pr
   // The icon in the bar is really drawn: the policy of the page lets it through.
   await expect.poll(() => page.locator('.brand img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByText('secret.nvim')).toHaveCount(0);
-  await expect(page.getByText(/1 repositories are not released/)).toBeVisible();
+  await expect(page.getByText('1 repository is not released by the data classes of this device and is not shown.')).toBeVisible();
   await expect(page.getByRole('row', { name: /alpha\.nvim/ })).toContainText('1 failed');
   await expect(page.getByRole('row', { name: /beta\.nvim/ })).toContainText('green');
   // The CI was not asked by this hub: it says so instead of showing a state.

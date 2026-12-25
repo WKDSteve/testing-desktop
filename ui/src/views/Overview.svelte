@@ -3,7 +3,7 @@
   import type { Reader } from '../lib/reader.svelte';
   import { endedBy, guardFor, guardTip, guardWord, refusedFor, restartedFor, waitsFor, whyKey } from '../lib/guard';
   import type { Key } from '../lib/i18n';
-  import { ciTip, localTip, notesOf, rowsOf, shown, SYSTEMS, type Tip as TipWords, type Tone, type View } from '../lib/model';
+  import { ciTip, excludedKey, localTip, notesOf, rowsOf, shown, SYSTEMS, type Tip as TipWords, type Tone, type View } from '../lib/model';
   import MetricsView from './Metrics.svelte';
   import Tip from './Tip.svelte';
   import ToneView from './Tone.svelte';
@@ -47,7 +47,7 @@
     <p class="note bad" role="status">{t('fleet.classes_problem', { problem: shown(notes.classesProblem) ?? '' })}</p>
   {/if}
   {#if notes && notes.excluded > 0}
-    <p class="note muted">{t('fleet.excluded', { n: notes.excluded })}</p>
+    <p class="note muted" data-excluded>{t(excludedKey(notes.excluded), { n: notes.excluded })}</p>
   {/if}
   {#if notes?.remoteError}
     <p class="note warn">{t('fleet.remote_error', { error: shown(notes.remoteError) ?? '' })}</p>

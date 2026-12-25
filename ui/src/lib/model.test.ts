@@ -4,7 +4,7 @@ import repoJson from '../../../crates/testing-hub/tests/fixtures/golden/repo.jso
 import findingsJson from '../../../crates/testing-hub/tests/fixtures/golden/findings.json';
 import type { Case, Fleet, HistoryRun, Metrics, RepoDoc, Row } from './contract';
 import { textsOf } from './i18n';
-import { ageOf, caseTitle, ciTip, csvCell, filterRuns, findingsOf, firstWithCases, greenPercent, localTip, metricsSummary, notesOf, redCases, remoteTone, rowsOf, runLink, runsCsv, runsJson, runsWithCases, runTone, shown, skipRows, verdictTone, viewOf } from './model';
+import { ageOf, caseTitle, ciTip, csvCell, excludedKey, filterRuns, findingsOf, firstWithCases, greenPercent, localTip, metricsSummary, notesOf, redCases, remoteTone, rowsOf, runLink, runsCsv, runsJson, runsWithCases, runTone, shown, skipRows, verdictTone, viewOf } from './model';
 
 const fleet = fleetJson as unknown as Fleet;
 const repo = repoJson as unknown as RepoDoc;
@@ -125,6 +125,9 @@ describe('the rows of the fleet', () => {
     const notes = notesOf({ ...fleet, repos: [], classes: { checked: true, problem: 'no areas.json' } } as Fleet);
     expect(notes.classesProblem).toBe('no areas.json');
     expect(notesOf(fleet).localRead).toBe(true);
+    // one repository kept back is said in the singular
+    expect(excludedKey(1)).toBe('fleet.excluded_one');
+    for (const n of [0, 2, 11]) expect(excludedKey(n), String(n)).toBe('fleet.excluded');
   });
 });
 

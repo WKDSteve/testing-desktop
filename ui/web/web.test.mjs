@@ -173,6 +173,7 @@ describe('the check of the documents', () => {
       'golden/findings.json',
       'golden-export/testing-export.json',
       'golden-export/fleet.json',
+      'golden-export/links.json',
       'golden-export/repos/alpha.nvim-356bf237c7fc.json',
       'golden-export/repos/beta.nvim-ac6d3a4ece7f.json',
       'golden-export/repos/gamma.nvim-bed2b5150df9.json',

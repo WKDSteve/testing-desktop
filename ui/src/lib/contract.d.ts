@@ -3,7 +3,7 @@
 /**
  * The documents testing.nvim writes for an app or a web page: the fleet, one repository, the manifest of an export folder. The engine writes them, never the app (docs/OUTPUT-FORMATS.md). This schema describes exactly what this version writes (a field nobody listed is refused here); a READER ignores unknown fields, refuses a higher schema and treats a missing or null value as unknown, never as 0.
  */
-export type TestingExport1 = Fleet | RepoDoc | Manifest | Hello | FindingsDoc | CasesDoc;
+export type TestingExport1 = Fleet | RepoDoc | Manifest | Hello | FindingsDoc | CasesDoc | LinksDoc;
 export type Schema = "testing-export/1";
 export type Plugin = "testing.nvim";
 /**
@@ -132,6 +132,10 @@ export type CiRemote = null | {
    * Only when the runner guard refused every job of the run (docs/RUNNER-GUARD.md): no test ran, the commit waits for its release. `state` is `failure` then; absent in every other case.
    */
   guard?: "refused";
+  /**
+   * Only beside `guard`: why the runner guard refused the run, as the one word it wrote into the job's log. `unreviewed`: the commit is not released (a release helps); `no_answer`: GitHub did not answer the guard (a re-run helps, a release does not); `pull_request`, `event`, `actor`: the guard never runs this (no release helps); `no_facts`: the hook got nothing to decide on; `other`: a refusal without a word of its own; `unknown`: the log could not be read or names no word (an older guard), nothing is guessed. Absent from an engine that does not read the log.
+   */
+  guard_why?: "no_facts" | "pull_request" | "event" | "actor" | "unreviewed" | "no_answer" | "other" | "unknown";
 };
 export type RemoteState =
   | "failure"
@@ -161,6 +165,10 @@ export type Counts = null | {
  */
 export type LocalRead = boolean;
 export type Status = "pass" | "fail" | "error" | "skip" | "xfail" | "xpass" | "timeout" | "crash";
+/**
+ * The fingerprint of a finding: the same for the same failure, whatever the commit or the line.
+ */
+export type Fp = string;
 
 export interface Fleet {
   schema: Schema;
@@ -330,6 +338,10 @@ export interface RepoDoc {
    */
   metrics?: null | Metrics;
   /**
+   * The findings of this repository in the export folder (capability findings): each `fp` is a file `findings/<fp>.json` (testing-finding/1). Only in an export folder; an engine without it leaves the field out. null: unknown (the local results were not read, the workstation).
+   */
+  findings?: null | FindingsHere;
+  /**
    * Why a source of the state could not be used (redacted).
    */
   notes: string[];
@@ -435,6 +447,16 @@ export interface HistoryStats {
     n: Count;
   }[];
   red_since: TimeOrNull;
+}
+export interface FindingsHere {
+  /**
+   * The findings that are in the folder, sorted.
+   */
+  fps: Fp[];
+  /**
+   * Findings that are not in the folder: more than the limit (50 findings or 64 KiB per repository), one that still held a path of this machine, or one whose file was in the way.
+   */
+  omitted: number;
 }
 export interface Manifest {
   schema: Schema;
@@ -548,5 +570,47 @@ export interface CasesDoc {
      * How long the run of the case took, in milliseconds.
      */
     duration_ms: number;
+  }[];
+}
+/**
+ * The tasks that name the findings of an export folder (`links.json`). The vault is the source: this is what it said at the last whole export.
+ */
+export interface LinksDoc {
+  schema: Schema;
+  plugin: Plugin;
+  kind: "links";
+  form: "export";
+  generated_at: Time;
+  engine: Engine;
+  rev: Rev;
+  digest: Digest;
+  capabilities: Capabilities;
+  /**
+   * What became of the question at the last whole export. vault: the vault answered; not_asked: there was no such export with a finding yet; nothing: there is no finding; no_vault: no vault is named; timeout, failed: it did not answer. In every case but vault the entries are those of the export before.
+   */
+  answer: "vault" | "not_asked" | "nothing" | "no_vault" | "timeout" | "failed";
+  /**
+   * One entry per finding the vault was asked about, sorted by `fp`. A finding of the folder without an entry was never asked about: unknown, not without a task.
+   */
+  links: {
+    fp: Fp;
+    /**
+     * The tasks in areas that are public or internal on the device that exported, sorted by `id`.
+     */
+    tasks: {
+      /**
+       * `<area>/<slug>`
+       */
+      id: string;
+      /**
+       * The status in the vault (open, doing, done, ...); unknown when it is no word.
+       */
+      status: string;
+      location: "open" | "done";
+    }[];
+    /**
+     * How many more tasks name it, in areas that are not released: never named.
+     */
+    private: number;
   }[];
 }

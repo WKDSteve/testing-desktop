@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Each copy (relative to this repository) and the file of testing.nvim it is a copy of.
-const COPIES: [(&str, &str); 19] = [
+const COPIES: [(&str, &str); 24] = [
     (
         "crates/testing-hub/tests/fixtures/golden/findings.json",
         "TESTS/golden/testing-export-1-findings/findings.json",
@@ -69,6 +69,26 @@ const COPIES: [(&str, &str); 19] = [
     (
         "crates/testing-hub/tests/fixtures/golden-export/repos/gamma.nvim-bed2b5150df9.json",
         "TESTS/golden/testing-export-1/repos/gamma.nvim-bed2b5150df9.json",
+    ),
+    (
+        "crates/testing-hub/tests/fixtures/golden-export/findings/0131da64ae656bac.json",
+        "TESTS/golden/testing-export-1/findings/0131da64ae656bac.json",
+    ),
+    (
+        "crates/testing-hub/tests/fixtures/golden-export/findings/27deb46fabd9b7a5.json",
+        "TESTS/golden/testing-export-1/findings/27deb46fabd9b7a5.json",
+    ),
+    (
+        "crates/testing-hub/tests/fixtures/golden-export/findings/5af8e067a812c2de.json",
+        "TESTS/golden/testing-export-1/findings/5af8e067a812c2de.json",
+    ),
+    (
+        "crates/testing-hub/tests/fixtures/golden-export/findings/b063cb0083d490c6.json",
+        "TESTS/golden/testing-export-1/findings/b063cb0083d490c6.json",
+    ),
+    (
+        "crates/testing-hub/tests/fixtures/golden-export/links.json",
+        "TESTS/golden/testing-export-1/links.json",
     ),
     // The examples of testing-case/1 the canonical writer and the reader of testcase-core are tested on.
     (

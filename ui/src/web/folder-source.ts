@@ -41,12 +41,15 @@ export interface Snapshot {
   repos: Map<string, RepoDoc>;
 }
 
-// The two kinds of file of an export.
+// The two kinds of file of an export this page reads.
 const FLEET_PATH = 'fleet.json';
 // The folder of the documents of the repositories, and the usual name of an export inside a bigger folder (a data repository).
 const REPOS_DIR = 'repos';
 const EXPORT_DIR = 'export';
 const REPO_PATH = /^repos\/([A-Za-z0-9_.-]{1,140})\.json$/;
+// What an export also holds and this page does not show: the findings of the repositories and the tasks that name them.
+// Not read, so a fault in one keeps nobody from the results.
+const NOT_READ = /^(links|findings\/[0-9a-f]{16})\.json$/;
 
 /** The file at a path of the folder, by walking it: a folder chosen through an input has no other way. */
 async function fileAt(root: DirHandleLike, path: string): Promise<FileHandleLike | null> {
@@ -131,15 +134,17 @@ export async function readExport(chosen: DirHandleLike, maxTotal: number = MAX_T
   if (manifestBlob.size > MAX_DOC_BYTES) throw new ExportError('too_large', MANIFEST);
   const manifest = checked(parse(await manifestBlob.arrayBuffer(), MANIFEST), MANIFEST) as Manifest;
   if (manifest.kind !== 'manifest') throw new ExportError('invalid', `${MANIFEST}: kind`);
-  if (manifest.files.length > MAX_FILES) throw new ExportError('too_large', MANIFEST);
+  // Up to 50 findings per repository: counted is what is read, else a fleet of some dozens would be too large.
+  const files = manifest.files.filter((entry) => !NOT_READ.test(entry.path));
+  if (files.length > MAX_FILES) throw new ExportError('too_large', MANIFEST);
 
   let fleet: Fleet | null = null;
   let total = 0;
   const repos = new Map<string, RepoDoc>();
-  for (const entry of manifest.files) {
+  for (const entry of files) {
     const path = entry.path;
     const repoKey = REPO_PATH.exec(path)?.[1];
-    // The contract names these two kinds and no way out of the folder; a name too long for a key is refused here.
+    // The contract names no other kind and no way out of the folder; a name too long for a key is refused here.
     if (path !== FLEET_PATH && repoKey === undefined) throw new ExportError('bad_path', path.slice(0, 200));
     const file = await fileAt(root, path);
     if (file === null) throw new ExportError('missing', path);

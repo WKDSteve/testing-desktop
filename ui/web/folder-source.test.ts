@@ -95,6 +95,20 @@ describe('reading an export', () => {
     for (const row of snapshot.fleet.repos) expect(snapshot.repos.has(row.key), row.key).toBe(true);
   });
 
+  it('does not read the findings and their links, which it does not show', async () => {
+    const tree = golden();
+    const unread = [...tree.keys()].filter((path) => path === 'links.json' || path.startsWith('findings/'));
+    expect(unread).toHaveLength(5);
+    // The manifest still names them: neither a missing nor a damaged one keeps the results from the page.
+    for (const path of unread.slice(1)) tree.delete(path);
+    tree.set(unread[0] as string, encode('{'));
+    const manifest = JSON.parse(text(tree.get('testing-export.json'))) as { files: { path: string; bytes: number; sha256: string }[] };
+    // A fleet of 41 repositories with 50 findings each is more files than the page reads of an export.
+    for (let i = 0; i < 41 * 50; i++) manifest.files.push({ path: `findings/${i.toString(16).padStart(16, '0')}.json`, bytes: 2, sha256: '0'.repeat(64) });
+    const snapshot = await readExport(folder(tree.set('testing-export.json', encode(JSON.stringify(manifest)))));
+    expect(snapshot.repos.has(ALPHA)).toBe(true);
+  });
+
   it('refuses a folder without a manifest, and a manifest that is no JSON', async () => {
     const none = golden();
     none.delete('testing-export.json');
@@ -214,7 +228,7 @@ describe('reading an export', () => {
 
   it('refuses an export too large to hold, though each file is small enough', async () => {
     const whole = golden();
-    const sizes = [...whole.entries()].filter(([path]) => path !== 'testing-export.json').map(([, bytes]) => bytes.length);
+    const sizes = [...whole.entries()].filter(([path]) => path === 'fleet.json' || path.startsWith('repos/')).map(([, bytes]) => bytes.length);
     const documents = sizes.reduce((a, b) => a + b, 0);
     await expect(readExport(folder(whole), documents)).resolves.toBeDefined();
     await expect(readExport(folder(whole), documents - 1)).rejects.toMatchObject({ code: 'too_large' });

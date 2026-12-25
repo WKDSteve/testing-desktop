@@ -1,6 +1,7 @@
 //! The commands of testing-desktop (the program `testing-hub`; `install` makes it the command `testing-desktop`):
 //! those every hub app shares (`appkit_hub::cli`: `start`, `stop`/`quit`, `restart`, `status`, `open`, `link`, `logs`,
-//! `paths`, `version`, `help`) and its own (`serve`, `autostart`, `install`, `uninstall`, `phone`, `open --run`).
+//! `paths`, `version`, `help`) and its own (`serve`, `autostart`, `install`, `uninstall`, `phone`, `open --run`,
+//! `open --commits`).
 //! Without an argument (a double click) it starts the hub in the background and opens the browser.
 //!
 //! Exit codes: 0 done, 1 failed (`status`: the hub does not run), 2 wrong arguments.
@@ -12,8 +13,9 @@
 
 use appkit_core::console::{self, Console};
 use appkit_hub::cli::{self, Parsed, Verb};
-use testing_hub::app::{self, RunAsk, ServeOptions};
+use testing_hub::app::{self, PageAsk, RunAsk, ServeOptions};
 use testing_hub::background::{self, Autostart, InstallOptions, UninstallOptions};
+use testing_hub::commits::CommitsAsk;
 
 /// The command in the terminal (the program is `testing-hub`).
 const COMMAND: &str = "testing-desktop";
@@ -69,6 +71,12 @@ const OPEN_RUN_USAGE: &str = "  testing-desktop open --run <key> [--file <file>]
                                               its spec files whose name holds <file>); nothing runs
                                               until it is started on the page\n";
 
+/// `open` with the commits another app wants to see the CI state of (tasks-desktop); in the help like `OPEN_RUN_USAGE`.
+const OPEN_COMMITS_USAGE: &str = "  testing-desktop open --commits <repo>@<sha>[,<repo>@<sha>...]
+                                              open the page as `open` does and show there how the CI
+                                              run of each of these commits ended (the field `commits`
+                                              of a task; at most 20)\n";
+
 /// The own commands of the app, for the tab completion (`usage` explains `areas`).
 fn own_words() -> Vec<&'static str> {
     OWN_USAGE
@@ -85,6 +93,7 @@ fn usage() -> String {
         out.push_str(lines);
     }
     out.push_str(OPEN_RUN_USAGE);
+    out.push_str(OPEN_COMMITS_USAGE);
     out.push_str(
         "\nThe hub in the background has no window (its log: testing-desktop logs). It ends itself when no page has
 been open for ten minutes, unless keep_running is set in config.json, a phone is paired, it starts with the login, or
@@ -150,13 +159,13 @@ fn parse_port(args: &[String]) -> Result<Option<u16>, Failed> {
 fn open_page(
     started: String,
     print_only: bool,
-    run: Option<RunAsk>,
+    ask: Option<PageAsk>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>>>> {
     Box::pin(async move {
         let page = async {
             let mut url = app::open().await?;
-            if let Some(run) = &run {
-                url = app::run_link(&url, run)?;
+            if let Some(ask) = &ask {
+                url = app::ask_link(&url, ask)?;
             }
             if print_only {
                 println!("{url}");
@@ -205,12 +214,12 @@ fn print_only() -> bool {
     std::env::var_os(testing_hub::IDENTITY.var("NO_LAUNCH")).is_some()
 }
 
-/// The hub in the background, then its page in the browser (`start --open`, `open`, `restart --open`); with `run`,
-/// the page asks whether to start that run (`open --run`).
-async fn start_and_open(run: Option<RunAsk>) -> Result<(), String> {
+/// The hub in the background, then its page in the browser (`start --open`, `open`, `restart --open`); with `ask`,
+/// the page offers that run (`open --run`) or shows those commits (`open --commits`).
+async fn start_and_open(ask: Option<PageAsk>) -> Result<(), String> {
     let started = background::start().await?;
     print!("{started}");
-    open_page(started, print_only(), run).await
+    open_page(started, print_only(), ask).await
 }
 
 /// The words after `open --run`: `<key>`, then `--file <file>` or nothing. Checked before a hub is started.
@@ -285,7 +294,14 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
     match args.first().map(String::as_str) {
         Some("open") if args.get(1).map(String::as_str) == Some("--run") => {
             let run = parse_open_run(&args[2..])?;
-            Box::pin(start_and_open(Some(run))).await?;
+            Box::pin(start_and_open(Some(PageAsk::Run(run)))).await?;
+        }
+        Some("open") if args.get(1).map(String::as_str) == Some("--commits") => {
+            let [_, _, list] = args else {
+                return Err(Failed::usage(format!("usage:{}{OPEN_COMMITS_USAGE}", '\n')));
+            };
+            let commits = CommitsAsk::new(list).map_err(Failed::usage)?;
+            Box::pin(start_and_open(Some(PageAsk::Commits(commits)))).await?;
         }
         Some("serve") => {
             let port = parse_port(&args[1..])?;

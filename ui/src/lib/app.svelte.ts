@@ -11,7 +11,7 @@ import { handoverOf, isRuleId, isTaskId, type Handover, type Opened } from './ha
 import { guardsFrom } from './guard';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
 import { fileTextProblem, runFrom, type RunView } from './run';
-import type { RunLink } from './runlink';
+import type { CommitName, RunLink } from './runlink';
 import type { Editor } from './editor.svelte';
 import { emptyStep, explainOf, fromDocument, fromStream, isStale, noteProblem, STREAM_EVENT, type ExplainKind, type ExplainRequest, type StepState } from './step';
 
@@ -106,6 +106,9 @@ export class App extends Reader {
    * repository of the fleet (`runOfferName`); a link alone never starts anything.
    */
   runOffer = $state<RunLink | null>(null);
+
+  /** The commits a link names (`readCommitsLink`), shown with their CI state until the box is closed. */
+  commits = $state<CommitName[] | null>(null);
 
   /** The release assistant for the runner guard (`lib/release.ts`): where a person stands in its steps. */
   release = $state<Wizard>(emptyWizard());
@@ -542,6 +545,20 @@ export class App extends Reader {
     const offer = this.runOffer;
     if (offer === null || this.phase !== 'ready') return null;
     return this.fleet?.repos.find((r) => r.key === offer.key)?.name ?? null;
+  }
+
+  /** Show the CI state of the commits a link names; a later link replaces an earlier one. */
+  showCommits(commits: CommitName[] | null): void {
+    if (commits !== null) this.commits = commits;
+  }
+
+  closeCommits(): void {
+    this.commits = null;
+  }
+
+  /** What the hub says of the CI run of one commit (`lib/commits.ts` folds it). */
+  commitCi(key: string, sha: string): Promise<unknown> {
+    return this.env.hub.commitCi(key, sha);
   }
 
   /** The person dropped the run a link asked for. */

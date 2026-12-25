@@ -14,6 +14,7 @@ use appkit_hub::env::Env;
 use appkit_hub::{HubStatus, Limits};
 use serde_json::Value;
 
+use crate::commits::CommitsAsk;
 use crate::engine::{cli_config, probe, Ask, CliEngine, Engine, DISCOVERY};
 use crate::github::CiState;
 use crate::settings::TestingSettings;
@@ -637,21 +638,45 @@ impl RunAsk {
     }
 }
 
-/// The link of `open` with the run another app asks for: the page offers the run and starts it only on a click.
+/// What another app asks the page for with a link: a run to be offered, or the CI state of commits to be shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageAsk {
+    Run(RunAsk),
+    Commits(CommitsAsk),
+}
+
+impl PageAsk {
+    /// The part of the fragment that names it, with the `&` before it.
+    #[must_use]
+    pub fn fragment(&self) -> String {
+        match self {
+            Self::Run(run) => run.fragment(),
+            Self::Commits(commits) => commits.fragment(),
+        }
+    }
+
+    fn read(tail: &str) -> Option<Self> {
+        RunAsk::read(tail)
+            .map(Self::Run)
+            .or_else(|| CommitsAsk::read(tail).map(Self::Commits))
+    }
+}
+
+/// The link of `open` with what another app asks for: a run is offered and starts only on a click, commits are shown.
 ///
 /// # Errors
 ///
 /// `url` is not the hub's own pairing link.
-pub fn run_link(url: &str, ask: &RunAsk) -> Result<String, String> {
+pub fn ask_link(url: &str, ask: &PageAsk) -> Result<String, String> {
     if !is_own_link(url) || url.contains('&') {
-        return Err("the link is not the hub's own: no run added".to_owned());
+        return Err("the link is not the hub's own: nothing added".to_owned());
     }
     Ok(format!("{url}{}", ask.fragment()))
 }
 
 /// Is this the link `open` prints: the loopback address, a port, `/#pair=` and hex, and nothing
-/// else a program could take as an option or a path? After the code it may name a run another app
-/// asks for, in exactly the form [`run_link`] writes ([`RunAsk::fragment`]).
+/// else a program could take as an option or a path? After the code it may name what another app
+/// asks for, in exactly the form [`ask_link`] writes ([`PageAsk::fragment`]).
 #[must_use]
 pub fn is_own_link(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("http://127.0.0.1:") else {
@@ -660,8 +685,8 @@ pub fn is_own_link(url: &str) -> bool {
     let Some((port, fragment)) = rest.split_once("/#pair=") else {
         return false;
     };
-    let (code, run_ok) = match fragment.split_once('&') {
-        Some((code, tail)) => (code, RunAsk::read(tail).is_some()),
+    let (code, ask_ok) = match fragment.split_once('&') {
+        Some((code, tail)) => (code, PageAsk::read(tail).is_some()),
         None => (fragment, true),
     };
     !port.is_empty()
@@ -670,7 +695,7 @@ pub fn is_own_link(url: &str) -> bool {
         && !code.is_empty()
         && code.len() <= 128
         && code.bytes().all(|b| b.is_ascii_hexdigit())
-        && run_ok
+        && ask_ok
 }
 
 /// Open a link of `open` in the default browser. The link is the hub's own, and nothing else is
@@ -722,10 +747,10 @@ mod tests {
     #[test]
     fn a_run_another_app_asks_for_is_added_to_the_link_in_one_form() {
         const LINK: &str = "http://127.0.0.1:17618/#pair=00ff00ff00ff00ff00ff00ff00ff00ff";
-        let suite = RunAsk::new("alpha.nvim-356bf237c7fc", None).unwrap();
-        let file = RunAsk::new("alpha.nvim-356bf237c7fc", Some("sub/core_spec")).unwrap();
-        let with_suite = run_link(LINK, &suite).unwrap();
-        let with_file = run_link(LINK, &file).unwrap();
+        let run = |file| PageAsk::Run(RunAsk::new("alpha.nvim-356bf237c7fc", file).unwrap());
+        let (suite, file) = (run(None), run(Some("sub/core_spec")));
+        let with_suite = ask_link(LINK, &suite).unwrap();
+        let with_file = ask_link(LINK, &file).unwrap();
         assert_eq!(with_suite, format!("{LINK}&run=alpha.nvim-356bf237c7fc"));
         assert_eq!(
             with_file,
@@ -734,8 +759,27 @@ mod tests {
         // the link with the run is still the hub's own: it is opened
         assert!(is_own_link(&with_suite) && is_own_link(&with_file));
         // a run is added once, to the hub's own link only
-        assert!(run_link(&with_suite, &suite).is_err());
-        assert!(run_link("http://evil.example/#pair=ab", &suite).is_err());
+        assert!(ask_link(&with_suite, &suite).is_err());
+        assert!(ask_link("http://evil.example/#pair=ab", &suite).is_err());
+    }
+
+    #[test]
+    fn commits_another_app_asks_for_are_a_link_the_browser_is_handed() {
+        const LINK: &str = "http://127.0.0.1:17618/#pair=00ff00ff00ff00ff00ff00ff00ff00ff";
+        let list = vec![format!("tasks-desktop@{}", "a".repeat(40)); 20].join(",");
+        for list in ["lib.nvim@abc1234,my_repo@0123456789ab", &list] {
+            let ask = PageAsk::Commits(CommitsAsk::new(list).unwrap());
+            let link = ask_link(LINK, &ask).unwrap();
+            assert!(is_own_link(&link), "{link}");
+            assert!(appkit_hub::browser::is_allowed(&link, &[17618]), "{link}");
+        }
+        for bad in [
+            "http://127.0.0.1:17618/#pair=ab&commits=",
+            "http://127.0.0.1:17618/#pair=ab&commits=lib.nvim:xyz",
+            "http://127.0.0.1:17618/#pair=ab&commits=lib.nvim:abc1234&run=alpha-356bf237c7fc",
+        ] {
+            assert!(!is_own_link(bad), "{bad:?}");
+        }
     }
 
     #[test]

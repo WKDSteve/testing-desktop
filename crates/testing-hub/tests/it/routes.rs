@@ -39,7 +39,7 @@ const BETA: &str = "beta.nvim-ac6d3a4ece7f";
 #[derive(Clone, Copy)]
 enum RepoAnswer {
     Golden,
-    /// testing.nvim's "no such repository" or "not released": exit 2, no document.
+    /// testing.nvim's "no such repository", "no such commit" or "not released": exit 2, no document.
     Exit2,
     Timeout,
 }
@@ -120,7 +120,9 @@ fn ready() -> HubStatus {
     HubStatus {
         engine_ready: true,
         problem: None,
-        capabilities: vec!["hello".into(), "fleet".into(), "repo".into()],
+        capabilities: ["hello", "fleet", "repo", "remote_sha"]
+            .map(String::from)
+            .to_vec(),
     }
 }
 
@@ -368,6 +370,97 @@ async fn a_token_goes_to_the_engine_in_the_requests_that_ask_github_and_comes_ba
         before,
         "no question per page view"
     );
+}
+
+fn ask_with_token() -> Ask {
+    Ask {
+        github_token: GithubToken::parse(TOKEN),
+        ..ask()
+    }
+}
+
+/// `ci/commit` of the hub: the state of one commit, asked of the engine's `repo` with its sha.
+#[tokio::test]
+async fn the_ci_state_of_a_commit_is_asked_of_the_engine_once_and_cut_to_what_the_page_shows() {
+    let sha = "EEEEEEEEEE";
+    let engine = FakeEngine::new();
+    let hub = start_asking(
+        Some(Arc::clone(&engine)),
+        Limits::default(),
+        None,
+        ask_with_token(),
+        CiState::Gh,
+    )
+    .await;
+    let path = format!("{}?key={BETA}&sha={sha}", route("ci/commit"));
+    for _ in 0..2 {
+        let r = get(&hub.server, &path, Some(&hub.token)).await;
+        assert_eq!(r.status, 200, "{r:?}");
+        assert!(!r.body.contains(TOKEN));
+        assert_eq!(
+            r.json(),
+            json!({
+                "schema": 1, "kind": "hub.commit-ci", "status": "ok",
+                "ci": {
+                    "state": "failure",
+                    "sha": "e".repeat(40),
+                    "url": "https://github.com/fixture-owner/x/actions/runs/22",
+                    "guard": null,
+                    "os": { "ubuntu": "success", "windows": "failure", "macos": null },
+                },
+            })
+        );
+    }
+    let asked = engine.asked("repo");
+    assert_eq!(asked.len(), 1, "the second answer is the one held");
+    let params = asked[0].as_ref().unwrap();
+    assert_eq!(params["repo"], BETA);
+    assert_eq!(params["sha"], "eeeeeeeeee");
+    assert_eq!(params["remote"], true);
+    assert_eq!(params["github_token"], TOKEN);
+
+    *engine.repo.lock().unwrap() = RepoAnswer::Exit2;
+    let other = format!("{}?key={BETA}&sha=1234567", route("ci/commit"));
+    let r = get(&hub.server, &other, Some(&hub.token)).await;
+    assert_eq!(r.json()["status"], "unknown_commit", "{r:?}");
+    *engine.repo.lock().unwrap() = RepoAnswer::Timeout;
+    let r = get(&hub.server, &other, Some(&hub.token)).await;
+    assert_eq!(
+        r.status, 504,
+        "a failure is no answer about the commit: {r:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_commit_is_asked_about_only_in_its_form_and_only_with_a_token() {
+    let engine = FakeEngine::new();
+    let hub = start_asking(
+        Some(Arc::clone(&engine)),
+        Limits::default(),
+        None,
+        ask_with_token(),
+        CiState::Gh,
+    )
+    .await;
+    for query in [
+        String::new(),
+        format!("?key={BETA}"),
+        "?sha=abc1234".to_owned(),
+        format!("?key={BETA}&sha=abc123"),
+        format!("?key={BETA}&sha=main1234"),
+        "?key=beta.nvim&sha=abc1234".to_owned(),
+        format!("?key={BETA}&sha=abc1234&x=1"),
+    ] {
+        let path = format!("{}{query}", route("ci/commit"));
+        let r = get(&hub.server, &path, Some(&hub.token)).await;
+        assert_eq!(r.status, 400, "{query}: {r:?}");
+    }
+
+    let hub = start(Some(Arc::clone(&engine))).await;
+    let path = format!("{}?key={BETA}&sha=abc1234", route("ci/commit"));
+    let r = get(&hub.server, &path, Some(&hub.token)).await;
+    assert_eq!(r.json()["status"], "not_asked", "{r:?}");
+    assert!(engine.asked("repo").is_empty());
 }
 
 #[tokio::test]

@@ -52,3 +52,33 @@ export function readRunLink(hash: string): RunLink | null {
   if (fileTextProblem(file) !== null) return null;
   return { key, file };
 }
+
+/** A commit a link names: the plain name of its repository and 7 to 40 hex digits. */
+export interface CommitName {
+  repo: string;
+  sha: string;
+}
+
+/** The most commits one link names (`commits::MAX_COMMITS` of the hub). */
+const COMMITS_MAX = 20;
+
+/**
+ * The commits another app wants to see the CI state of (`testing-desktop open --commits`, from tasks-desktop), or
+ * null: `commits=<repo>:<sha>,…`. One part of another form drops the whole link. The longest list is longer than a
+ * route takes for one value (`readRoute`), so it is read here.
+ */
+export function readCommitsLink(hash: string): CommitName[] | null {
+  const text = hash.startsWith('#') ? hash.slice(1) : hash;
+  const list = text.split('&').find((part) => part.startsWith('commits='))?.slice('commits='.length);
+  if (list === undefined) return null;
+  const parts = list.split(',');
+  if (parts.length > COMMITS_MAX) return null;
+  const found = new Map<string, CommitName>();
+  for (const part of parts) {
+    const m = /^(?!-|\.{1,2}:)([A-Za-z0-9_.-]{1,100}):([0-9a-fA-F]{7,40})$/.exec(part);
+    if (!m?.[1] || !m[2]) return null;
+    const sha = m[2].toLowerCase();
+    found.set(`${m[1]}:${sha}`, { repo: m[1], sha });
+  }
+  return [...found.values()];
+}

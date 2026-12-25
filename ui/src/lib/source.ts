@@ -148,6 +148,11 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.json<unknown>(`${this.route('machines/runs')}?${parts.join('&')}`, signal ? { signal } : undefined);
   }
 
+  /** The CI state of one commit of a repository of the fleet: read from GitHub by the engine. */
+  commitCi(key: string, sha: string): Promise<unknown> {
+    return this.json<unknown>(`${this.route('ci/commit')}?key=${encodeURIComponent(key)}&sha=${sha}`);
+  }
+
   /** Where the stepped run of the hub stands: its state document (`lib/step.ts` folds it). */
   stepState(): Promise<unknown> {
     return this.json<unknown>(this.route('sheet-step'));

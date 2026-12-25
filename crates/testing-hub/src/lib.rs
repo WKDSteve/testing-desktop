@@ -22,6 +22,7 @@ mod answer;
 pub mod app;
 pub mod background;
 mod cases;
+pub mod commits;
 pub mod engine;
 pub mod github;
 pub mod handover;

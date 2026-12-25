@@ -118,6 +118,13 @@
     {#if app.runOfferName !== null}
       <!-- a run a link asks for (`testing-desktop open --run`): asked over whatever the page shows -->
       <RunOffer {app} name={app.runOfferName} {t} />
+    {:else if app.commits !== null}
+      <!-- the commits a link names (`testing-desktop open --commits`): a chunk of its own, loaded with such a link -->
+      {#await import('./views/Commits.svelte') then view}
+        <view.default {app} commits={app.commits} {t} />
+      {:catch error}
+        <p class="state" role="status">{t('phase.failed', { message: String(error) })}</p>
+      {/await}
     {/if}
   {:else if app.phase === 'needs_pairing'}
     <p class="state" role="status">{app.pairLimited ? t('phase.pair_limited') : app.pairRefused ? t('phase.pair_refused') : t('phase.needs_pairing')}</p>

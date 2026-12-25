@@ -65,6 +65,10 @@ fn help_names_every_verb() {
         text.contains("testing-desktop open --run <key> [--file <file>]"),
         "{text}"
     );
+    assert!(
+        text.contains("testing-desktop open --commits <repo>@<sha>"),
+        "{text}"
+    );
     assert!(text.contains("Exit codes"), "{text}");
 }
 
@@ -83,6 +87,11 @@ fn an_unknown_verb_or_a_bad_port_is_refused_with_the_usage() {
         &["phone"],
         &["phone", "frobnicate"],
         &["help", "frobnicate"],
+        // `open --commits`: one word of the form of a task's commits; checked before a hub starts
+        &["open", "--commits"],
+        &["open", "--commits", "abc1234"],
+        &["open", "--commits", "lib.nvim@xyz"],
+        &["open", "--commits", "lib.nvim@abc1234", "x@abc1234"],
         // `open --run`: a key and a file part the route takes, in one order; checked before a hub starts
         &["open", "--run"],
         &["open", "--run", "alpha.nvim"],

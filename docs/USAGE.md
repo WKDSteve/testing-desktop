@@ -88,6 +88,7 @@ What is missing, the page says. `about` says where each setting came from, never
 testing-desktop                 start the hub when it does not run, and open the page
 testing-desktop open            the same: open the page, starting the hub first when needed
 testing-desktop open --run <key> [--file <file>]  the same, and the page asks whether to start that run
+testing-desktop open --commits <repo>@<sha>[,...]  the same, and the page shows the CI state of these commits
 testing-desktop start [--open]  run the hub in the background (log in the config folder)
 testing-desktop stop | quit     end it
 testing-desktop restart         stop, then start
@@ -210,6 +211,29 @@ whole link when `run` or `file` has another form (a `file` it cannot read is nev
 any other part. The run and the pairing code leave the address at once. A link that changes only the fragment of an
 open tab (pasted, or a second one) asks again; a later question replaces one that was not answered. **Do not start**
 has the focus, and Esc drops the question too.
+
+### The CI state of commits another app names (a link)
+
+tasks-desktop knows which commits a task has, not how their CI runs ended. It asks for that the same way, with a
+command:
+
+```
+testing-desktop open --commits <repo>@<sha>[,<repo>@<sha>...]
+```
+
+`<repo>` is the name of a repository of the fleet, `<sha>` 7 to 40 hex digits: the form of the field `commits` of a
+task. At most 20 commits; any other form is refused (exit code 2) before anything starts. The page opens with the
+commits after the pairing code (`#pair=<code>&commits=lib.nvim:abc1234,...`) and shows a box over the overview: each
+commit with the state of its run (green, red, running, no run, refused by the runner guard, unknown to the checkout),
+the systems, and a link to the run. Closing it (**Close**, Esc) leaves the page as it was.
+
+The page asks the hub once for each commit, two at a time, and again only with **Read again**; it never polls. The hub
+asks testing.nvim, which asks GitHub, and holds an answer for a minute. Without a token of GitHub, or with a
+testing.nvim that cannot answer about a named commit yet, the box says so.
+
+| Route | Query | Answer |
+| --- | --- | --- |
+| `GET /api/testing/ci/commit` | `?key=<key of the fleet>&sha=<7 to 40 hex digits>` | `{ "schema": 1, "kind": "hub.commit-ci", "status": "ok" \| "unknown_commit" \| "not_asked" \| "unsupported", "ci": null \| { "state", "sha", "url", "guard", "os": { "ubuntu", "windows", "macos" } } }`. The PC only |
 
 ### A task from a finding
 

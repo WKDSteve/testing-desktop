@@ -171,6 +171,18 @@ impl Ask {
         Value::Object(map)
     }
 
+    /// The request of `repo` whose `ci_remote` is about this commit; `None` without a token, since only GitHub knows
+    /// its run.
+    #[must_use]
+    pub fn commit(&self, key: &str, sha: &str) -> Option<Value> {
+        self.github_token.as_ref()?;
+        let mut map = self.base();
+        self.ask_github(&mut map);
+        map.insert("repo".to_owned(), json!(key));
+        map.insert("sha".to_owned(), json!(sha));
+        Some(Value::Object(map))
+    }
+
     /// The request of `repo` in the local form, for the hub itself: the document carries the absolute `root`
     /// of the repository with this key, which a stepped run of a sheet needs and the page never sees. The local
     /// form asks no data classes and no GitHub.

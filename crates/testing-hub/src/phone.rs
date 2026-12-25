@@ -157,6 +157,7 @@ mod tests {
             "sheet-step/command",
             "events",
             "guard",
+            "ci/commit",
             "release",
             "release/repos",
             "release/commits",

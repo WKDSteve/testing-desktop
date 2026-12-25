@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DICTIONARIES, langOf, textsOf } from './i18n';
+import { COMMITS_DICTIONARIES } from './i18n-commits';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
 import { MACHINES_DICTIONARIES } from './i18n-machines';
 import { MOBILE_DICTIONARIES } from './i18n-mobile';
@@ -17,6 +18,7 @@ describe('the words of the page', () => {
 
   const all = [
     ['the page', DICTIONARIES],
+    ['the commits', COMMITS_DICTIONARIES],
     ['the editor', EDITOR_DICTIONARIES],
     ['the machines', MACHINES_DICTIONARIES],
     ['the web variant', WEB_DICTIONARIES],
@@ -90,6 +92,7 @@ describe('the words of the page', () => {
     const source = Object.values(import.meta.glob('./i18n.ts', { query: '?raw', import: 'default', eager: true }))[0] as string;
     const imports = [...source.matchAll(/^import .*i18n-\w+.*$/gm)].map((m) => m[0]);
     expect(imports).toEqual([
+      "import type { CommitsKey } from './i18n-commits';",
       "import type { EditorKey } from './i18n-editor';",
       "import type { MachinesKey } from './i18n-machines';",
       "import type { MobileKey } from './i18n-mobile';",

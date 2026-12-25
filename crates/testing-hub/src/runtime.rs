@@ -40,6 +40,8 @@ pub struct TestingRuntime {
     pub(crate) release: Arc<crate::release::Release>,
     /// The machines of the pool (`testing machines --json`), read only, with the list held for a short while.
     pub(crate) machines: Arc<crate::machines::Machines>,
+    /// The throttle and the answers of the questions about the CI state of a named commit.
+    pub(crate) commit_ci: Arc<crate::commits::CommitCi>,
     /// The start of the hub with the login; `None`: the page offers no switch.
     pub(crate) login: Option<Arc<dyn crate::loginentry::LoginEntry>>,
     /// tasks-desktop on this machine (`handover`); `None`: the hub looks for none.
@@ -215,6 +217,7 @@ impl TestingRuntime {
             rerun,
             release,
             machines,
+            commit_ci: Arc::default(),
             login: None,
             tasks_app: None,
             jobs: Mutex::new(jobs),

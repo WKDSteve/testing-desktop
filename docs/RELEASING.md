@@ -134,9 +134,8 @@ kit) live in the repository [appkit](https://github.com/WKDSteve/appkit):
 
 ## The runner
 
-CI (`ci.yml`) runs on GitHub-hosted runners: `plan`, `hygiene`, `lock-age`, `ui` and `rust-linux` (the Unix branch
-of the hub: `tests/it/launch.rs`, `tests/it/sheetstep.rs` and `tests/engine.rs` against a real Neovim and the pinned
-engine) on `ubuntu-24.04`, `rust`, `mobile` and `e2e` on `windows-2025`. The rolling build (`rolling.yml`) and the
+CI (`ci.yml`) runs on GitHub-hosted runners: `plan`, `hygiene`, `lock-age`, `ui` and `rust-linux` (clippy and
+the Rust tests under Linux, against a real Neovim and the pinned engine) on `ubuntu-24.04`, `rust`, `mobile` and `e2e` on `windows-2025`. The rolling build (`rolling.yml`) and the
 release (`release.yml`) build their Windows leg on the maintainer's self-hosted Windows runner (`runs-on:
 [self-hosted, windows]`, Git Bash by its full path), their Linux and macOS legs on GitHub-hosted runners. That is a
 choice, not a limit: the Windows builds use the same Neovim, Chrome and toolchain the app is used with. Without a running runner a push or

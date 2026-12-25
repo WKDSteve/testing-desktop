@@ -17,8 +17,8 @@
 # - ui (Linux): the page's own checks, unit tests, the builds and their budgets.
 # - rust (Windows): clippy, the Rust tests against a real Neovim and the pinned engine, the release build as a window
 #   program, the install scripts.
-# - rust-linux (Linux): the Unix branch of the hub (launch, sheetstep, engine) against a real Neovim and the pinned
-#   engine, without the page.
+# - rust-linux (Linux): clippy and the Rust tests again, against a real Neovim and the pinned engine: Linux is a target
+#   of the builds, and the rolling build only compiles for it.
 # - mobile (Windows): testing mobil (mobile/, a Cargo project of its own): clippy, its tests, the signing script.
 # - e2e (Windows): the browser tests, the page of the web variant and the test sheets against the built binary. They run
 #   one at a time (ui/playwright.config.ts, workers 1) and take about 4 minutes, less than rust: split into parts they
@@ -345,11 +345,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: pwsh -NoProfile -File scripts/lint-ps1.ps1 -Install
 
-  # The Unix branch of the hub against the real engine: the start of a run and of a stepped sheet (tests/it/launch.rs,
-  # tests/it/sheetstep.rs, among them a_hub_that_is_killed_takes_its_run_with_it, held by appkit's watchdog where
-  # Windows has its job object) and tests/engine.rs. Only these: the rest of the Rust tests and the page run on Windows
-  # (rust, e2e). Neovim is the version of tools/nvim.lock, through rhysd/action-setup-vim as in testing.nvim's CI: the
-  # lock and ci-kit/nvim are the Windows build only.
+  # The same Rust checks under Linux: clippy sees the branches for Unix, and the tests hold them against the real engine
+  # (among them a_hub_that_is_killed_takes_its_run_with_it of tests/it/launch.rs, held by appkit's watchdog where Windows
+  # has its job object). The release build as a window program, the install scripts and PSScriptAnalyzer stay with rust,
+  # the page with e2e. Neovim is the version of tools/nvim.lock, through rhysd/action-setup-vim as in testing.nvim's CI:
+  # the lock and ci-kit/nvim are the Windows build only.
   rust-linux:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.results).rust-linux != 'reuse' }}
@@ -362,7 +362,7 @@ jobs:
         with:
           persist-credentials: false
       # The image's toolchain can be older than the workspace's rust-version.
-      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - run: rustup toolchain install stable --profile minimal --component clippy --no-self-update && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: rhysd/action-setup-vim@febef33995d6649302e9d88dda81e071b68f16a7 # v1
         with:
@@ -388,17 +388,19 @@ jobs:
           git clone --quiet https://github.com/WKDSteve/tasks.nvim engine/tasks.nvim
           git -C engine/tasks.nvim checkout --quiet "$tasks_commit"
       - run: cargo --version
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Temp dir of this job
+        id: job_temp
+        if: ${{ !cancelled() }}
         run: |
           dir="$RUNNER_TEMP/job-temp-$GITHUB_JOB-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir "$dir"
           printf 'TEMP=%s\nTMP=%s\nTMPDIR=%s\nJOB_TEMP=%s\n' "$dir" "$dir" "$dir" "$dir" >> "$GITHUB_ENV"
-      # The integration tests are one program (tests/it): its modules launch and sheetstep by their path.
-      - name: launch and sheetstep
-        run: cargo test -p testing-hub --locked --test it -- 'launch::' 'sheetstep::'
-      - name: engine
-        if: ${{ !cancelled() }}
-        run: cargo test -p testing-hub --locked --test engine
+      # A red test program does not hide the ones after it. A test for Windows only shows as ignored, with its reason.
+      - name: The Rust tests
+        id: test
+        if: ${{ !cancelled() && steps.job_temp.outcome == 'success' }}
+        run: cargo test --workspace --locked --no-fail-fast
       # As in rust; Neovim on Unix keeps its own temp folder as nvim.<user> (nvim.runner here), not nvim or nvim.0.
       - name: The tests left nothing in the temp dir
         if: ${{ !cancelled() }}

@@ -461,6 +461,24 @@ limit, and never wakes a machine for it. When the machine does not answer in tim
 from when it is; with a testing.nvim that does not know the command yet the page says so in one sentence. The web
 variant (an export folder) has no such tab: an export holds no machines.
 
+With a testing.nvim that keeps a history (`testing machines --json --history`), the tab says what each machine did and
+not only how it stands:
+
+- **All machines**: how many are free, busy and away, the runs and the time of all of them over the period (today, 7, 30
+  or 90 days), and a card for each with its runs, its time, how many ended red and its days as small bars. Machines that
+  are no longer in the list and runs that name no machine stand below.
+- **One machine** (click its name): the same figures, the runs or the time per day as bars and as a table, the
+  repositories by the time they took, and the single runs. A click on a day narrows the runs to it, and so does the
+  choice of a repository. A repository leads to its page, a commit to GitHub (when the repository is known there).
+  "Started from" is shown when a run was started on another computer than the one it ran on.
+- **One repository**: its page has the section **Ran on**, with the machines its runs were on and the newest of them,
+  for all machines or for one.
+
+The page shows what is known at once and says when it was read. **Read again** asks every machine that is awake, which
+takes a few seconds and wakes none; until then a machine's own runs are those of the time its card names. What the
+history cannot contain (runs from before it began, or of other user accounts) is said below the figures. A single run
+of chosen specs is only counted ("plus partial runs").
+
 ### How the runner guard treats a repository
 
 The column **Runner guard** of the fleet, and the page of a repository, say which mode the runner guard of testing.nvim

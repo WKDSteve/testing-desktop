@@ -3,6 +3,8 @@
 // fields of the contract; this reads it once more without trusting the shape, so a page never breaks on a field
 // that is missing or of another kind. A part that is not there stays `null` and the view shows "–".
 
+import { historyFrom, type History } from './machineHistory';
+
 export type MachineState = 'online' | 'asleep' | 'offline' | 'unknown';
 
 /** Why there is no list: the hub's words (`status` of the document). */
@@ -29,6 +31,8 @@ export interface Machine {
   current: { what: string | null; repo: string | null; sha: string | null; since: string | null } | null;
   last: Verdict[];
   stats: { runs: number | null; busySeconds: number | null; green: number | null } | null;
+  /** What ran on it over the period; `null` from an engine that keeps no history. */
+  history: History | null;
 }
 
 export interface MachinesView {
@@ -38,6 +42,14 @@ export interface MachinesView {
   /** When the list was read, in seconds since 1970; `null`: never. */
   fetched: number | null;
   machines: Machine[];
+  /** The period of the histories, in days with today; `null`: the answer has none. */
+  days: number | null;
+  /** The clock of the computer that counted the days, as `+01:00`. */
+  tz: string | null;
+  /** Machines that are no longer in the list but have runs. */
+  former: Machine[];
+  /** The runs that name no machine. */
+  unknown: History | null;
 }
 
 const STATES: readonly MachineState[] = ['online', 'asleep', 'offline', 'unknown'];
@@ -76,18 +88,51 @@ function machine(raw: unknown): Machine | null {
     current: current ? { what: str(current['what']), repo: str(current['repo']), sha: str(current['sha']), since: str(current['since']) } : null,
     last: Array.isArray(r['last']) ? r['last'].map(verdict).filter((v): v is Verdict => v !== null) : [],
     stats: stats ? { runs: num(stats['runs_7d']), busySeconds: num(stats['busy_s_7d']), green: num(stats['green_7d']) } : null,
+    history: historyFrom(r['history']),
   };
 }
 
 /** What the page holds of the answer of the hub; anything that is not of the hub's form is a failure to read. */
 export function machinesFrom(doc: unknown): MachinesView {
   const d = obj(doc);
-  if (!d || d['kind'] !== 'hub.machines') return { status: 'failed', stale: false, fetched: null, machines: [] };
+  if (!d || d['kind'] !== 'hub.machines') return { status: 'failed', stale: false, fetched: null, machines: [], days: null, tz: null, former: [], unknown: null };
   const status = STATUSES.find((s) => s === d['status']) ?? 'failed';
-  const all = Array.isArray(d['machines']) ? d['machines'].map(machine).filter((m): m is Machine => m !== null) : [];
+  const read = (raw: unknown): Machine[] => (Array.isArray(raw) ? raw.map(machine).filter((m): m is Machine => m !== null) : []);
   // an id names a machine once (it is the key of the cards): the first of an id stays
-  const list = all.filter((m, i) => all.findIndex((o) => o.id === m.id) === i);
-  return { status, stale: d['stale'] === true, fetched: num(d['fetched']), machines: list };
+  const once = (all: Machine[]): Machine[] => all.filter((m, i) => all.findIndex((o) => o.id === m.id) === i);
+  const list = once(read(d['machines']));
+  return {
+    status,
+    stale: d['stale'] === true,
+    fetched: num(d['fetched']),
+    machines: list,
+    days: num(d['days']),
+    tz: str(d['tz']),
+    former: once(read(d['former'])).filter((m) => !list.some((o) => o.id === m.id)),
+    unknown: historyFrom(d['unknown']),
+  };
+}
+
+/** Whether the engine says what ran: without it the tab shows the list as it always was. */
+export function hasHistory(view: MachinesView): boolean {
+  return view.days !== null && (view.unknown !== null || [...view.machines, ...view.former].some((m) => m.history !== null));
+}
+
+/** How the machines stand at this moment, each in one of the three. */
+export function poolNow(list: readonly Machine[]): { free: number; busy: number; away: number } {
+  const busy = list.filter(isBusy).length;
+  const free = list.filter((m) => m.state === 'online' && !isBusy(m)).length;
+  return { free, busy, away: list.length - busy - free };
+}
+
+/** Something runs on it now; what a machine did that no longer answers is not known. */
+export function isBusy(m: Machine): boolean {
+  return m.state === 'online' && m.current !== null;
+}
+
+/** The machine of an id as the page names it; an id that is in no list stays an id. */
+export function labelOf(view: MachinesView | null, id: string): string {
+  return [...(view?.machines ?? []), ...(view?.former ?? [])].find((m) => m.id === id)?.label ?? id;
 }
 
 /** The share of the runs of the seven days that ended green, in whole percent; `null` without a run or a count. */

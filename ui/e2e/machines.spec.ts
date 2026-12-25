@@ -62,7 +62,7 @@ async function watch(page: Page): Promise<{ errors: string[]; foreign: string[];
 }
 
 async function answer(page: Page, bodies: unknown[]): Promise<void> {
-  await page.route(`**${API}`, async (route) => {
+  await page.route((url) => url.pathname === API, async (route) => {
     if (route.request().headers()['authorization'] !== `Bearer ${token()}`) {
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unauthorized', message: 'no session' } }) });
     }
@@ -101,7 +101,7 @@ test('the machines show their state as a word, what runs, the last results and t
   await expect(page.getByRole('article', { name: 'box2' }).getByText('wakes up when a run needs it')).toBeVisible();
   await expect(page.getByRole('article', { name: 'box3' }).getByText('not reachable')).toBeVisible();
   await expect(page.getByText('1 of 3 ready, 12 runs in 7 days')).toBeVisible();
-  expect(seen.asked).toEqual(['GET /api/testing/machines']);
+  expect(seen.asked).toEqual(['GET /api/testing/machines?days=30']);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
@@ -136,4 +136,222 @@ test('an engine without the command is told in a sentence, not an empty page', a
   await expect(page.getByRole('alert')).toContainText('does not know the command "testing machines" yet');
   await expect(page.getByRole('article')).toHaveCount(0);
   await expectAccessible(page, 'the machines of an engine without the command');
+});
+
+// What ran on the machines. All names and figures are made up; the list of the repositories is the one of the hub.
+const TODAY = Date.UTC(2026, 11, 23);
+const day = (back: number): string => new Date(TODAY - back * 86_400_000).toISOString().slice(0, 10);
+const VERDICTS = (green: number, red: number, other: number) => ({ green, red, other });
+
+/** A history of `days` days with a run count that goes up and down, about `size` a day; three days in between without a run. */
+function history(days: number, size: number, repos: [string, number][], more: Record<string, unknown> = {}) {
+  const list = Array.from({ length: days }, (_, i) => {
+    if (i === 4 || i === 11 || i === 12) return null;
+    const runs = Math.max(1, Math.round(size * (0.45 + 0.4 * Math.abs(Math.sin(i * 1.7)) + (i % 7 < 2 ? 0 : 0.3))));
+    const red = i % 3 === 0 ? Math.round(runs / 5) : 0;
+    const other = i % 5 === 1 && runs - red > 1 ? 1 : 0;
+    return { day: day(i), runs, partial_runs: runs * 6, busy_s: runs * (190 + 25 * (i % 4)), verdicts: VERDICTS(runs - red - other, red, other) };
+  }).filter((d) => d !== null);
+  const sum = (key: 'runs' | 'partial_runs' | 'busy_s') => list.reduce((n, d) => n + d[key], 0);
+  const v = (key: 'green' | 'red' | 'other') => list.reduce((n, d) => n + d.verdicts[key], 0);
+  const totals = { runs: sum('runs'), partial_runs: sum('partial_runs'), busy_s: sum('busy_s'), verdicts: VERDICTS(v('green'), v('red'), v('other')) };
+  return {
+    since: '2026-11-02',
+    totals,
+    days: list,
+    repos: repos.map(([repo, share]) => ({
+      repo,
+      runs: Math.round(totals.runs * share),
+      busy_s: Math.round(totals.busy_s * share),
+      verdicts: VERDICTS(Math.round(totals.verdicts.green * share), Math.round(totals.verdicts.red * share), 0),
+      last: '2026-12-23T18:31:00Z',
+    })),
+    sources: [{ what: 'here', state: 'read', at: '2026-12-23T19:00:00Z' }],
+    gaps: ['other-accounts', 'a-word-of-tomorrow'],
+    ...more,
+  };
+}
+
+const board = (days: number) => ({
+  schema: 1,
+  kind: 'hub.machines',
+  status: 'ok',
+  stale: false,
+  fetched: 1_798_052_400,
+  days,
+  tz: '+00:00',
+  machines: [
+    {
+      id: 'bench',
+      label: 'Workshop PC',
+      kind: 'local',
+      state: 'online',
+      slots: 2,
+      load: { cpu_percent: 78, mem_free_mb: 4100 },
+      current: { what: 'ci commit', repo: 'alpha.nvim', sha: '4f2a91c0', since: '2026-12-23T18:58:00Z' },
+      history: history(days, 14, [['alpha.nvim', 0.5], ['beta.nvim', 0.3], ['garden.nvim', 0.2]]),
+    },
+    { id: 'tower', label: 'Old tower', kind: 'ssh', state: 'online', slots: 1, wake: true, history: history(days, 8, [['alpha.nvim', 1]]) },
+    { id: 'pi', label: 'Small Pi', kind: 'ssh', state: 'asleep', wake: true, history: { totals: { runs: 0 }, days: [], repos: [], sources: [{ what: 'machine', state: 'never' }], gaps: [] } },
+    {
+      id: 'laptop',
+      label: 'Laptop',
+      kind: 'ssh',
+      state: 'offline',
+      current: { what: 'ci' },
+      history: history(days, 3, [['beta.nvim', 1]], { sources: [{ what: 'machine', state: 'kept', at: '2026-12-22T21:40:00Z' }] }),
+    },
+  ],
+  former: [{ id: 'cellar', label: 'cellar', state: 'unknown', history: history(days, 1, [['garden.nvim', 1]]) }],
+  unknown: { totals: { runs: 3, busy_s: 400, verdicts: VERDICTS(3, 0, 0) }, days: [], repos: [], sources: [], gaps: [] },
+});
+
+const run = (n: number, more: Record<string, unknown> = {}) => ({
+  machine: 'bench',
+  at: new Date(1_798_052_400_000 - n * 47 * 60_000).toISOString(),
+  kind: ['ci-commit', 'suite', 'ci-commit-quick', 'ci'][n % 4],
+  repo: ['alpha.nvim', 'beta.nvim', 'garden.nvim'][n % 3],
+  sha: `${n}f2a91c0d4e5`.slice(0, 12),
+  verdict: ['clean', 'green', 'regression', 'infra'][n % 4],
+  duration_s: 41 + n * 57,
+  ...(n === 1 ? { started_from: 'laptop' } : {}),
+  ...more,
+});
+
+/** The hub's two routes, answered here; what the page asked is kept in order. */
+async function pool(page: Page, more: (asked: string) => unknown = () => undefined): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route((url) => url.pathname.startsWith(API), async (route) => {
+    const url = new URL(route.request().url());
+    const what = `${url.pathname.slice(API.length)}${url.search}`;
+    asked.push(what);
+    const own = more(what);
+    const q = url.searchParams;
+    const body =
+      own ??
+      (url.pathname === API
+        ? board(Number(q.get('days')))
+        : q.get('cursor')
+          ? { kind: 'hub.machine-runs', status: 'ok', runs: [run(6), run(7)], next: null }
+          : {
+              kind: 'hub.machine-runs',
+              status: 'ok',
+              runs: (q.get('day') ? [0, 1] : [0, 1, 2, 3, 4, 5]).map((n) => run(n, { machine: q.get('machine') ?? (n % 2 ? 'tower' : 'bench'), ...(q.get('repo') ? { repo: q.get('repo') } : {}) })),
+              next: q.get('day') ? null : '6-a',
+            });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  return asked;
+}
+
+async function everyWay(page: Page, name: string): Promise<void> {
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expectAccessible(page, `${name} (${scheme})`);
+    await shot(page, `${name}-${scheme}`);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expectAccessible(page, `${name} at the width of a phone`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name}: nothing sticks out`).toBe(true);
+  await shot(page, `${name}-phone`);
+}
+
+test('the overview says what every machine did, and asks the machines only on the button', async ({ page }) => {
+  const seen = await watch(page);
+  const asked = await pool(page);
+  await open(page);
+  const bench = page.getByRole('article', { name: 'Workshop PC' });
+  await expect(bench.getByText('busy', { exact: true })).toBeVisible();
+  await expect(bench.getByText('alpha.nvim')).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Old tower' }).getByText('free', { exact: true })).toBeVisible();
+  const pi = page.getByRole('article', { name: 'Small Pi' });
+  await expect(pi.getByText('No run on this machine is known yet.')).toBeVisible();
+  await expect(pi.getByText('its own runs were never read')).toBeVisible();
+  // one that does not answer: what it runs is not known, and its figures say from when they are
+  const laptop = page.getByRole('article', { name: 'Laptop' });
+  await expect(laptop.getByText('What runs there now is not known.')).toBeVisible();
+  await expect(laptop.getByText(/its own runs as of/)).toBeVisible();
+  await expect(page.getByText(/^Read at /)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'cellar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'unknown machine' })).toBeVisible();
+  expect(asked).toEqual(['?days=30']);
+  await page.getByRole('radio', { name: '7 days' }).check();
+  await expect(page.getByText('Runs in 7 days')).toBeVisible();
+  await page.getByRole('radio', { name: 'Today' }).check();
+  await expect(page.getByText('Runs today')).toBeVisible();
+  await page.getByRole('radio', { name: '30 days' }).check();
+  await expect(page.getByText('Runs in 30 days')).toBeVisible();
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect.poll(() => asked).toEqual(['?days=30', '?days=7', '?days=1', '?days=30', '?days=30&refresh=1']);
+  await everyWay(page, 'machines-overview');
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('the page of a machine: a day narrows the runs, the keyboard goes from day to day, a run leads to its commit and repository', async ({ page }) => {
+  const asked = await pool(page);
+  await open(page);
+  await page.getByRole('button', { name: 'Workshop PC' }).click();
+  await expect(page.getByRole('heading', { name: 'Workshop PC', level: 1 })).toBeFocused();
+  await expect(page.getByText('processor 78 %')).toBeVisible();
+  await expect(page.getByText('Not included: runs of other user accounts on that computer.')).toBeVisible();
+  const runs = page.getByRole('region', { name: 'Latest runs' });
+  await expect(runs.getByRole('row')).toHaveCount(7);
+  await expect(runs.getByText('commit, full').first()).toBeVisible();
+  await runs.getByRole('button', { name: 'More runs' }).click();
+  await expect(runs.getByRole('row')).toHaveCount(9);
+  await expect(runs.getByRole('button', { name: 'More runs' })).toHaveCount(0);
+  await everyWay(page, 'machines-one');
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // the days: one stop of the Tab key, the arrows from one with a run to the next
+  const days = page.getByRole('group', { name: 'Day by day' }).getByRole('button');
+  await expect(days).toHaveCount(30);
+  await days.last().focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
+  await expect(days.nth(24)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Runs on Dec 18, 2026' })).toBeVisible();
+  await expect(days.nth(24)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('combobox', { name: /^Repository/ }).selectOption('beta.nvim');
+  await expect.poll(() => asked.at(-1)).toBe('/runs?machine=bench&repo=beta.nvim&day=2026-12-18');
+  await shot(page, 'machines-day');
+  await page.getByRole('button', { name: 'All days' }).click();
+  await expect.poll(() => asked.at(-1)).toBe('/runs?machine=bench&repo=beta.nvim');
+  await page.getByRole('radio', { name: 'Time' }).check();
+  await page.getByText('As a table').click();
+  await expect(page.getByRole('rowheader', { name: 'Dec 23, 2026' })).toBeVisible();
+
+  // back: the focus is where it was
+  await page.getByRole('button', { name: 'All machines' }).click();
+  await expect(page.getByRole('button', { name: 'Workshop PC' })).toBeFocused();
+  // a run leads to the page of its repository
+  await page.getByRole('button', { name: 'Workshop PC' }).click();
+  await page.getByRole('region', { name: 'Latest runs' }).getByRole('button', { name: 'alpha.nvim' }).first().click();
+  await expect(page.getByRole('heading', { name: 'alpha.nvim', level: 1 })).toBeVisible();
+});
+
+test('the page of a repository says on which machines it ran and leads to them', async ({ page }) => {
+  const asked = await pool(page);
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'alpha.nvim' }).click();
+  await expect(page.getByRole('heading', { name: 'Ran on' })).toBeVisible();
+  await expect.poll(() => asked).toEqual(['?days=30', '/runs?repo=alpha.nvim']);
+  await page.getByRole('combobox', { name: /^Machine/ }).selectOption('Old tower');
+  await expect.poll(() => asked.at(-1)).toBe('/runs?machine=tower&repo=alpha.nvim');
+  await expect(page.getByRole('rowheader', { name: 'Old tower' })).toHaveCount(6);
+  await everyWay(page, 'machines-repo');
+  await page.getByRole('button', { name: 'Old tower' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Old tower', level: 1 })).toBeVisible();
+});
+
+test('runs that cannot be read are said in a sentence, and the figures stay', async ({ page }) => {
+  await pool(page, (asked) => (asked.startsWith('/runs') ? { kind: 'hub.machine-runs', status: 'timeout', runs: [], next: null } : undefined));
+  await open(page);
+  await page.getByRole('button', { name: 'Workshop PC' }).click();
+  await expect(page.getByRole('alert')).toContainText('The runs did not come in time.');
+  await expect(page.getByRole('heading', { name: 'Day by day' })).toBeVisible();
 });

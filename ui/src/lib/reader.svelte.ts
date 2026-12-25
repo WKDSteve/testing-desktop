@@ -6,7 +6,9 @@
 import type { PaletteItem } from 'appkit-ui/palette';
 import type { Fleet, RepoDoc } from './contract';
 import type { Guards, Released } from './guard';
+import { DEFAULT_PERIOD, type Period } from './machineHistory';
 import { machinesFrom, type MachinesView } from './machines';
+import { RunList } from './runList.svelte';
 import { findingsOf, type Finding } from './model';
 import { ApiError, type About, type TestingSource } from './source';
 
@@ -55,6 +57,14 @@ export class Reader {
   /** The machines could not be asked of the hub at all (no answer, no session); the hub's own words are in `machines`. */
   machinesFailure = $state<string | null>(null);
   protected machinesAbort: AbortController | null = null;
+  /** The period the page asks for; the one of the figures it shows is `machines.days`. */
+  machinesPeriod = $state<Period>(DEFAULT_PERIOD);
+  /** The machines themselves are being asked now (the button), which takes seconds. */
+  machinesAsking = $state(false);
+  /** How often the machines were asked with success: a list of runs is read again then, not at every read of the figures. */
+  machinesAsked = $state(0);
+  /** The machine whose page is open, by its id; `null`: the overview of all. */
+  machineOpen = $state<string | null>(null);
 
   /** The runner guard of the repositories (the page on the hub only); `null`: nothing to show, the views leave it out. */
   guards = $state<Guards | null>(null);
@@ -63,6 +73,7 @@ export class Reader {
   about = $state<About | null>(null);
   paletteOpen = $state(false);
 
+  private machinesReading: Period | null = null;
   protected stopped = false;
   protected reading: Promise<void> | null = null;
   protected repoAbort: AbortController | null = null;
@@ -87,6 +98,7 @@ export class Reader {
   /** Show the machines of the pool and read them; reading is a request the hub answers within a time limit. */
   showMachines(): void {
     this.machinesView = true;
+    this.machineOpen = null;
     this.stepView = false;
     this.releaseView = false;
     this.paletteOpen = false;
@@ -96,20 +108,50 @@ export class Reader {
   /** Leave the machines for the fleet or the open repository. */
   hideMachines(): void {
     this.machinesView = false;
+    this.machineOpen = null;
   }
 
-  /** Read the machines; a read under way is replaced, an older answer never counts. What was read stays on a failure. */
-  async readMachines(): Promise<void> {
+  /** The page of one machine, from the overview or from a repository. */
+  showMachine(id: string): void {
+    if (!this.machinesView) this.showMachines();
+    this.machineOpen = id;
+  }
+
+  /** The figures over another period. */
+  setPeriod(period: Period): void {
+    this.machinesPeriod = period;
+    void this.readMachines();
+  }
+
+  /** A list of single runs, for a view that shows one. */
+  machineRunList(): RunList {
+    return new RunList((ask, signal) => this.source.machineRuns?.(ask, signal) ?? Promise.resolve(null), messageOf);
+  }
+
+  /**
+   * Read the machines; a read under way is replaced, an older answer never counts. What was read stays on a failure.
+   * `refresh` has the machines asked, and no plain read of the same period (the focus of the window) takes its place.
+   */
+  async readMachines(refresh = false): Promise<void> {
     const ask = this.source.machines;
     if (!ask) return;
+    const days = this.machinesPeriod;
+    if (!refresh && this.machinesAsking && this.machinesReading === days) return;
+    this.machinesReading = days;
+    this.machinesAsking = refresh;
     this.machinesAbort?.abort();
     const abort = new AbortController();
     this.machinesAbort = abort;
     this.machinesBusy = true;
     try {
-      const doc = await ask.call(this.source, abort.signal);
+      const doc = await ask.call(this.source, refresh ? { days, refresh } : { days }, abort.signal);
       if (abort.signal.aborted || !this.live) return;
-      this.machines = machinesFrom(doc);
+      const next = machinesFrom(doc);
+      const held = this.machines;
+      // The hub holds a list per period: a period it never read gives none, and the page keeps the one it shows.
+      const lost = next.status !== 'ok' && next.fetched === null && held !== null && held.fetched !== null;
+      this.machines = lost ? { ...held, status: next.status, stale: true } : next;
+      if (refresh && next.status === 'ok') this.machinesAsked += 1;
       this.machinesFailure = null;
     } catch (error) {
       if (abort.signal.aborted || !this.live) return;
@@ -117,6 +159,7 @@ export class Reader {
     } finally {
       if (this.machinesAbort === abort) {
         this.machinesBusy = false;
+        this.machinesAsking = false;
         this.machinesAbort = null;
       }
     }
@@ -268,7 +311,7 @@ export class Reader {
     this.sheetsFailure = null;
     this.stepView = false;
     this.releaseView = false;
-    this.machinesView = false;
+    this.hideMachines();
   }
 
   openPalette(): void {

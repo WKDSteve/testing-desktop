@@ -5,8 +5,9 @@
   // hub answers within a time limit, with a word when it cannot, or with the list of before marked as old.
   import { getFormats } from '../lib/format';
   import type { Key } from '../lib/i18n';
-  import { busyTime, greenPercent, isOccupied, poolSummary, verdictTone, type Machine, type MachineState } from '../lib/machines';
+  import { busyTime, greenPercent, hasHistory, isOccupied, poolSummary, verdictTone, type Machine, type MachineState } from '../lib/machines';
   import type { Reader } from '../lib/reader.svelte';
+  import { lengthOf } from '../lib/runWords';
   import Tone from './Tone.svelte';
 
   let {
@@ -26,12 +27,6 @@
 
   const time = (seconds: number): string => formats().momentOfSeconds(seconds);
 
-  /** The length of a run as a person says it: seconds below a minute, else minutes and seconds. */
-  function length(seconds: number): string {
-    const whole = Math.round(seconds);
-    return whole < 60 ? t('machines.seconds', { n: whole }) : t('machines.minutes', { m: Math.floor(whole / 60), s: whole % 60 });
-  }
-
   function busy(m: Machine): string {
     const s = m.stats?.busySeconds;
     if (s === null || s === undefined) return '–';
@@ -47,6 +42,16 @@
   const statusKey = (word: string): Key => `machines.status.${word}` as Key;
 </script>
 
+{#if view && hasHistory(view)}
+  <!-- a chunk of its own: loaded when there is a history to show, not parsed at every start -->
+  {#await import('./MachineBoard.svelte')}
+    <p class="muted" role="status">{t('machines.loading')}</p>
+  {:then board}
+    <board.default {app} {view} {t} />
+  {:catch error}
+    <p class="problem" role="alert">{t('machines.read_failed', { message: String(error) })}</p>
+  {/await}
+{:else}
 <section aria-labelledby="machines-heading" aria-busy={app.machinesBusy}>
   <div class="head">
     <h1 id="machines-heading">{t('machines.heading')}</h1>
@@ -115,7 +120,7 @@
                     <li>
                       <Tone tone={verdictTone(r.verdict)} label={r.verdict} />
                       <span class="muted small" translate="no">{[r.repo, r.sha].filter(Boolean).join(' ')}</span>
-                      {#if r.durationS !== null}<span class="muted small">· {length(r.durationS)}</span>{/if}
+                      {#if r.durationS !== null}<span class="muted small">· {lengthOf(r.durationS, t)}</span>{/if}
                     </li>
                   {/each}
                 </ul>
@@ -154,6 +159,7 @@
     <p class="muted">{t('machines.empty')}</p>
   {/if}
 </section>
+{/if}
 
 <style>
   .head {

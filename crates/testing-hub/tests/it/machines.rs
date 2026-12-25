@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
-use testing_hub::machines::Machines;
+use testing_hub::machines::{Ask, Machines, RunsAsk};
 use testing_hub::sheetstep::StepProgram;
 
 const DOC: &str = r#"{ "schema": "testing-machines/1", "generated": "2026-12-23T19:00:00Z",
@@ -103,7 +103,7 @@ async fn the_hub_asks_the_fixed_command_once_and_passes_on_the_contract_only() {
         return;
     };
     let machines = Machines::new(Some(program));
-    let first = machines.answer().await;
+    let first = machines.answer(Ask::default()).await;
     assert_eq!(first["status"], "ok", "{first}");
     assert_eq!(first["stale"], false);
     assert!(first["fetched"].as_u64().is_some_and(|t| t > 1_700_000_000));
@@ -113,7 +113,7 @@ async fn the_hub_asks_the_fixed_command_once_and_passes_on_the_contract_only() {
     assert_eq!(list[1]["state"], "asleep");
     assert!(!first.to_string().contains("192.0.2.10"), "{first}");
     // A second page within the fresh time does not start the engine again.
-    let second = machines.answer().await;
+    let second = machines.answer(Ask::default()).await;
     assert_eq!(second["fetched"], first["fetched"]);
     assert_eq!(fixture.asked(), ["machines --json"]);
 }
@@ -125,7 +125,7 @@ async fn an_engine_without_the_command_is_told_in_a_word() {
         return;
     };
     fixture.mode("old");
-    let answer = Machines::new(Some(program)).answer().await;
+    let answer = Machines::new(Some(program)).answer(Ask::default()).await;
     assert_eq!(answer["status"], "unsupported", "{answer}");
     assert_eq!(answer["machines"], Value::Array(vec![]));
     assert!(answer["fetched"].is_null());
@@ -138,7 +138,7 @@ async fn a_command_that_fails_by_itself_is_not_told_as_an_old_engine() {
         return;
     };
     fixture.mode("broken");
-    let answer = Machines::new(Some(program)).answer().await;
+    let answer = Machines::new(Some(program)).answer(Ask::default()).await;
     assert_eq!(answer["status"], "failed", "{answer}");
     assert!(!answer.to_string().contains("boom"), "{answer}");
 }
@@ -152,14 +152,101 @@ async fn a_slow_engine_does_not_hold_the_page_and_the_old_list_comes_back_stale(
     // fresh time zero: every ask reads again
     let machines =
         Machines::new(Some(program)).with_times(Duration::from_secs(6), Duration::from_millis(0));
-    let good = machines.answer().await;
+    let good = machines.answer(Ask::default()).await;
     assert_eq!(good["status"], "ok", "{good}");
     fixture.mode("slow");
     let began = std::time::Instant::now();
-    let late = machines.answer().await;
+    let late = machines.answer(Ask::default()).await;
     assert!(began.elapsed() < Duration::from_secs(20), "the page waited");
     assert_eq!(late["status"], "timeout", "{late}");
     assert_eq!(late["stale"], true);
     assert_eq!(late["fetched"], good["fetched"]);
     assert_eq!(late["machines"].as_array().map(Vec::len), Some(2));
+}
+
+const HISTORY: &str = r#"{ "schema": "testing-machines/1", "tz": "+01:00", "machines": [ { "id": "box1", "state": "asleep",
+  "history": { "since": "2026-01-02", "totals": { "runs": 3, "busy_s": 60 }, "days": [ { "day": "2026-01-10", "runs": 3 } ] } } ] }"#;
+
+fn month() -> Ask {
+    Ask::from_query(Some("days=30")).unwrap()
+}
+
+#[tokio::test]
+async fn a_period_asks_for_the_history_and_only_the_button_asks_the_machines() {
+    let fixture = Fixture::new();
+    let Some(program) = fixture.program_or_skip() else {
+        return;
+    };
+    std::fs::write(fixture.dir.join("history.json"), HISTORY).unwrap();
+    let machines = Machines::new(Some(program));
+    let first = machines.answer(month()).await;
+    assert_eq!(first["days"], 30, "{first}");
+    assert_eq!(first["tz"], "+01:00");
+    assert_eq!(first["machines"][0]["history"]["totals"]["runs"], 3);
+    // Another period, and none, are lists of their own; the same one is held.
+    machines.answer(month()).await;
+    let plain = machines.answer(Ask::default()).await;
+    assert!(plain.get("days").is_none(), "{plain}");
+    assert!(plain["machines"][0].get("history").is_none(), "{plain}");
+    let fresh = machines
+        .answer(Ask::from_query(Some("days=30&refresh=1")).unwrap())
+        .await;
+    assert_eq!(fresh["status"], "ok", "{fresh}");
+    assert_eq!(
+        fixture.asked(),
+        [
+            "machines --json --history=30",
+            "machines --json",
+            "machines --json --history=30 --refresh"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_engine_without_a_history_gives_the_list_as_before() {
+    let fixture = Fixture::new();
+    let Some(program) = fixture.program_or_skip() else {
+        return;
+    };
+    // no history.json: the stand-in refuses `--history`, as the engine of before does
+    let machines = Machines::new(Some(program));
+    let answer = machines.answer(month()).await;
+    assert_eq!(answer["status"], "ok", "{answer}");
+    assert_eq!(answer["machines"][0]["stats"]["runs_7d"], 12);
+    assert!(answer["machines"][0].get("history").is_none());
+    assert_eq!(
+        fixture.asked(),
+        ["machines --json --history=30", "machines --json"]
+    );
+    // the single runs are told as not supported, in the same way
+    let runs = machines
+        .runs(&RunsAsk::from_query(Some("machine=box1")).unwrap())
+        .await;
+    assert_eq!(runs["status"], "unsupported", "{runs}");
+}
+
+#[tokio::test]
+async fn the_runs_are_a_page_with_the_cursor_of_the_next() {
+    let fixture = Fixture::new();
+    let Some(program) = fixture.program_or_skip() else {
+        return;
+    };
+    std::fs::write(
+        fixture.dir.join("runs.json"),
+        r#"{ "schema": "testing-machine-runs/1", "runs": [ { "machine": "box1", "at": "2026-01-10T11:02:00Z", "kind": "ci",
+          "repo": "x.nvim", "verdict": "green", "duration_s": 5, "cwd": "/home/x" } ], "next": "2-b" }"#,
+    )
+    .unwrap();
+    let machines = Machines::new(Some(program));
+    let ask = RunsAsk::from_query(Some("repo=x.nvim&day=2026-01-10&cursor=1-a")).unwrap();
+    let page = machines.runs(&ask).await;
+    assert_eq!(page["kind"], "hub.machine-runs");
+    assert_eq!(page["status"], "ok", "{page}");
+    assert_eq!(page["next"], "2-b");
+    assert_eq!(page["runs"][0]["machine"], "box1");
+    assert!(!page.to_string().contains("/home/x"), "{page}");
+    assert_eq!(
+        fixture.asked(),
+        ["machines runs --json --limit=50 --repo=x.nvim --day=2026-01-10 --cursor=1-a"]
+    );
 }

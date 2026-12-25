@@ -37,7 +37,7 @@ async function started(answers: (() => Response)[]): Promise<{ app: App; asked: 
     if (path === '/api/testing/events') return new Promise<Response>(() => {});
     if (path === '/api/testing/hello') return json({ instance: 'i', version: '0', engine: { ready: true, problem: null } });
     if (path === '/api/testing/fleet') return json(fleetJson);
-    if (path === '/api/testing/machines') {
+    if (path.startsWith('/api/testing/machines')) {
       asked.push(path);
       const next = answers.shift();
       return next ? next() : json({ error: { code: 'nope', message: 'nope' } }, 404);
@@ -56,7 +56,7 @@ describe('the machines on the page', () => {
     app.showMachines();
     await vi.waitFor(() => expect(app.machines).not.toBeNull());
     expect(app.machinesView).toBe(true);
-    expect(asked).toEqual(['/api/testing/machines']);
+    expect(asked).toEqual(['/api/testing/machines?days=30']);
     expect(app.machines?.status).toBe('ok');
     expect(app.machines?.machines[0]?.id).toBe('box1');
     app.stop();
@@ -88,6 +88,78 @@ describe('the machines on the page', () => {
     app.showMachines();
     app.close();
     expect(app.machinesView).toBe(false);
+    app.stop();
+  });
+
+  const month = { ...good, days: 30, tz: '+01:00', machines: [{ id: 'box1', state: 'online', history: { totals: { runs: 3 } } }] };
+
+  it('asks for another period, and keeps the figures it has when the hub never read that one', async () => {
+    const { app, asked } = await started([() => json(month), () => json({ ...good, status: 'timeout', stale: false, fetched: null, machines: [], days: 90 })]);
+    await app.readMachines();
+    app.setPeriod(90);
+    await vi.waitFor(() => expect(app.machines?.status).toBe('timeout'));
+    expect(asked).toEqual(['/api/testing/machines?days=30', '/api/testing/machines?days=90']);
+    // the figures are said to be of the period they are of
+    expect(app.machines).toMatchObject({ stale: true, days: 30, fetched: good.fetched });
+    expect(app.machines?.machines[0]?.history?.totals.runs).toBe(3);
+    app.stop();
+  });
+
+  it('asks the machines themselves only on demand, and a focus of the window does not take its place', async () => {
+    const { app, asked } = await started([() => json(month), () => json(month), () => json(month)]);
+    app.showMachines();
+    await vi.waitFor(() => expect(app.machines).not.toBeNull());
+    const asking = app.readMachines(true);
+    expect(app.machinesAsking).toBe(true);
+    await app.readMachines();
+    await asking;
+    expect(app.machinesAsking).toBe(false);
+    expect(asked).toEqual(['/api/testing/machines?days=30', '/api/testing/machines?days=30&refresh=1']);
+    app.stop();
+  });
+
+  it('opens the page of a machine from anywhere, and the tab always starts with all of them', async () => {
+    const { app } = await started([() => json(month), () => json(month), () => json(month)]);
+    app.showMachine('box1');
+    expect([app.machinesView, app.machineOpen]).toEqual([true, 'box1']);
+    app.showMachines();
+    expect(app.machineOpen).toBeNull();
+    app.showMachine('box1');
+    app.close();
+    expect([app.machinesView, app.machineOpen]).toEqual([false, null]);
+    app.stop();
+  });
+});
+
+describe('a list of runs', () => {
+  const page = (repo: string, next: string | null) => ({ kind: 'hub.machine-runs', status: 'ok', runs: [{ kind: 'ci', repo }], next });
+
+  it('adds the next page below, with the cursor and the same question', async () => {
+    const { app, asked } = await started([() => json(page('a', '2-x')), () => json(page('b', null)), () => json({}, 502)]);
+    const list = app.machineRunList();
+    await list.ask({ machine: 'box1', day: '2026-01-10' });
+    await list.more();
+    expect(list.runs.map((r) => r.repo)).toEqual(['a', 'b']);
+    await list.more();
+    expect(asked).toEqual(['/api/testing/machines/runs?machine=box1&day=2026-01-10', '/api/testing/machines/runs?machine=box1&day=2026-01-10&cursor=2-x']);
+    // another question: the old rows are gone at once, a failure is said
+    await list.ask({ repo: 'x.nvim' });
+    expect(list.runs).toEqual([]);
+    expect(list.failure).not.toBeNull();
+    app.stop();
+  });
+
+  it('never shows the answer to an older question', async () => {
+    let release: (r: Response) => void = () => {};
+    const slow = new Promise<Response>((r) => (release = r));
+    const { app } = await started([() => slow as unknown as Response, () => json(page('new', null))]);
+    const list = app.machineRunList();
+    const first = list.ask({ machine: 'box1' });
+    await list.ask({ machine: 'box2' });
+    release(json(page('old', null)));
+    await first;
+    expect(list.runs.map((r) => r.repo)).toEqual(['new']);
+    expect(list.busy).toBe(false);
     app.stop();
   });
 });

@@ -326,7 +326,7 @@
   {:else}
     <header class="bar">
       {#if reader?.machinesView}
-        <button type="button" class="icon" onclick={() => reader?.hideMachines()} aria-label={t('mobile.back')}>←</button>
+        <button type="button" class="icon" onclick={() => (reader?.machineOpen ? (reader.machineOpen = null) : reader?.hideMachines())} aria-label={t('mobile.back')}>←</button>
       {:else if reader?.openKey}
         <button type="button" class="icon" onclick={() => reader?.close()} aria-label={t('mobile.back')}>←</button>
       {/if}

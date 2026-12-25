@@ -1,6 +1,6 @@
 // The machines of the pool as the page holds them: a document of the hub folded without trusting its shape.
 import { describe, expect, it } from 'vitest';
-import { busyTime, greenPercent, isOccupied, machinesFrom, poolSummary, verdictTone } from './machines';
+import { busyTime, greenPercent, hasHistory, isOccupied, labelOf, machinesFrom, poolNow, poolSummary, verdictTone } from './machines';
 
 const doc = {
   kind: 'hub.machines',
@@ -101,5 +101,38 @@ describe('the figures of a machine', () => {
 
   it('sums the pool', () => {
     expect(poolSummary(machinesFrom(doc).machines)).toEqual({ total: 2, online: 1, runs: 12 });
+  });
+});
+
+describe('the machines with a history', () => {
+  const doc = {
+    kind: 'hub.machines',
+    status: 'ok',
+    days: 30,
+    tz: '+01:00',
+    machines: [
+      { id: 'a', label: 'Tower', state: 'online', history: { totals: { runs: 2 } } },
+      { id: 'b', state: 'online', current: { what: 'busy' } },
+      { id: 'c', state: 'offline', current: { what: 'ci' } },
+    ],
+    former: [{ id: 'a' }, { id: 'old', label: 'Cellar', history: {} }],
+    unknown: { totals: { runs: 1 } },
+  };
+
+  it('knows the period, the machines that are gone and the runs without one', () => {
+    const view = machinesFrom(doc);
+    expect(hasHistory(view)).toBe(true);
+    expect(view.former.map((m) => m.id)).toEqual(['old']);
+    expect(view.unknown?.totals.runs).toBe(1);
+    expect([labelOf(view, 'a'), labelOf(view, 'old'), labelOf(view, 'x'), labelOf(null, 'a')]).toEqual(['Tower', 'Cellar', 'x', 'a']);
+  });
+
+  it('counts a machine that does not answer as away, whatever it did before', () => {
+    expect(poolNow(machinesFrom(doc).machines)).toEqual({ free: 1, busy: 1, away: 1 });
+  });
+
+  it('has no history from an engine that keeps none, also when the hub was asked for one', () => {
+    expect(hasHistory(machinesFrom({ kind: 'hub.machines', status: 'ok', days: 30, machines: [{ id: 'a' }], unknown: null }))).toBe(false);
+    expect(hasHistory(machinesFrom({ kind: 'hub.machines', status: 'ok', machines: [{ id: 'a', history: {} }] }))).toBe(false);
   });
 });

@@ -245,6 +245,13 @@ async fn a_phone_reads_reruns_and_runs_a_tasks_sheets_only_confirmed_and_never_s
         let r = get(&server, &route(name), Some(&token)).await;
         assert_eq!(r.status, 200, "{name}: {r:?}");
     }
+    let r = get(
+        &server,
+        &format!("{}?machine=box1", route("machines/runs")),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
     // Never: a stepped run of a sheet (it runs code), its commands, the event stream.
     for (method, name) in [
         ("POST", "sheet-step/start"),

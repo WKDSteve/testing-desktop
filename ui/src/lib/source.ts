@@ -49,8 +49,26 @@ export interface TestingSource {
   finding?(key: string, signal?: AbortSignal): Promise<FindingsDoc>;
   /** The names of the test sheets of a repository (its `TESTS/sheets`); only with the capability `step`. */
   sheets?(key: string, signal?: AbortSignal): Promise<string[]>;
-  /** The machines of the pool as the hub answers (`lib/machines.ts` folds it); only with the capability `machines`. */
-  machines?(signal?: AbortSignal): Promise<unknown>;
+  /**
+   * The machines of the pool as the hub answers (`lib/machines.ts` folds it), with what ran on them in the last `days`;
+   * `refresh` asks the machines themselves (it wakes none). Only with the capability `machines`.
+   */
+  machines?(ask: MachinesAsked, signal?: AbortSignal): Promise<unknown>;
+  /** A page of the single runs of a machine or of a repository; only with the capability `machines`. */
+  machineRuns?(ask: RunsAsked, signal?: AbortSignal): Promise<unknown>;
+}
+
+export interface MachinesAsked {
+  days: number;
+  refresh?: boolean;
+}
+
+/** `machine` or `repo` is there, or both. */
+export interface RunsAsked {
+  machine?: string;
+  repo?: string;
+  day?: string;
+  cursor?: string;
 }
 
 /**
@@ -121,8 +139,13 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
   }
 
   /** The machines of the pool: the hub asks the engine, within a time limit, and answers with a word when it cannot. */
-  machines(signal?: AbortSignal): Promise<unknown> {
-    return this.json<unknown>(this.route('machines'), signal ? { signal } : undefined);
+  machines(ask: MachinesAsked, signal?: AbortSignal): Promise<unknown> {
+    return this.json<unknown>(`${this.route('machines')}?days=${ask.days}${ask.refresh ? '&refresh=1' : ''}`, signal ? { signal } : undefined);
+  }
+
+  machineRuns(ask: RunsAsked, signal?: AbortSignal): Promise<unknown> {
+    const parts = (['machine', 'repo', 'day', 'cursor'] as const).flatMap((k) => (ask[k] === undefined ? [] : [`${k}=${encodeURIComponent(ask[k])}`]));
+    return this.json<unknown>(`${this.route('machines/runs')}?${parts.join('&')}`, signal ? { signal } : undefined);
   }
 
   /** Where the stepped run of the hub stands: its state document (`lib/step.ts` folds it). */

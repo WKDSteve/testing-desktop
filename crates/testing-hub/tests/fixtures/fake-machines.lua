@@ -7,6 +7,9 @@
 --   old      an engine without the command: its usage on stderr, nothing on stdout, exit 2
 --   broken   the command fails on its own (a Lua error): a line on stderr, nothing on stdout, exit 1
 --   slow     nothing for a minute (the hub gives up and ends it)
+--
+-- `--history` is answered from `history.json` and `machines runs` from `runs.json`; without the file it is an engine
+-- that does not know them (usage on stderr, exit 2).
 
 -- luacheck: globals vim
 
@@ -36,7 +39,19 @@ if mode == "slow" then
   vim.uv.sleep(60000)
 end
 
-local d = assert(io.open(dir .. "/doc.json", "r"))
+-- An engine of before the history refuses what it does not know; one with it has the document in a file of its own.
+local name = "doc.json"
+local line = table.concat(argv, " ")
+if line:find("machines runs", 1, true) then
+  name = "runs.json"
+elseif line:find("--history", 1, true) then
+  name = "history.json"
+end
+local d = io.open(dir .. "/" .. name, "r")
+if not d then
+  io.stderr:write("testing machines: unknown argument\nusage: testing machines [--json]\n")
+  os.exit(2)
+end
 local text = d:read("a")
 d:close()
 io.stdout:write((text:gsub("%s*\n%s*", " ")), "\n")

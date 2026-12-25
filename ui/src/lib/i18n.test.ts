@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DICTIONARIES, langOf, textsOf } from './i18n';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
+import { MACHINES_DICTIONARIES } from './i18n-machines';
 import { MOBILE_DICTIONARIES } from './i18n-mobile';
 import { WEB_DICTIONARIES } from './i18n-web';
 
@@ -17,6 +18,7 @@ describe('the words of the page', () => {
   const all = [
     ['the page', DICTIONARIES],
     ['the editor', EDITOR_DICTIONARIES],
+    ['the machines', MACHINES_DICTIONARIES],
     ['the web variant', WEB_DICTIONARIES],
     ['the phone', MOBILE_DICTIONARIES],
   ] as const;
@@ -44,6 +46,14 @@ describe('the words of the page', () => {
     // importing i18n-editor.ts (this test does) added them
     expect(textsOf('de')('editor.run.run')).toBe(EDITOR_DICTIONARIES.de['editor.run.run']);
     expect(textsOf('en')('editor.steps.caption', { n: 2 })).toBe('Steps (2)');
+  });
+
+  it('keeps the words of what ran on the machines apart from the start of the page', () => {
+    const page = Object.keys(DICTIONARIES.en);
+    const own = Object.keys(MACHINES_DICTIONARIES.en);
+    expect(own.length).toBeGreaterThan(50);
+    expect(own.filter((k) => page.includes(k))).toEqual([]);
+    expect(textsOf('de')('machines.free')).toBe(MACHINES_DICTIONARIES.de['machines.free']);
   });
 
   it('keeps the words of the web variant and of the phone out of the page of the hub', () => {
@@ -81,6 +91,7 @@ describe('the words of the page', () => {
     const imports = [...source.matchAll(/^import .*i18n-\w+.*$/gm)].map((m) => m[0]);
     expect(imports).toEqual([
       "import type { EditorKey } from './i18n-editor';",
+      "import type { MachinesKey } from './i18n-machines';",
       "import type { MobileKey } from './i18n-mobile';",
       "import type { WebKey } from './i18n-web';",
     ]);

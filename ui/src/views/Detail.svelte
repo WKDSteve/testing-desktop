@@ -212,6 +212,13 @@
       <MetricsView metrics={doc.metrics} {t} />
     {/if}
 
+    {#if app.hasMachines}
+      <!-- a chunk of its own; without it the page of the repository says what it always said -->
+      {#await import('./RanOn.svelte') then view}
+        {#key doc.repo.name}<view.default {app} repo={doc.repo.name} {t} />{/key}
+      {/await}
+    {/if}
+
     {#if guard}
       <h2>{t('col.guard')}</h2>
       <p><strong>{t(guardWord(guard))}</strong>. {t(guardTip(guard))}</p>

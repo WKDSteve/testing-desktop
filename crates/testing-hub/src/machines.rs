@@ -1,10 +1,15 @@
 //! The machines of the pool (`machines` route): which computers take runs of testing.nvim, whether they are awake,
-//! what runs on them and how much they got done in the last seven days. Nothing of it is the hub's own: the hub
-//! starts the engine's `testing machines --json` as a child and reads its one document of `testing-machines/1`.
+//! what runs on them and how much they got done, and the single runs of a machine or a repository (`machines/runs`).
+//! Nothing of it is the hub's own: the hub starts the engine's `testing machines --json` as a child and reads its one
+//! document of `testing-machines/1` (`testing machines runs --json`: `testing-machine-runs/1`).
 //!
-//! * read only and never a trigger: the argv is fixed (`machines --json`), a request names nothing. A phone reaches
-//!   the route at the level `read` (`phone::DEVICE_ROUTES`). The engine never wakes a sleeping machine for a read, and
-//!   the hub opens no listener and no connection of its own: it asks the engine, which knows the way;
+//! * read only and never a trigger. What a request may say is a closed form: for `machines` one of the periods
+//!   ([`PERIODS`]) and whether the machines are to be asked (`refresh=1`), for `machines/runs` an id, the name of a
+//!   repository, a day and a cursor, each checked and handed over as the value of one `--name=value`. A phone reaches
+//!   both at the level `read` (`phone::DEVICE_ROUTES`). The engine never wakes a sleeping machine for a read, and the
+//!   hub opens no listener and no connection of its own: it asks the engine, which knows the way;
+//! * without `days` the answer is the one of before the history: a phone app that is older asks like that. An engine
+//!   that does not know `--history` is asked again without it, and the page shows the list without a history;
 //! * the page is never held up: the command has a time limit ([`LIMIT`]), a good answer is kept for a short while
 //!   ([`FRESH`]) and a page that comes within that time gets it without a new start. When the engine fails after one
 //!   good answer, the page gets that answer again, marked `stale`, with the time it was read;
@@ -14,14 +19,16 @@
 //! The answer is `{ "schema": 1, "kind": "hub.machines", "status", "fetched", "stale", "machines": [...] }`.
 //! `status` is `ok`, or why there is no list: `unsupported` (an engine without the command), `timeout`,
 //! `unavailable` (no engine) or `failed` (it gave no document). `fetched` is when the held list was read, in seconds
-//! since 1970; the page shows it as a time of day.
+//! since 1970; the page shows it as a time of day. Asked with `days`, it has `days`, and from an engine with a history
+//! `tz`, `former` (machines that are no longer in the list) and `unknown` (runs that name no machine).
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use appkit_core::child::{self, Environment, Leftovers, ProcError, Run, Start};
-use appkit_hub::{json_response, no_query};
+use appkit_hub::{error_body, json_response, parse_query};
 use axum::extract::{RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -37,6 +44,19 @@ pub const SCHEMA: &str = "testing-machines/1";
 /// must not wait for it (less than the 30 seconds the hub gives a request).
 pub const LIMIT: Duration = Duration::from_secs(8);
 
+/// The same when the machines themselves are asked (`refresh=1`): the engine gives each 3 s to connect and 8 s to
+/// answer, side by side, and the link of a phone gives up after 15 s.
+pub const REFRESH_LIMIT: Duration = Duration::from_secs(13);
+
+/// The contract of a page of runs.
+pub const RUNS_SCHEMA: &str = "testing-machine-runs/1";
+
+/// The periods a page may ask for, in days with today.
+pub const PERIODS: [u16; 4] = [1, 7, 30, 90];
+
+/// The runs of one page.
+const RUNS_PER_PAGE: usize = 50;
+
 /// How long an answer is good for a page that asks again (a reload, a second window, a phone).
 pub const FRESH: Duration = Duration::from_secs(15);
 
@@ -44,6 +64,9 @@ pub const FRESH: Duration = Duration::from_secs(15);
 const MAX_MACHINES: usize = 32;
 const MAX_LAST: usize = 10;
 const MAX_CAPABILITIES: usize = 16;
+/// The most repositories of a history, and the most words and sources beside it.
+const MAX_REPOS: usize = 100;
+const MAX_WORDS: usize = 8;
 /// The longest text of a field.
 const MAX_TEXT: usize = 80;
 /// The largest document: far more than a pool of a few machines writes.
@@ -81,19 +104,152 @@ impl Problem {
 struct Held {
     at: Instant,
     unix: u64,
-    machines: Vec<Value>,
+    list: Listed,
 }
 
-/// The ask of the machines: the program of the engine, the one list that is held, and the one command at a time.
+/// The document of the engine, cut to the contract.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Listed {
+    machines: Vec<Value>,
+    former: Vec<Value>,
+    unknown: Option<Value>,
+    tz: Option<String>,
+}
+
+/// What a page asks of the list: the period of the history (`None`: no history, as before there was one), and whether
+/// the machines are to be asked now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Ask {
+    pub days: Option<u16>,
+    pub refresh: bool,
+}
+
+/// What a page asks of the runs: a machine or a repository, or both; each value was checked ([`RunsAsk::from_query`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunsAsk {
+    machine: Option<String>,
+    repo: Option<String>,
+    day: Option<String>,
+    cursor: Option<String>,
+}
+
+/// A name that is the value of one argument: letters, digits, `.`, `_` and `-`, not longer than a text of the page.
+fn is_name(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_TEXT
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// `YYYY-MM-DD` in digits; whether there is such a day is the engine's to say.
+fn is_day(value: &str) -> bool {
+    value.len() == 10
+        && value.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+}
+
+impl Ask {
+    /// From a query: `days` is one of [`PERIODS`], `refresh` is `1` and only beside `days`.
+    ///
+    /// # Errors
+    /// What is wrong with the query, in words.
+    pub fn from_query(query: Option<&str>) -> Result<Self, &'static str> {
+        let q = parse_query(query, &["days", "refresh"])?;
+        let days = match q.get("days") {
+            None => None,
+            Some(text) => Some(
+                PERIODS
+                    .into_iter()
+                    .find(|d| d.to_string() == *text)
+                    .ok_or("not a period of the page")?,
+            ),
+        };
+        let refresh = match q.get("refresh").map(String::as_str) {
+            None => false,
+            Some("1") if days.is_some() => true,
+            Some(_) => return Err("refresh is 1 and stands beside days"),
+        };
+        Ok(Self { days, refresh })
+    }
+
+    fn args(self) -> Vec<OsString> {
+        let mut args = Machines::args();
+        if let Some(days) = self.days {
+            args.push(format!("--history={days}").into());
+        }
+        if self.refresh {
+            args.push("--refresh".into());
+        }
+        args
+    }
+}
+
+impl RunsAsk {
+    /// From a query: `machine` or `repo` must be there.
+    ///
+    /// # Errors
+    /// What is wrong with the query, in words.
+    pub fn from_query(query: Option<&str>) -> Result<Self, &'static str> {
+        let mut q = parse_query(query, &["machine", "repo", "day", "cursor"])?;
+        let ask = Self {
+            machine: q.remove("machine"),
+            repo: q.remove("repo"),
+            day: q.remove("day"),
+            cursor: q.remove("cursor"),
+        };
+        if ask.machine.is_none() && ask.repo.is_none() {
+            return Err("a machine or a repository is missing");
+        }
+        if [&ask.machine, &ask.repo]
+            .into_iter()
+            .flatten()
+            .any(|v| !is_name(v))
+        {
+            return Err("not the name of a machine or of a repository");
+        }
+        if ask.day.as_deref().is_some_and(|d| !is_day(d)) {
+            return Err("not a day");
+        }
+        // the engine's own word, as long as the kit lets a value be
+        if ask.cursor.as_deref().is_some_and(|c| c.contains('/')) {
+            return Err("not a cursor");
+        }
+        Ok(ask)
+    }
+
+    fn args(&self) -> Vec<OsString> {
+        let mut args: Vec<OsString> = vec!["machines".into(), "runs".into(), "--json".into()];
+        args.push(format!("--limit={RUNS_PER_PAGE}").into());
+        for (name, value) in [
+            ("machine", &self.machine),
+            ("repo", &self.repo),
+            ("day", &self.day),
+            ("cursor", &self.cursor),
+        ] {
+            if let Some(value) = value {
+                args.push(format!("--{name}={value}").into());
+            }
+        }
+        args
+    }
+}
+
+/// The ask of the machines: the program of the engine, the list that is held per period, and the one command at a time.
 pub struct Machines {
     program: Option<StepProgram>,
     cwd: std::path::PathBuf,
     limit: Duration,
     fresh: Duration,
     busy: tokio::sync::Mutex<()>,
-    held: Mutex<Option<Held>>,
+    /// The runs have a turn of their own: a page of them does not wait until the machines were asked.
+    runs_busy: tokio::sync::Mutex<()>,
+    /// By period (`None`: without a history), so at most one more than [`PERIODS`].
+    held: Mutex<HashMap<Option<u16>, Held>>,
     /// Why the last start gave no list, with when: a page that asks again within [`FRESH`] is told the same.
-    failed: Mutex<Option<(Instant, Problem)>>,
+    failed: Mutex<HashMap<Option<u16>, (Instant, Problem)>>,
 }
 
 impl Machines {
@@ -107,8 +263,9 @@ impl Machines {
             limit: LIMIT,
             fresh: FRESH,
             busy: tokio::sync::Mutex::new(()),
-            held: Mutex::new(None),
-            failed: Mutex::new(None),
+            runs_busy: tokio::sync::Mutex::new(()),
+            held: Mutex::new(HashMap::new()),
+            failed: Mutex::new(HashMap::new()),
         }
     }
 
@@ -120,77 +277,131 @@ impl Machines {
         self
     }
 
-    /// The arguments after the engine's script: fixed, nothing of a request.
+    /// The arguments after the engine's script without a history: fixed, nothing of a request.
     #[must_use]
     pub fn args() -> Vec<OsString> {
         vec!["machines".into(), "--json".into()]
     }
 
-    fn held(&self) -> Option<Held> {
+    fn held(&self, days: Option<u16>) -> Option<Held> {
         self.held
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+            .get(&days)
+            .cloned()
     }
 
-    fn recent_failure(&self) -> Option<Problem> {
+    fn recent_failure(&self, days: Option<u16>) -> Option<Problem> {
         let failed = self.failed.lock().unwrap_or_else(PoisonError::into_inner);
         failed
+            .get(&days)
             .filter(|(at, _)| at.elapsed() < self.fresh)
-            .map(|(_, p)| p)
+            .map(|(_, p)| *p)
+    }
+
+    /// What is told without a start: a list that is fresh, or why the last start gave none.
+    fn known(&self, ask: Ask) -> Option<Value> {
+        if ask.refresh {
+            return None;
+        }
+        let days = ask.days;
+        let held = self.held(days);
+        if held.as_ref().is_some_and(|h| h.at.elapsed() < self.fresh) {
+            return Some(document(held.as_ref(), None, days));
+        }
+        let problem = self.recent_failure(days)?;
+        Some(document(held.as_ref(), Some(problem), days))
     }
 
     /// The answer for a page: the held list when it is fresh, else a new read; after a failed read the held list again,
-    /// marked stale.
-    pub async fn answer(&self) -> Value {
-        if let Some(held) = self.held().filter(|h| h.at.elapsed() < self.fresh) {
-            return document(Some(&held), None);
-        }
-        if let Some(problem) = self.recent_failure() {
-            return document(self.held().as_ref(), Some(problem));
+    /// marked stale. A page that asks for the machines to be asked always starts a read.
+    pub async fn answer(&self, ask: Ask) -> Value {
+        let days = ask.days;
+        if let Some(answer) = self.known(ask) {
+            return answer;
         }
         // One command at a time: a page that comes while it runs waits for the same one.
         let _one = self.busy.lock().await;
-        if let Some(held) = self.held().filter(|h| h.at.elapsed() < self.fresh) {
-            return document(Some(&held), None);
+        if let Some(answer) = self.known(ask) {
+            return answer;
         }
-        if let Some(problem) = self.recent_failure() {
-            return document(self.held().as_ref(), Some(problem));
-        }
-        match self.ask().await {
-            Ok(machines) => {
+        match self.list(ask).await {
+            Ok(list) => {
                 let held = Held {
                     at: Instant::now(),
                     unix: SystemTime::now()
                         .duration_since(UNIX_EPOCH)
                         .map_or(0, |d| d.as_secs()),
-                    machines,
+                    list,
                 };
-                *self.held.lock().unwrap_or_else(PoisonError::into_inner) = Some(held.clone());
-                *self.failed.lock().unwrap_or_else(PoisonError::into_inner) = None;
-                document(Some(&held), None)
+                let mut lists = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+                if ask.refresh {
+                    // the lists of the other periods are from before the machines were asked
+                    lists.clear();
+                }
+                lists.insert(days, held.clone());
+                drop(lists);
+                self.failed
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&days);
+                document(Some(&held), None, days)
             }
             Err(problem) => {
-                *self.failed.lock().unwrap_or_else(PoisonError::into_inner) =
-                    Some((Instant::now(), problem));
-                document(self.held().as_ref(), Some(problem))
+                if !ask.refresh {
+                    self.failed
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(days, (Instant::now(), problem));
+                }
+                document(self.held(days).as_ref(), Some(problem), days)
             }
         }
     }
 
-    async fn ask(&self) -> Result<Vec<Value>, Problem> {
+    async fn list(&self, ask: Ask) -> Result<Listed, Problem> {
+        let limit = if ask.refresh {
+            self.limit.max(REFRESH_LIMIT)
+        } else {
+            self.limit
+        };
+        match self.ask(ask.args(), limit, parse).await {
+            // an engine that lists the machines but keeps no history: the list as it always was
+            Err(Problem::Unsupported) if ask.days.is_some() => {
+                self.ask(Self::args(), self.limit, parse).await
+            }
+            other => other,
+        }
+    }
+
+    /// A page of runs, read anew each time.
+    pub async fn runs(&self, ask: &RunsAsk) -> Value {
+        let _one = self.runs_busy.lock().await;
+        let (status, (runs, next)) = match self.ask(ask.args(), self.limit, parse_runs).await {
+            Ok(page) => ("ok", page),
+            Err(problem) => (problem.word(), (Vec::new(), None)),
+        };
+        json!({ "schema": 1, "kind": "hub.machine-runs", "status": status, "runs": runs, "next": next })
+    }
+
+    async fn ask<T>(
+        &self,
+        args: Vec<OsString>,
+        limit: Duration,
+        read: fn(&[u8], Option<i32>) -> Result<T, Problem>,
+    ) -> Result<T, Problem> {
         let Some(program) = &self.program else {
             return Err(Problem::Unavailable);
         };
         let start = Start::as_given("testing-hub machines", &program.program)
             .args(&program.args)
-            .args(Self::args())
+            .args(args)
             .env(Environment::Only(program.env.clone()))
             .cwd(&self.cwd);
         let out = child::run(Run {
             start,
             stdin: Vec::new(),
-            timeout: self.limit,
+            timeout: limit,
             max_stdout: MAX_OUTPUT,
             max_stderr: MAX_STDERR,
             leftovers: Leftovers::End,
@@ -204,13 +415,13 @@ impl Machines {
             }
             ProcError::TooLarge { .. } | ProcError::Io(_) => Problem::Failed,
         })?;
-        let parsed = parse(&out.stdout, out.code);
-        if parsed == Err(Problem::Failed) {
+        let parsed = read(&out.stdout, out.code);
+        if matches!(parsed, Err(Problem::Failed)) {
             // one line for the log of the hub, never for a page
             let line = String::from_utf8_lossy(&out.stderr);
             let line = line.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
             eprintln!(
-                "machines: the engine gave no list (exit {:?}): {}",
+                "machines: the engine gave no document (exit {:?}): {}",
                 out.code,
                 line.chars().take(200).collect::<String>()
             );
@@ -219,10 +430,10 @@ impl Machines {
     }
 }
 
-/// The list in what the command printed: the document is the whole text or its last line. `Unsupported` is only the
+/// The document of `schema` in what the command printed: the whole text or its last line. `Unsupported` is only the
 /// wrong use of an engine that does not know the command: exit 2 (its usage on stderr) and nothing on stdout. Any other
 /// end without a document (a Lua error, a broken list of machines) is `Failed`.
-pub(crate) fn parse(out: &[u8], code: Option<i32>) -> Result<Vec<Value>, Problem> {
+fn document_of(out: &[u8], code: Option<i32>, schema: &str) -> Result<Value, Problem> {
     let text = std::str::from_utf8(out).map_err(|_| Problem::Failed)?;
     // One line, as the engine writes it; a document over several lines is read whole.
     let doc = serde_json::from_str::<Value>(text.trim()).or_else(|_| {
@@ -236,24 +447,145 @@ pub(crate) fn parse(out: &[u8], code: Option<i32>) -> Result<Vec<Value>, Problem
             Problem::Failed
         });
     };
-    if doc["schema"] != SCHEMA {
+    if doc["schema"] != schema {
         return Err(Problem::Failed);
     }
+    Ok(doc)
+}
+
+/// The list and what stands beside it.
+pub(crate) fn parse(out: &[u8], code: Option<i32>) -> Result<Listed, Problem> {
+    let doc = document_of(out, code, SCHEMA)?;
     let Some(list) = doc["machines"].as_array() else {
         return Err(Problem::Failed);
     };
     // An id names a machine once: a second one of the same (also after the cut to MAX_TEXT) is left out.
     let mut seen = std::collections::HashSet::new();
-    Ok(list
+    let mut read = |list: &[Value]| -> Vec<Value> {
+        list.iter()
+            .take(MAX_MACHINES)
+            .filter_map(machine)
+            .filter(|m| {
+                m["id"]
+                    .as_str()
+                    .is_some_and(|id| seen.insert(id.to_owned()))
+            })
+            .collect()
+    };
+    let machines = read(list);
+    let former = doc["former"].as_array().map(|l| read(l));
+    Ok(Listed {
+        machines,
+        former: former.unwrap_or_default(),
+        unknown: history(&doc["unknown"]),
+        tz: text(&doc["tz"]),
+    })
+}
+
+/// A page of runs: the rows with the fields of the contract, and the cursor of the next page when it is one that a
+/// request can bring back.
+pub(crate) fn parse_runs(
+    out: &[u8],
+    code: Option<i32>,
+) -> Result<(Vec<Value>, Option<String>), Problem> {
+    let doc = document_of(out, code, RUNS_SCHEMA)?;
+    let Some(list) = doc["runs"].as_array() else {
+        return Err(Problem::Failed);
+    };
+    let runs = list
         .iter()
-        .take(MAX_MACHINES)
-        .filter_map(machine)
-        .filter(|m| {
-            m["id"]
-                .as_str()
-                .is_some_and(|id| seen.insert(id.to_owned()))
+        .take(RUNS_PER_PAGE)
+        .filter_map(|r| {
+            let mut row = Map::new();
+            row.insert("kind".to_owned(), json!(text(&r["kind"])?));
+            for key in ["machine", "at", "repo", "sha", "verdict", "started_from"] {
+                put(&mut row, key, text(&r[key]).map(Value::from));
+            }
+            put(
+                &mut row,
+                "duration_s",
+                count(&r["duration_s"]).map(Value::from),
+            );
+            Some(Value::Object(row))
         })
-        .collect())
+        .collect();
+    let next = doc["next"].as_str().filter(|c| {
+        !c.is_empty()
+            && c.len() <= 128
+            && c.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    });
+    Ok((runs, next.map(str::to_owned)))
+}
+
+/// The figures of a span: how many runs, how long, and how they ended.
+fn figures(raw: &Value, out: &mut Map<String, Value>) {
+    for key in ["runs", "partial_runs", "busy_s"] {
+        put(out, key, count(&raw[key]).map(Value::from));
+    }
+    if raw["verdicts"].is_object() {
+        let mut verdicts = Map::new();
+        for key in ["green", "red", "other"] {
+            put(
+                &mut verdicts,
+                key,
+                count(&raw["verdicts"][key]).map(Value::from),
+            );
+        }
+        out.insert("verdicts".to_owned(), Value::Object(verdicts));
+    }
+}
+
+/// The rows of a list of the history, at most `most`, each named by the text of `name`.
+fn rows(raw: &Value, name: &str, most: usize, more: &[&str]) -> Vec<Value> {
+    raw.as_array()
+        .into_iter()
+        .flatten()
+        .take(most)
+        .filter_map(|r| {
+            let mut row = Map::new();
+            row.insert(name.to_owned(), json!(text(&r[name])?));
+            for key in more {
+                put(&mut row, key, text(&r[key]).map(Value::from));
+            }
+            figures(r, &mut row);
+            Some(Value::Object(row))
+        })
+        .collect()
+}
+
+/// The history of a machine with the fields of the contract; `None` when there is none.
+fn history(raw: &Value) -> Option<Value> {
+    if !raw.is_object() {
+        return None;
+    }
+    let mut out = Map::new();
+    put(&mut out, "since", text(&raw["since"]).map(Value::from));
+    let mut totals = Map::new();
+    figures(&raw["totals"], &mut totals);
+    out.insert("totals".to_owned(), Value::Object(totals));
+    // one more than the longest period: the clock of the engine may be a day ahead
+    let days = usize::from(PERIODS[PERIODS.len() - 1]) + 1;
+    out.insert(
+        "days".to_owned(),
+        Value::Array(rows(&raw["days"], "day", days, &[])),
+    );
+    out.insert(
+        "repos".to_owned(),
+        Value::Array(rows(&raw["repos"], "repo", MAX_REPOS, &["last"])),
+    );
+    let sources = rows(&raw["sources"], "what", MAX_WORDS, &["state", "at"]);
+    out.insert("sources".to_owned(), Value::Array(sources));
+    let gaps: Vec<Value> = raw["gaps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(text)
+        .take(MAX_WORDS)
+        .map(Value::from)
+        .collect();
+    out.insert("gaps".to_owned(), Value::Array(gaps));
+    Some(Value::Object(out))
 }
 
 /// A text of the contract: printable, one line, cut. `None` for what is no text or is empty.
@@ -368,43 +700,170 @@ fn machine(raw: &Value) -> Option<Value> {
             out.insert("stats".to_owned(), Value::Object(stats));
         }
     }
+    put(&mut out, "history", history(&raw["history"]));
     Some(Value::Object(out))
 }
 
-/// The document of the route: the held list (or none), and the word for why a new read gave none.
-fn document(held: Option<&Held>, problem: Option<Problem>) -> Value {
+/// The document of the route: the held list (or none), and the word for why a new read gave none. What the history adds
+/// stands only in an answer that was asked for one.
+fn document(held: Option<&Held>, problem: Option<Problem>, days: Option<u16>) -> Value {
     let status = problem.map_or("ok", Problem::word);
-    json!({
+    let mut doc = json!({
         "schema": 1,
         "kind": "hub.machines",
         "status": status,
         "stale": problem.is_some() && held.is_some(),
         "fetched": held.map(|h| h.unix),
-        "machines": held.map(|h| h.machines.clone()).unwrap_or_default(),
-    })
+        "machines": held.map(|h| h.list.machines.clone()).unwrap_or_default(),
+    });
+    if let Some(days) = days {
+        doc["days"] = json!(days);
+        if let Some(Held { list, .. }) = held {
+            doc["tz"] = json!(list.tz);
+            doc["former"] = json!(list.former);
+            doc["unknown"] = json!(list.unknown);
+        }
+    }
+    doc
 }
 
-/// `GET /api/testing/machines`: the machines of the pool. Always `200` with a document; why there is no list is in its
-/// `status`, so that the page says it in a sentence instead of an error.
+/// `GET /api/testing/machines[?days=<1|7|30|90>[&refresh=1]]`: the machines of the pool, with `days` what ran on them
+/// in that time. Always `200` with a document; why there is no list is in its `status`, so that the page says it in a
+/// sentence instead of an error. A query of another form is `400`.
 pub(crate) async fn route(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
-    if let Some(response) = no_query(query.as_deref()) {
-        return response;
+    match Ask::from_query(query.as_deref()) {
+        Ok(ask) => {
+            let body = st.rt().machines.answer(ask).await;
+            json_response(StatusCode::OK, body.to_string(), None)
+        }
+        Err(why) => error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     }
-    let body = st.rt().machines.answer().await;
-    json_response(StatusCode::OK, body.to_string(), None)
+}
+
+/// `GET /api/testing/machines/runs?machine=<id>|repo=<name>[&day=<YYYY-MM-DD>][&cursor=<c>]`: the single runs, the
+/// newest first, 50 to a page.
+pub(crate) async fn runs_route(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    match RunsAsk::from_query(query.as_deref()) {
+        Ok(ask) => {
+            let body = st.rt().machines.runs(&ask).await;
+            json_response(StatusCode::OK, body.to_string(), None)
+        }
+        Err(why) => error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn parsed(out: &[u8], code: Option<i32>) -> Result<Vec<Value>, Problem> {
+        parse(out, code).map(|l| l.machines)
+    }
+
     fn doc(text: &str) -> Result<Vec<Value>, Problem> {
-        parse(text.as_bytes(), Some(0))
+        parse(text.as_bytes(), Some(0)).map(|l| l.machines)
     }
 
     #[test]
     fn the_argv_is_fixed_and_reads_only() {
         assert_eq!(Machines::args(), ["machines", "--json"]);
+        assert_eq!(Ask::default().args(), Machines::args());
+        let month = Ask::from_query(Some("days=30&refresh=1")).unwrap();
+        assert_eq!(
+            month.args(),
+            ["machines", "--json", "--history=30", "--refresh"]
+        );
+    }
+
+    #[test]
+    fn a_query_says_only_what_the_routes_know() {
+        assert_eq!(Ask::from_query(None), Ok(Ask::default()));
+        for bad in [
+            "days=2",
+            "days=030",
+            "days=",
+            "days=-1",
+            "refresh=1",
+            "days=7&refresh=0",
+            "days=7&days=30",
+            "machine=box1",
+            "days=7%20--refresh",
+        ] {
+            assert!(Ask::from_query(Some(bad)).is_err(), "{bad}");
+        }
+        let all = RunsAsk::from_query(Some(
+            "machine=box1&repo=x.nvim&day=2026-01-10&cursor=12-a_b",
+        ));
+        assert_eq!(
+            all.unwrap().args(),
+            [
+                "machines",
+                "runs",
+                "--json",
+                "--limit=50",
+                "--machine=box1",
+                "--repo=x.nvim",
+                "--day=2026-01-10",
+                "--cursor=12-a_b"
+            ]
+        );
+        let long = format!("machine={}", "x".repeat(MAX_TEXT + 1));
+        for bad in [
+            "",
+            "day=2026-01-10",
+            "cursor=1",
+            "machine=../x",
+            "repo=a/b",
+            "machine=box1&day=today",
+            "machine=box1&day=2026-01-1",
+            "machine=box1&day=2026/01/10",
+            "machine=box1&cursor=a/b",
+            "machine=box1&limit=9000",
+            "machine=box%201",
+            "machine=box1&machine=box2",
+            long.as_str(),
+        ] {
+            assert!(RunsAsk::from_query(Some(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_history_and_the_runs_have_the_fields_of_the_contract_only() {
+        let text = r#"{"schema":"testing-machines/1","tz":"+01:00","host":"secret-host","machines":[{"id":"box1","history":{
+            "since":"2026-01-02","path":"/home/secret","totals":{"runs":3,"partial_runs":9,"busy_s":60,"verdicts":{"green":2,"red":1,"other":0,"x":"secret"}},
+            "days":[{"day":"2026-01-10","runs":3,"busy_s":60,"verdicts":{"green":2},"user":"secret"},{"runs":1}],
+            "repos":[{"repo":"x.nvim","runs":3,"last":"2026-01-10T11:02:00Z","root":"secret"}],
+            "sources":[{"what":"here","state":"read","at":"t","addr":"secret"}],"gaps":["other-accounts",7]}}],
+            "former":[{"id":"box1"},{"id":"old1","history":{"totals":{"runs":1}}}],"unknown":{"totals":{"runs":4}}}"#;
+        let list = parse(text.as_bytes(), Some(0)).expect("a list");
+        let all = format!("{list:?}");
+        assert!(!all.contains("secret"), "{all}");
+        let history = &list.machines[0]["history"];
+        assert_eq!(history["totals"]["verdicts"]["red"], 1);
+        assert_eq!(history["days"].as_array().map(Vec::len), Some(1));
+        assert_eq!(history["repos"][0]["last"], "2026-01-10T11:02:00Z");
+        assert_eq!(history["gaps"], json!(["other-accounts"]));
+        assert_eq!(list.former.len(), 1, "box1 is in the list");
+        assert_eq!(list.former[0]["id"], "old1");
+        assert_eq!(list.unknown.as_ref().unwrap()["totals"]["runs"], 4);
+        assert_eq!(list.tz.as_deref(), Some("+01:00"));
+
+        let text = r#"{"schema":"testing-machine-runs/1","runs":[{"machine":"box1","at":"t","kind":"ci-commit","repo":"x.nvim",
+            "sha":"0123","verdict":"clean","duration_s":212,"started_from":"desk","cmd":"secret","profile":"full"},{"repo":"y"}],"next":"a_b-1"}"#;
+        let (runs, next) = parse_runs(text.as_bytes(), Some(0)).expect("a page");
+        assert_eq!(
+            runs,
+            [
+                json!({"machine":"box1","at":"t","kind":"ci-commit","repo":"x.nvim","sha":"0123","verdict":"clean","duration_s":212,"started_from":"desk"})
+            ]
+        );
+        assert_eq!(next.as_deref(), Some("a_b-1"));
+        let odd = text.replace("a_b-1", "a b&c");
+        assert_eq!(parse_runs(odd.as_bytes(), Some(0)).unwrap().1, None);
+        assert_eq!(parse_runs(b"", Some(2)), Err(Problem::Unsupported));
     }
 
     #[test]
@@ -466,13 +925,13 @@ mod tests {
     #[test]
     fn only_the_wrong_use_of_an_old_engine_is_unsupported_everything_else_is_failed() {
         // an engine without the command: its usage on stderr, nothing on stdout, exit 2
-        assert_eq!(parse(b"", Some(2)), Err(Problem::Unsupported));
+        assert_eq!(parsed(b"", Some(2)), Err(Problem::Unsupported));
         // a Lua error, a crash, a broken list of machines: not "update testing.nvim"
-        assert_eq!(parse(b"", Some(1)), Err(Problem::Failed));
-        assert_eq!(parse(b"", None), Err(Problem::Failed));
-        assert_eq!(parse(b"", Some(0)), Err(Problem::Failed));
+        assert_eq!(parsed(b"", Some(1)), Err(Problem::Failed));
+        assert_eq!(parsed(b"", None), Err(Problem::Failed));
+        assert_eq!(parsed(b"", Some(0)), Err(Problem::Failed));
         assert_eq!(
-            parse(b"E5113: Lua chunk: boom\n", Some(2)),
+            parsed(b"E5113: Lua chunk: boom\n", Some(2)),
             Err(Problem::Failed)
         );
         assert_eq!(doc("usage: testing <command>\n"), Err(Problem::Failed));
@@ -506,7 +965,7 @@ mod tests {
     #[tokio::test]
     async fn without_an_engine_the_answer_says_so_in_a_word() {
         let machines = Machines::new(None);
-        let answer = machines.answer().await;
+        let answer = machines.answer(Ask::default()).await;
         assert_eq!(answer["status"], "unavailable");
         assert_eq!(answer["stale"], false);
         assert_eq!(answer["machines"], json!([]));

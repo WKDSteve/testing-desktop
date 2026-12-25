@@ -46,7 +46,7 @@ const web = defineConfig({
 // data: URL, no inline script (the CSP of the shell allows 'self' only). The dictionaries are packed (build/packWords.ts):
 // the keys of the second language are in the build once; a build only, the tests and `vite dev` read the source.
 const hub = defineConfig({
-  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-commits.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts'], parseAst)],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-commits.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts'], parseAst)],
   base: './',
   build: {
     outDir: 'dist',

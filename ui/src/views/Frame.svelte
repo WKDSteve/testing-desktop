@@ -41,7 +41,7 @@
   const shown = $derived(shownView(app));
   // The repositories whose commit waits for a release (the runner guard refused its run): counted in the bar wherever
   // one is but on the overview, which has the same count as its filter.
-  const waits = (row: View): boolean => waitsFor(app.guards, row) !== null;
+  const waits = (row: View): boolean => waitsFor(app.guards, row, app.released) !== null;
   const waiting = $derived(app.fleet ? rowsOf(app.fleet, { only: waits }).length : 0);
   function showWaiting(): void {
     app.onlyWaiting = true;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // One repository: its rows of the overview again, the link to its CI run, and its red cases with their output.
   import type { Reader } from '../lib/reader.svelte';
-  import { endedBy, guardFor, guardTip, guardWord, waitsFor } from '../lib/guard';
+  import { endedBy, guardFor, guardTip, guardWord, restartedFor, waitsFor } from '../lib/guard';
   import { isRuleId } from '../lib/handover';
   import type { Key } from '../lib/i18n';
   import { taskIntent } from '../lib/intent';
@@ -88,7 +88,8 @@
   // How the runner guard treats it: shown, never changed here. In solo mode there is nothing to release.
   const guard = $derived(guardFor(app.guards, remote?.repo));
   // The engine says outright that the guard refused this run: the commit waits, and the assistant opens at it.
-  const waits = $derived(view ? waitsFor(app.guards, view) : null);
+  const waits = $derived(view ? waitsFor(app.guards, view, app.released) : null);
+  const restarted = $derived(view ? restartedFor(view, app.released) : null);
   let fileText = $state('');
   let fileField: HTMLInputElement | undefined = $state();
   // The button stays usable until the run is on its way; a form that cannot be sent says why next to the field and
@@ -220,6 +221,9 @@
     {#if release && guard?.mode === 'solo'}
       <h2>{t('release.detail.heading')}</h2>
       <p class="muted">{t('release.detail.solo')}</p>
+    {:else if release && restarted}
+      <h2>{t('release.detail.heading')}</h2>
+      <p class="muted" data-restarted>{t('waits.restarted_tip')}</p>
     {:else if release}
       <h2>{t('release.detail.heading')}</h2>
       <p class={waits ? 'warn' : 'muted'} data-waits={waits ? '' : undefined}>{t(waits ? 'waits.detail' : 'release.detail.note')}</p>

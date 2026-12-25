@@ -194,6 +194,8 @@ describe('the release assistant on the page', () => {
     expect(app.release.stage).toBe('done');
     expect(app.release.done).toMatchObject({ recorded: true, reruns: [{ id: 71, ok: true }] });
     expect(app.release.doneProblem).toBeNull();
+    // released, and its run started again: this commit of this repository waits no more on this page
+    expect(app.released).toEqual({ [RED.toLowerCase()]: S2 });
     // The hub answers the start at once: the page asks what became of it until it is not pending any more.
     expect(releaseAsked()).toEqual([
       '/api/testing/release/repos',
@@ -370,6 +372,22 @@ describe('the release assistant on the page', () => {
     expect(app.release.stage).toBe('done');
     expect(app.release.done?.recorded).toBe(true);
     expect(app.release.doneProblem).toBe('re-run 71 failed: HTTP 403');
+    // the refused run did not start again: the commit is not said to run
+    expect(app.released).toEqual({});
+    app.stop();
+  });
+
+  it('a release with no run to start again leaves the commit waiting: the refused run is still the newest', async () => {
+    const { app } = await started({ outcome: { exit: 0, problem: null, release: { already: true, recorded: false, reruns: [] } } });
+    app.showRelease(RED);
+    await settled(app);
+    await app.releaseChooseCommit(S2);
+    app.releaseLooked(true);
+    app.releaseToConfirm();
+    await app.releaseDo();
+    expect(app.release.stage).toBe('done');
+    expect(app.release.done).toMatchObject({ already: true, reruns: [] });
+    expect(app.released).toEqual({});
     app.stop();
   });
 

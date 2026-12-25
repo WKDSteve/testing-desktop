@@ -904,6 +904,12 @@ export class App extends Reader {
         const mine = read !== null && read.repo?.toLowerCase() === repo.toLowerCase() && read.sha === sha;
         if (read !== null && mine && read.state === 'done') {
           this.release = { ...this.release, stage: 'done', done: read.done, doneProblem: App.releaseProblem(read), doneUnknown: false };
+          // Released and every run of the commit started again: the row stops saying that it waits. With a run that
+          // could not be started, or none to start, it keeps waiting: the refused run is still the newest one.
+          const done = read.done;
+          if (done !== null && (done.recorded || done.already) && done.reruns.length > 0 && done.reruns.every((r) => r.ok)) {
+            this.released = { ...this.released, [repo.toLowerCase()]: sha };
+          }
         } else if (read !== null && mine && read.state === 'failed') {
           this.release = { ...this.release, stage: 'done', done: null, doneProblem: read.error, doneUnknown: false };
         } else {
@@ -945,6 +951,7 @@ export class App extends Reader {
     this.release = emptyWizard();
     this.releaseAsked += 1;
     this.releaseOpened += 1;
+    this.released = {};
     // the session is gone: the editor cannot save, so nothing is asked
     this.editor = null;
     this.close();

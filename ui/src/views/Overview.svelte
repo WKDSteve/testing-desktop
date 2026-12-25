@@ -1,7 +1,7 @@
 <script lang="ts">
   // The fleet: one row per repository, the last local run and the CI on each system; red rows first.
   import type { Reader } from '../lib/reader.svelte';
-  import { endedBy, guardFor, guardTip, guardWord, waitsFor } from '../lib/guard';
+  import { endedBy, guardFor, guardTip, guardWord, restartedFor, waitsFor } from '../lib/guard';
   import type { Key } from '../lib/i18n';
   import { ciTip, localTip, notesOf, rowsOf, shown, SYSTEMS, type Tip as TipWords, type Tone, type View } from '../lib/model';
   import MetricsView from './Metrics.svelte';
@@ -12,7 +12,7 @@
 
   const fleet = $derived(app.fleet);
   // A commit the runner guard refused waits for its release: a state of its own, counted per repository.
-  const waits = (row: View): boolean => waitsFor(app.guards, row) !== null;
+  const waits = (row: View): boolean => waitsFor(app.guards, row, app.released) !== null;
   const waiting = $derived(fleet ? rowsOf(fleet, { only: waits }).length : 0);
   const rows = $derived(fleet ? rowsOf(fleet, { onlyRed: app.onlyRed, query: app.query, only: app.onlyWaiting ? waits : null }) : []);
   // Nothing waits any more: the choice goes, or the fleet would stay empty with no button to undo it.
@@ -87,6 +87,8 @@
                   {#if app.hasStep}
                     <button type="button" data-release aria-label={t('waits.open_for', { repo: shown(row.name) ?? '' })} onclick={() => app.showRelease(row.github ?? undefined, row.refused ?? undefined)}>{t('waits.open')}</button>
                   {/if}
+                {:else if restartedFor(row, app.released) !== null}
+                  <Tip text={t('waits.restarted_tip')}><span class="waits" data-restarted>{t('waits.restarted')}</span></Tip>
                 {/if}
               </th>
               <td>

@@ -66,10 +66,33 @@ export function guardFor(guards: Guards | null, repo: string | null | undefined)
 /**
  * The commit of a repository that waits for its release: the runner guard refused its run (`refused` of the row).
  * Never in solo mode: there the guard lets the owner's commits run, so there is nothing to release. One per
- * repository, the head of origin: that is the run the engine reports.
+ * repository, the head of origin: that is the run the engine reports. Not a commit this page released just now with
+ * its runs started again (`restartedFor`): it waits for nothing any more, though the engine still reports the old run.
  */
-export function waitsFor(guards: Guards | null, row: { github: string | null; refused: string | null }): string | null {
-  return guardFor(guards, row.github)?.mode === 'solo' ? null : row.refused;
+export function waitsFor(guards: Guards | null, row: Refusable, released: Released = {}): string | null {
+  if (guardFor(guards, row.github)?.mode === 'solo' || restartedFor(row, released) !== null) return null;
+  return row.refused;
+}
+
+/** What `waitsFor` reads of a row of the fleet. */
+export interface Refusable {
+  github: string | null;
+  refused: string | null;
+}
+
+/**
+ * The commits this page released with every refused run started again, by repository (lower case). Only what the
+ * engine answered for a release of this page: nothing is assumed about a release made elsewhere.
+ */
+export type Released = Readonly<Record<string, string>>;
+
+/**
+ * The refused commit of a row when this page released exactly it and its runs were started again: the row says so
+ * until the engine reports the new run. `null` for any other commit of the repository.
+ */
+export function restartedFor(row: Refusable, released: Released): string | null {
+  if (row.refused === null || row.github === null) return null;
+  return released[row.github.toLowerCase()] === row.refused ? row.refused : null;
 }
 
 /** The short word of a guard. */

@@ -405,6 +405,44 @@ test('a commit the runner guard refused waits for its release: counted, filtered
   expect(await violations(page)).toEqual([]);
 });
 
+test('a refused commit that is released here says that its runs started again, and waits no more', async ({ page }) => {
+  const seen = await watch(page);
+  const stand = await standIn(page);
+  await refusedRun(page, S2);
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
+  await page.goto('/');
+  await expect(page.locator('[data-waits]')).toHaveCount(1);
+
+  // from the row through the review aid and the question to the result
+  await page.locator('[data-release]').click();
+  await expect(page.getByRole('heading', { name: 'What this commit changes' })).toBeVisible();
+  await page.getByLabel('I looked at these changes.').check();
+  await page.getByRole('button', { name: 'On to the release' }).click();
+  await page.getByRole('button', { name: 'Release and re-run' }).click();
+  await expect(page.getByRole('heading', { name: 'Result' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Runs started again' }).locator('+ ul')).toContainText('71 ci (was failure) started again');
+  expect(stand.released).toEqual([{ repo: RED, sha: S2 }]);
+
+  // back on the fleet the engine still reports the refused run: the row says what happened here, and counts no more
+  await page.getByRole('button', { name: /All repositories/ }).click();
+  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await expect(page.locator('[data-restarted]')).toHaveText('released, runs started again');
+  await expect(page.locator('[data-waits]')).toHaveCount(0);
+  await expect(page.locator('[data-waiting]')).toHaveCount(0);
+  await expect(page.locator('[data-release]')).toHaveCount(0);
+  await expectAccessible(page, 'the fleet with a commit that was released here');
+  // a picture of both schemes for a review, only when asked for
+  const shot = process.env['BADGE_SHOT'];
+  if (shot) await page.screenshot({ path: `${shot}-light.png` });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'the fleet with a commit that was released here (dark)');
+  if (shot) await page.screenshot({ path: `${shot}-dark.png` });
+
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('a refused commit that is released by now is said, and no other commit is taken in its place', async ({ page }) => {
   const seen = await watch(page);
   const stand = await standIn(page);

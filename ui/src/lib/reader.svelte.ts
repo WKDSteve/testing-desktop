@@ -5,7 +5,7 @@
 
 import type { PaletteItem } from 'appkit-ui/palette';
 import type { Fleet, RepoDoc } from './contract';
-import type { Guards } from './guard';
+import type { Guards, Released } from './guard';
 import { machinesFrom, type MachinesView } from './machines';
 import { findingsOf, type Finding } from './model';
 import { ApiError, type About, type TestingSource } from './source';
@@ -27,6 +27,8 @@ export class Reader {
   onlyRed = $state(false);
   /** The fleet shows only the repositories whose commit waits for a release (`waitsFor`). */
   onlyWaiting = $state(false);
+  /** The commits this page released with their runs started again (`restartedFor`); a page that only reads has none. */
+  released = $state<Released>({});
   query = $state('');
 
   /** The repository that is open, by its key; its document once it is read. */

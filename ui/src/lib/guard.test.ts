@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endedBy, guardFor, guardsFrom, guardTip, guardWord, waitsFor, type Guard, type SoloEnd } from './guard';
+import { endedBy, guardFor, guardsFrom, guardTip, guardWord, restartedFor, waitsFor, type Guard, type SoloEnd } from './guard';
 import { DICTIONARIES, textsOf } from './i18n';
 
 const why: SoloEnd = { by: ['pull_request'], day: '2027-01-15' };
@@ -34,6 +34,23 @@ describe('the runner guard of the repositories', () => {
     expect(waitsFor(guards, { github: 'o/other', refused: sha })).toBe(sha);
     expect(waitsFor(null, { github: 'o/kept', refused: sha })).toBe(sha);
     expect(waitsFor(guards, { github: 'o/kept', refused: null })).toBeNull();
+  });
+
+  it('a commit this page released with its runs started again waits no more; any other commit of the repository does', () => {
+    const sha = 'e'.repeat(40);
+    const other = 'f'.repeat(40);
+    const released = { 'o/kept': sha };
+    const row = { github: 'O/Kept', refused: sha };
+    expect(restartedFor(row, released)).toBe(sha);
+    expect(waitsFor(null, row, released)).toBeNull();
+    // the branch moved on and the next commit was refused: that one waits
+    expect(restartedFor({ github: 'o/kept', refused: other }, released)).toBeNull();
+    expect(waitsFor(null, { github: 'o/kept', refused: other }, released)).toBe(other);
+    // another repository with the same commit id, a row without a refused run, a row GitHub does not know
+    expect(restartedFor({ github: 'o/else', refused: sha }, released)).toBeNull();
+    expect(restartedFor({ github: 'o/kept', refused: null }, released)).toBeNull();
+    expect(restartedFor({ github: null, refused: sha }, released)).toBeNull();
+    expect(waitsFor(null, row, {})).toBe(sha);
   });
 
   it('shows nothing when the engine did not answer the step', () => {

@@ -507,7 +507,10 @@ waiting for release: 2**): the count shows these repositories alone, the same bu
 **Release this commit…** beside the mark, and on the page of the repository, opens the assistant at step 3 with the
 repository and the full commit id of the refused run filled in. Nothing else is done for you: the tick is yours, the
 release asks as always, and only then are the refused runs started again. A commit that is released by now, or that
-the branch has left behind, is said at step 2, and no other commit is chosen in its place. One commit per repository
+the branch has left behind, is said at step 2, and no other commit is chosen in its place. Once you released the
+commit on this page and every refused run was started again, the repository reads **released, runs started again**
+and is counted no more, though the CI state shown is still the refused run until GitHub reports the new one; with a run
+that could not be started, or none to start, it keeps waiting. One commit per repository
 is counted, the newest pushed one: that is the run testing.nvim reports. A repository in solo mode never waits. It
 needs a testing.nvim whose export says `guard` for a refused run; with an older one such a run is a red CI run as
 before.

@@ -229,7 +229,8 @@ commit with the state of its run (green, red, running, no run, refused by the ru
 the systems, and a link to the run. Closing it (**Close**, Esc) leaves the page as it was.
 
 The page asks the hub once for each commit, two at a time, and again only with **Read again**; it never polls. The hub
-asks testing.nvim, which asks GitHub, and holds an answer for a minute. Without a token of GitHub, or with a
+asks testing.nvim, which asks GitHub, and holds an answer for a minute, until the hub itself releases a commit or starts
+a run again. Without a token of GitHub, or with a
 testing.nvim that cannot answer about a named commit yet, the box says so.
 
 | Route | Query | Answer |
@@ -556,8 +557,8 @@ through the steps of `testing ci release`, the same as in a terminal:
    was rewritten, or when the changes could not be read. Tick **I looked at these changes** to go on.
 4. **Release**: one question, with the full commit id.
 5. **Result**: the commit is on the list, and its failed and cancelled runs were started again (or what went wrong).
-   **Show the CI state of this commit** reads from GitHub how they stand; an answer is kept for up to a minute, so right
-   after a release it can still be the one from before. The hub releases in the background:
+   **Show the CI state of this commit** reads from GitHub how they stand; a release drops the answers the hub held, so
+   they are asked anew. The hub releases in the background:
    closing the page meanwhile does not stop it.
 
 testing.nvim does every step (`testing ci release ... --json`): it asks GitHub through `gh` with your own login of

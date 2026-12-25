@@ -65,16 +65,15 @@ disagree, so a raised appkit tag raises them too.
 [`web.yml`](../.github/workflows/web.yml) builds `testing.html`, tests it (the checks of the page, then the built file
 from disk in Chrome) and only then puts it with its `SHA256SUMS` into the public repository
 [testing-web](https://github.com/WKDSteve/testing-web). Unlike a release **there is no draft: the push is public at
-once.** It runs on every tag `v*`, so the tag of step 4 publishes the page too, and by hand on `main`:
+once.** It runs after every green CI run of `main` (when the page changed), on every tag `v*`, so the tag of step 4
+publishes the page too, and by hand on `main`:
 
 ```
 gh workflow run web.yml --ref main
 ```
 
 A page that did not change is not committed again. It pushes with the git credentials of the runner, there is no secret
-in the workflow. testing-web holds the page, its sums and its README, never an export. After the first run: the README of
-testing-web no longer says "Not built yet", and the tile of hub-desktop gets its web variant
-(`crates/hub-desktop/src/catalog.rs`).
+in the workflow. testing-web holds the page, its sums and its README, never an export.
 
 ## When something is wrong
 
@@ -149,7 +148,8 @@ release (`release.yml`) build their Windows leg on the maintainer's self-hosted 
 choice, not a limit: the Windows builds use the same Neovim, Chrome and toolchain the app is used with. Without a running runner a push or
 a tag stays "queued" (no red mark, discarded after 24 h).
 
-- The workflows start only on a push to `main`, a pushed tag, or a finished CI run of such a push. None of them has a
+- The workflows start only on a push to `main` or (`ci.yml`) to a branch `ci/**`, a pushed tag, a finished CI run of a
+  push, or by hand. None of them has a
   `pull_request` or `pull_request_target` trigger: a pull request from a fork could change the workflow and run its
   code on the runner's machine. Fork pull requests also need the maintainer's approval before any workflow runs.
 - The first run of a commit that is not signed by a registered device stops at the runner guard of testing.nvim

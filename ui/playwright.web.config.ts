@@ -34,7 +34,8 @@ export default defineConfig({
   testMatch: /.*\.spec\.ts/,
   workers: 1,
   fullyParallel: false,
-  timeout: 30_000,
+  // as long as for the tests of the hub: on a busy machine Firefox alone took more than 30 s for its first page
+  timeout: 60_000,
   reporter: 'list',
   outputDir: 'test-results-web',
   use: {

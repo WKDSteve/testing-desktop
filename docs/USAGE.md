@@ -384,7 +384,8 @@ desktop step takes them; `webview` reads the page in the window. When the engine
 
 **Running a test case.** **Run** runs the saved case through testing.nvim (`testing sheets step` with the case file) up
 to the first breakpoint or the end; **Step by step** waits before every step (**Next**). The table shows where each step
-stands (pass, fail, next, not run), and a red step says why under its action. The dot at the end of a row is a
+stands (pass, fail, next, not run), and a red step says why under its action; a failure that belongs to no step on show
+(the child editor did not start, say) stands under the buttons. The dot at the end of a row is a
 breakpoint: the run stops before that step (**Continue** runs on). Breakpoints belong to the page, not to the file. A
 case with unsaved changes does not run, since the run reads the file; one run at a time per hub, so the buttons wait
 while another runs. A step that asks a question is answered in the panel of the run (**Answer in the run panel**).

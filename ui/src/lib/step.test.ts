@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyStep, explainOf, fromDocument, fromStream, isStale, noteProblem, notesOf, oneLine, reduce, screenRows, statusLine, statusOf, tileStep } from './step';
+import { emptyStep, explainOf, failuresElsewhere, fromDocument, fromStream, isStale, noteProblem, notesOf, oneLine, reduce, screenRows, statusLine, statusOf, tileStep } from './step';
 
 const SCHEMA = 'testing-sheet-session/1';
 const ev = (event: string, fields: Record<string, unknown> = {}) => ({ schema: SCHEMA, event, ...fields });
@@ -49,6 +49,23 @@ describe('the model of a stepped run', () => {
     expect(s.paused).toBeNull();
     expect(statusOf(s, 3)).toBe('skipped');
     expect(statusLine(s)).toEqual({ kind: 'finished', status: 'fail', ms: 40, skipped: null });
+  });
+
+  it('names the failures no step on show carries, once the run is over', () => {
+    const none = 'the child editor did not start: TESTS/minimal_init.lua is not there';
+    let s = reduce(emptyStep(), start);
+    s = reduce(s, ev('size', { size: '80x24', state: 'failed', reason: none }));
+    expect(failuresElsewhere(s)).toEqual([]);
+    const end = (failures: string[]) => ev('end', { status: 'fail', ok: false, verdict: true, failures, snapshots: [], ms: 4 });
+    expect(failuresElsewhere(reduce(s, end([none])))).toEqual([none]);
+
+    // a red step says it in its own row; the one of a size that is not on show does not
+    const red = (size: string) => ev('step-after', { size, n: 2, status: 'fail', ms: 3, reason: 'not truthy', failure: `${size} step 2: not truthy` });
+    s = reduce(emptyStep(), start);
+    for (const size of ['40x10', '80x24']) s = reduce(reduce(s, ev('size', { size, state: 'open' })), red(size));
+    s = reduce(s, end(['40x10 step 2: not truthy', '80x24 step 2: not truthy']));
+    expect(s.size).toBe('80x24');
+    expect(failuresElsewhere(s)).toEqual(['40x10 step 2: not truthy']);
   });
 
   it('keeps a step that was skipped here apart from one that passed', () => {

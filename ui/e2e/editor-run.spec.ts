@@ -119,6 +119,16 @@ test('the first test case of a repository without TESTS/cases is made in the edi
     await run.click();
     await expect(runLine(page)).toContainText('finished: pass', ENGINE);
     await expect(rowHead(page, 1)).toContainText('pass');
+
+    // without the file no child editor starts: no step says so, the line under the run does
+    const reasons = page.getByRole('group', { name: 'Run the test case' }).getByRole('list', { name: 'Failures' });
+    await expect(reasons).toHaveCount(0);
+    rmSync(init);
+    await run.click();
+    await expect(runLine(page)).toContainText('finished: fail', ENGINE);
+    await expect(reasons).toContainText('TESTS/minimal_init.lua');
+    await expect(reasons).not.toContainText(state().root);
+    await expectAccessible(page, 'a run of a case that failed outside a step');
   } finally {
     rmSync(cases, { recursive: true, force: true });
     rmSync(init, { force: true });

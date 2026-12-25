@@ -391,6 +391,15 @@ export function statusOf(state: StepState, n: number): StepStatus {
 }
 
 /**
+ * The failures of a run that is over and that no step of the size on show carries: the child editor did not start, the
+ * clipboard could not be saved, a step of another size. A table of the steps would show none of them.
+ */
+export function failuresElsewhere(state: StepState): string[] {
+  const shownHere = Object.values(state.size ? (state.marks[state.size] ?? {}) : {}).map((mark) => mark.failure);
+  return (state.finished?.failures ?? []).filter((failure) => !shownHere.includes(failure));
+}
+
+/**
  * Where the run stands, in one sentence of the page: the line of the panel of a stepped run and of the editor. `num`
  * writes a number in the reader's way (`getFormats().number`).
  */

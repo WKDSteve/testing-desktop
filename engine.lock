@@ -7,7 +7,7 @@
 # tasks.nvim is what the engine writes a task's block through
 # (`sheets run --tasks`); only the tests use it (tests/engine.rs).
 repo       = https://github.com/WKDSteve/testing.nvim
-commit     = 1fc4df4063b9fdd77dbf7525767d782ced46cc62
+commit     = 2806d0b59fe4aaa04df0d9c9fe047e0058f611b4
 lib_repo   = https://github.com/WKDSteve/lib.nvim
 lib_commit = 1734ff6a61aa28658d35afc7190c3621ccafd89b
 tasks_repo   = https://github.com/WKDSteve/tasks.nvim

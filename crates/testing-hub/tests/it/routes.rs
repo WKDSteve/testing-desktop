@@ -28,8 +28,8 @@ const REPO: &str = include_str!("../fixtures/golden/repo.json");
 const FINDINGS: &str = include_str!("../fixtures/golden/findings.json");
 
 /// The digests of the golden documents: their ETags.
-const FLEET_DIGEST: &str = "sha256:cb3e0c63bc0ca3e4";
-const REPO_DIGEST: &str = "sha256:defc2ce48091f9c5";
+const FLEET_DIGEST: &str = "sha256:1f829fc44f314c0c";
+const REPO_DIGEST: &str = "sha256:3d302228c19b77e2";
 /// The digest of the fleet after a change.
 const NEW_DIGEST: &str = "sha256:7777777777777777";
 /// The key of the repository of the golden `repo` document.

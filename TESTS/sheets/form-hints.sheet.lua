@@ -77,6 +77,9 @@ local function pass(steps, check, tag)
 
   press_named(steps, "main", "['alpha.nvim']", "the overview lists alpha.nvim")
   steps[#steps + 1] = { wait = "document.querySelector('form.run-file label input') !== null", timeout = 20000 }
+  -- "Ran on" comes in later and stands above the form: the field would move away from under the pointer
+  steps[#steps + 1] =
+    { wait = "document.querySelector('main .box tbody tr') !== null", timeout = 30000, note = "the machines are read" }
   check(steps, "Run: one file", "form.run-file label input", tag .. "-run-file")
   steps[#steps + 1] = { wait = "document.querySelector('.runs-head input.search') !== null", timeout = 20000 }
   check(steps, "History: search", ".runs-head input.search", tag .. "-history-search")

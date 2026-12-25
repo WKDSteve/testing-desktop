@@ -43,6 +43,7 @@ pub mod sheetstep;
 mod stepping;
 pub mod store;
 pub mod ui;
+pub mod usage;
 pub mod watch;
 
 pub use routes::{MakeRoute, Shared, ROUTES};

@@ -1,0 +1,8 @@
+{
+  "schema": "testing-usage/1",
+  "plugin": "testing.nvim",
+  "repo": "app.nvim",
+  "available": false,
+  "reason": "no-data",
+  "message": "nothing was recorded for app.nvim"
+}

@@ -6,6 +6,7 @@ import type { CommitsKey } from './i18n-commits';
 import type { EditorKey } from './i18n-editor';
 import type { MachinesKey } from './i18n-machines';
 import type { MobileKey } from './i18n-mobile';
+import type { UsageKey } from './i18n-usage';
 import type { WebKey } from './i18n-web';
 
 const en = {
@@ -520,7 +521,7 @@ const en = {
 /** The keys of the start of the page (`DICTIONARIES`). */
 export type PageKey = keyof typeof en;
 /** Every key: those of the page and those of the words that come with a chunk (`addWords`, i18n-editor.ts). */
-export type Key = PageKey | CommitsKey | EditorKey | MachinesKey | MobileKey | WebKey;
+export type Key = PageKey | CommitsKey | EditorKey | MachinesKey | MobileKey | UsageKey | WebKey;
 
 const de: Record<PageKey, string> = {
   'app.title': 'Testing',

@@ -40,6 +40,8 @@ pub struct TestingRuntime {
     pub(crate) release: Arc<crate::release::Release>,
     /// The machines of the pool (`testing machines --json`), read only, with the list held for a short while.
     pub(crate) machines: Arc<crate::machines::Machines>,
+    /// How often the functions of a repository ran (`testing call usage`), read only.
+    pub(crate) usage: Arc<crate::usage::Usage>,
     /// The throttle and the answers of the questions about the CI state of a named commit.
     pub(crate) commit_ci: Arc<crate::commits::CommitCi>,
     /// The start of the hub with the login; `None`: the page offers no switch.
@@ -204,6 +206,7 @@ impl TestingRuntime {
             crate::release::extra_env(|name| std::env::var_os(name)),
         ));
         let machines = Arc::new(crate::machines::Machines::new(step.clone()));
+        let usage = Arc::new(crate::usage::Usage::new(step.clone()));
         let sheet_step = Arc::new(SheetStep::new(step));
         Self {
             status,
@@ -217,6 +220,7 @@ impl TestingRuntime {
             rerun,
             release,
             machines,
+            usage,
             commit_ci: Arc::default(),
             login: None,
             tasks_app: None,

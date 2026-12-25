@@ -3,6 +3,7 @@ import { DICTIONARIES, langOf, textsOf } from './i18n';
 import { COMMITS_DICTIONARIES } from './i18n-commits';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
 import { MACHINES_DICTIONARIES } from './i18n-machines';
+import { USAGE_DICTIONARIES } from './i18n-usage';
 import { MOBILE_DICTIONARIES } from './i18n-mobile';
 import { WEB_DICTIONARIES } from './i18n-web';
 
@@ -21,6 +22,7 @@ describe('the words of the page', () => {
     ['the commits', COMMITS_DICTIONARIES],
     ['the editor', EDITOR_DICTIONARIES],
     ['the machines', MACHINES_DICTIONARIES],
+    ['the functions that ran', USAGE_DICTIONARIES],
     ['the web variant', WEB_DICTIONARIES],
     ['the phone', MOBILE_DICTIONARIES],
   ] as const;
@@ -96,6 +98,7 @@ describe('the words of the page', () => {
       "import type { EditorKey } from './i18n-editor';",
       "import type { MachinesKey } from './i18n-machines';",
       "import type { MobileKey } from './i18n-mobile';",
+      "import type { UsageKey } from './i18n-usage';",
       "import type { WebKey } from './i18n-web';",
     ]);
   });

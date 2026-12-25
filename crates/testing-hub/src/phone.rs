@@ -158,6 +158,8 @@ mod tests {
             "events",
             "guard",
             "ci/commit",
+            "usage",
+            "usage/finding",
             "release",
             "release/repos",
             "release/commits",

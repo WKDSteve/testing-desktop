@@ -1,0 +1,146 @@
+{
+  "schema": "testing-usage/1",
+  "plugin": "testing.nvim",
+  "repo": "app.nvim",
+  "available": true,
+  "spec_files": 12,
+  "machines": [
+    {
+      "name": "DESKTOP",
+      "source": "store",
+      "from": "2026-12-01",
+      "to": "2026-12-20",
+      "sessions": 40,
+      "keys": {
+        "placed": 4,
+        "no_module": 1,
+        "not_in_source": 0,
+        "ambiguous": 1,
+        "calls_not_placed": 7
+      }
+    },
+    {
+      "name": "LAPTOP",
+      "source": "export",
+      "from": "2026-11-17",
+      "to": "2026-12-17",
+      "sessions": 25,
+      "keys": {
+        "placed": 3,
+        "no_module": 0,
+        "not_in_source": 1,
+        "ambiguous": 0,
+        "calls_not_placed": 2
+      }
+    }
+  ],
+  "problems": [
+    {
+      "machine": "OLDBOX",
+      "reason": "unknown-version"
+    }
+  ],
+  "functions": [
+    {
+      "id": "app.core#M.read",
+      "file": "lua/app/core.lua",
+      "line": 41,
+      "line_end": 58,
+      "module": "app.core",
+      "name": "M.read",
+      "named_by": "none",
+      "specs": [],
+      "runs": [
+        {
+          "machine": "DESKTOP",
+          "calls": 1200,
+          "per_session": 30,
+          "mean_ms": 1.25,
+          "max_ms": 88.4
+        },
+        {
+          "machine": "LAPTOP",
+          "calls": 310,
+          "per_session": 12.4
+        }
+      ]
+    },
+    {
+      "id": "app.core#M.write",
+      "file": "lua/app/core.lua",
+      "line": 60,
+      "line_end": 79,
+      "module": "app.core",
+      "name": "M.write",
+      "named_by": "module",
+      "specs": [
+        {
+          "file": "TESTS/core_spec.lua",
+          "last": {
+            "status": "pass",
+            "ts": 1766222400,
+            "stale": false
+          },
+          "flaky": true
+        },
+        {
+          "file": "TESTS/io_spec.lua",
+          "flaky": false
+        }
+      ],
+      "runs": [
+        {
+          "machine": "DESKTOP",
+          "calls": 90,
+          "per_session": 2.25,
+          "mean_ms": 4.5,
+          "max_ms": 31
+        }
+      ]
+    },
+    {
+      "id": "app.view#open",
+      "file": "lua/app/view.lua",
+      "line": 12,
+      "line_end": 20,
+      "module": "app.view",
+      "name": "open",
+      "named_by": "name",
+      "specs": [],
+      "runs": [
+        {
+          "machine": "DESKTOP",
+          "calls": 3,
+          "per_session": 0.075
+        },
+        {
+          "machine": "LAPTOP",
+          "calls": 0,
+          "per_session": 0
+        }
+      ]
+    },
+    {
+      "id": "app.view#M.close",
+      "file": "lua/app/view.lua",
+      "line": 22,
+      "line_end": 25,
+      "module": "app.view",
+      "name": "M.close",
+      "named_by": "none",
+      "specs": [],
+      "runs": [
+        {
+          "machine": "DESKTOP",
+          "calls": 0,
+          "per_session": 0
+        },
+        {
+          "machine": "LAPTOP",
+          "calls": 0,
+          "per_session": 0
+        }
+      ]
+    }
+  ]
+}

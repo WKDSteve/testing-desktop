@@ -3,6 +3,7 @@
   import type { Reader } from '../lib/reader.svelte';
   import { endedBy, guardFor, guardTip, guardWord, refusedFor, restartedFor, waitsFor, whyKey } from '../lib/guard';
   import { isRuleId } from '../lib/handover';
+  import { handTask } from '../lib/handTask';
   import type { Key } from '../lib/i18n';
   import { taskIntent } from '../lib/intent';
   import { caseTitle, redCases, shown, viewOf, type Tone } from '../lib/model';
@@ -41,20 +42,7 @@
   });
 
   async function makeTask(at: number, text: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      handed = { at, text, said: 'findings.task.failed', bad: true, show: true };
-      return;
-    }
-    // Without a hub that knows tasks-desktop (the web variant, a phone) the page only copies.
-    if (!hub?.handover?.tasksApp) {
-      handed = { at, text, said: 'findings.task.copied', bad: false, show: false };
-      return;
-    }
-    const opened = hub.handover.tasksApp.installed ? await hub.openTasks() : 'not_installed';
-    const said: Key = opened === 'intent' ? 'findings.task.opened' : opened === 'page' ? 'findings.task.page' : opened === 'not_installed' ? 'findings.task.missing' : 'findings.task.unstarted';
-    handed = { at, text, said, bad: opened === 'not_installed' || opened === 'failed', show: false };
+    handed = { at, text, ...(await handTask(hub, text)) };
   }
 
   /** Open the task that names a finding already, in tasks-desktop. */
@@ -416,6 +404,15 @@
         {/each}
       </ul>
     {/if}
+    {/if}
+
+    {#if hub && app.openKey}
+      {@const key = app.openKey}
+      <!-- Last, since it is read last: nothing below it moves when it comes. A chunk of its own; only the page on the PC
+           has it, and only where something was counted. -->
+      {#await import('./Usage.svelte') then view}
+        {#key key}<view.default app={hub} {key} repo={doc.repo} {t} />{/key}
+      {/await}
     {/if}
   {/if}
 </section>

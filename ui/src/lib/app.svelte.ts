@@ -569,6 +569,16 @@ export class App extends Reader {
     return this.env.hub.commitCi(key, sha);
   }
 
+  /** How often the functions of a repository ran (`lib/usage.ts` folds it). */
+  usage(key: string, signal: AbortSignal): Promise<unknown> {
+    return this.env.hub.usage(key, signal);
+  }
+
+  /** The finding of one of these functions, for a task. */
+  usageFinding(key: string, id: string): Promise<unknown> {
+    return this.env.hub.usageFinding(key, id);
+  }
+
   /** The person dropped the run a link asked for. */
   dismissRunOffer(): void {
     this.runOffer = null;

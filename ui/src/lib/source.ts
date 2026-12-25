@@ -153,6 +153,16 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.json<unknown>(`${this.route('ci/commit')}?key=${encodeURIComponent(key)}&sha=${sha}`);
   }
 
+  /** How often the functions of a repository ran that no spec names, per machine. */
+  usage(key: string, signal: AbortSignal): Promise<unknown> {
+    return this.json<unknown>(`${this.route('usage')}?key=${encodeURIComponent(key)}`, { signal });
+  }
+
+  /** The finding of one of them; a POST since the id of a function holds signs a query of the hub does not take. */
+  usageFinding(key: string, id: string): Promise<unknown> {
+    return this.postJson<unknown>(this.route('usage/finding'), { key, id });
+  }
+
   /** Where the stepped run of the hub stands: its state document (`lib/step.ts` folds it). */
   stepState(): Promise<unknown> {
     return this.json<unknown>(this.route('sheet-step'));

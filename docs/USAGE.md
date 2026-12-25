@@ -234,6 +234,8 @@ testing.nvim that cannot answer about a named commit yet, the box says so.
 | Route | Query | Answer |
 | --- | --- | --- |
 | `GET /api/testing/ci/commit` | `?key=<key of the fleet>&sha=<7 to 40 hex digits>` | `{ "schema": 1, "kind": "hub.commit-ci", "status": "ok" \| "unknown_commit" \| "not_asked" \| "unsupported", "ci": null \| { "state", "sha", "url", "guard", "os": { "ubuntu", "windows", "macos" } } }`. The PC only |
+| `GET /api/testing/usage` | `?key=<key>` | `{ "schema": 1, "kind": "hub.usage", "status", "usage": { "machines", "unread", "omitted", "functions" } \| null }`: how often the functions ran that no spec names. `status` is `ok`, `no_data`, `unsupported`, `timeout`, `unavailable` or `failed`; `usage` is there with `ok` alone |
+| `POST /api/testing/usage/finding` | `{ "key", "id" }` (an id of `functions`) | `{ "schema": 1, "kind": "hub.usage-finding", "status", "finding": { testing-finding/1 } \| null }`: for a task; `refused` when testing.nvim hands none over. Nothing is written |
 
 ### A task from a finding
 
@@ -503,6 +505,23 @@ The page shows what is known at once and says when it was read. **Read again** a
 takes a few seconds and wakes none; until then a machine's own runs are those of the time its card names. What the
 history cannot contain (runs from before it began, or of other user accounts) is said below the figures. A single run
 of chosen specs is only counted ("plus partial runs").
+
+### Functions used often that no spec names
+
+The page of a repository has the section **Used often, named by no spec** when
+[runtime-analysis.nvim](https://github.com/WKDSteve/runtime-analysis.nvim) counted something for it: which of its functions
+ran, how often, on which machine, and that no spec names them. That is a list of what to test next. testing.nvim makes it
+(`testing call usage`, which needs docmap.nvim); the page adds nothing up.
+
+- Each number stands at its machine, with the time that machine counted and its sessions. **not in this time** means it
+  did not run between those two days, **not watched** that the machine did not count this function.
+- **Also functions whose name a spec uses** gives the strict list: a spec counts only when it loads the module too.
+- File and line lead to GitHub when the commit checked out is the one GitHub has on the branch.
+- **Make a task…** copies the function as an intent for tasks-desktop, as at a finding.
+- Counted names no function was found for are told below the table.
+
+Without counts, or with a testing.nvim that does not know the command, the section is not there. A phone and the web
+variant never have it: the numbers are personal and stay on this machine.
 
 ### How the runner guard treats a repository
 

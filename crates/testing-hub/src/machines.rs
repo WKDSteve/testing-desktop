@@ -24,6 +24,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -409,47 +410,73 @@ impl Machines {
         let Some(program) = &self.program else {
             return Err(Problem::Unavailable);
         };
-        let start = Start::as_given("testing-hub machines", &program.program)
-            .args(&program.args)
-            .args(args)
-            .env(Environment::Only(program.env.clone()))
-            .cwd(&self.cwd);
-        let out = child::run(Run {
-            start,
-            stdin: Vec::new(),
-            timeout: limit,
-            max_stdout: MAX_OUTPUT,
-            max_stderr: MAX_STDERR,
-            leftovers: Leftovers::End,
-        })
-        .await
-        .map_err(|error| match error {
-            ProcError::Timeout(_) => Problem::Timeout,
-            ProcError::Spawn(e) => {
-                eprintln!("machines: the engine could not be started: {e}");
-                Problem::Failed
-            }
-            ProcError::TooLarge { .. } | ProcError::Io(_) => Problem::Failed,
-        })?;
-        let parsed = read(&out.stdout, out.code);
-        if matches!(parsed, Err(Problem::Failed)) {
-            // one line for the log of the hub, never for a page
-            let line = String::from_utf8_lossy(&out.stderr);
-            let line = line.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-            eprintln!(
-                "machines: the engine gave no document (exit {:?}): {}",
-                out.code,
-                line.chars().take(200).collect::<String>()
-            );
-        }
-        parsed
+        let what = Asked {
+            label: "testing-hub machines",
+            cwd: &self.cwd,
+            limit,
+            max_output: MAX_OUTPUT,
+        };
+        ask_engine(program, what, args, read).await
     }
+}
+
+/// How a read-only command of the engine is started ([`ask_engine`]).
+pub(crate) struct Asked<'a> {
+    /// Who asks, for the log of the hub.
+    pub label: &'static str,
+    pub cwd: &'a Path,
+    pub limit: Duration,
+    pub max_output: usize,
+}
+
+/// Start the engine's command line with `args`, within a time limit, and read its one document.
+pub(crate) async fn ask_engine<T>(
+    program: &StepProgram,
+    what: Asked<'_>,
+    args: Vec<OsString>,
+    read: fn(&[u8], Option<i32>) -> Result<T, Problem>,
+) -> Result<T, Problem> {
+    let label = what.label;
+    let start = Start::as_given(label, &program.program)
+        .args(&program.args)
+        .args(args)
+        .env(Environment::Only(program.env.clone()))
+        .cwd(what.cwd);
+    let out = child::run(Run {
+        start,
+        stdin: Vec::new(),
+        timeout: what.limit,
+        max_stdout: what.max_output,
+        max_stderr: MAX_STDERR,
+        leftovers: Leftovers::End,
+    })
+    .await
+    .map_err(|error| match error {
+        ProcError::Timeout(_) => Problem::Timeout,
+        ProcError::Spawn(e) => {
+            eprintln!("{label}: the engine could not be started: {e}");
+            Problem::Failed
+        }
+        ProcError::TooLarge { .. } | ProcError::Io(_) => Problem::Failed,
+    })?;
+    let parsed = read(&out.stdout, out.code);
+    if matches!(parsed, Err(Problem::Failed)) {
+        // one line for the log of the hub, never for a page
+        let line = String::from_utf8_lossy(&out.stderr);
+        let line = line.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+        eprintln!(
+            "{label}: the engine gave no document (exit {:?}): {}",
+            out.code,
+            line.chars().take(200).collect::<String>()
+        );
+    }
+    parsed
 }
 
 /// The document of `schema` in what the command printed: the whole text or its last line. `Unsupported` is only the
 /// wrong use of an engine that does not know the command: exit 2 (its usage on stderr) and nothing on stdout. Any other
 /// end without a document (a Lua error, a broken list of machines) is `Failed`.
-fn document_of(out: &[u8], code: Option<i32>, schema: &str) -> Result<Value, Problem> {
+pub(crate) fn document_of(out: &[u8], code: Option<i32>, schema: &str) -> Result<Value, Problem> {
     let text = std::str::from_utf8(out).map_err(|_| Problem::Failed)?;
     // One line, as the engine writes it; a document over several lines is read whole.
     let doc = serde_json::from_str::<Value>(text.trim()).or_else(|_| {
@@ -605,7 +632,7 @@ fn history(raw: &Value) -> Option<Value> {
 }
 
 /// A text of the contract: printable, one line, cut. `None` for what is no text or is empty.
-fn text(value: &Value) -> Option<String> {
+pub(crate) fn text(value: &Value) -> Option<String> {
     let raw = value.as_str()?;
     let clean: String = raw
         .chars()
@@ -617,7 +644,7 @@ fn text(value: &Value) -> Option<String> {
 }
 
 /// A whole number that is not negative.
-fn count(value: &Value) -> Option<u64> {
+pub(crate) fn count(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| {
         // `12.0` of a writer that has only floats; nothing else is a count
         value

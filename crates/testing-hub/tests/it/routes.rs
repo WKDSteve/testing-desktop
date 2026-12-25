@@ -419,8 +419,14 @@ async fn the_ci_state_of_a_commit_is_asked_of_the_engine_once_and_cut_to_what_th
     assert_eq!(params["remote"], true);
     assert_eq!(params["github_token"], TOKEN);
 
-    *engine.repo.lock().unwrap() = RepoAnswer::Exit2;
     let other = format!("{}?key={BETA}&sha=1234567", route("ci/commit"));
+    let r = get(&hub.server, &other, Some(&hub.token)).await;
+    assert_eq!(
+        r.json()["status"],
+        "unknown_commit",
+        "the runs of another commit are not said to be of this one: {r:?}"
+    );
+    *engine.repo.lock().unwrap() = RepoAnswer::Exit2;
     let r = get(&hub.server, &other, Some(&hub.token)).await;
     assert_eq!(r.json()["status"], "unknown_commit", "{r:?}");
     *engine.repo.lock().unwrap() = RepoAnswer::Timeout;

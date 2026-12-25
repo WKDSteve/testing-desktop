@@ -167,6 +167,12 @@ fn cut(remote: &Value) -> Value {
     })
 }
 
+/// Whether the engine answered about the commit that was asked for: git takes a short id for a branch or a tag of that
+/// name first, and the runs of another commit must not stand at this one.
+fn is_about(ci: &Value, sha: &str) -> bool {
+    ci["sha"].as_str().is_none_or(|of| of.starts_with(sha))
+}
+
 fn answer(status: &str, ci: Option<Value>) -> Response {
     json_response(
         StatusCode::OK,
@@ -225,6 +231,9 @@ pub(crate) async fn route(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
                 );
             }
             let ci = cut(remote);
+            if !is_about(&ci, &of.1) {
+                return answer("unknown_commit", None);
+            }
             // GitHub did not answer: the next question asks again
             if ci["state"] != "unknown" {
                 rt.commit_ci.keep(of, ci.clone());
@@ -281,6 +290,15 @@ mod tests {
         ] {
             assert!(CommitsAsk::read(bad).is_none(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn an_answer_about_another_commit_is_none_about_this_one() {
+        let of = |sha: Value| is_about(&json!({ "sha": sha }), "abc1234");
+        assert!(of(json!("abc1234def")));
+        assert!(!of(json!("def1234abc1234")));
+        // no run, or no answer of GitHub: nothing is said about another one
+        assert!(of(Value::Null));
     }
 
     #[test]

@@ -5,6 +5,15 @@ import { MOBILE_DICTIONARIES } from './i18n-mobile';
 import { WEB_DICTIONARIES } from './i18n-web';
 
 describe('the words of the page', () => {
+  it('names the button of a waiting row with the words it shows, so it can be called by them', () => {
+    for (const lang of ['en', 'de'] as const) {
+      const words = DICTIONARIES[lang] as Record<string, string>;
+      const seen = (words['waits.open'] ?? '').replace(/\u2026$/, '');
+      expect(seen).not.toBe('');
+      expect((words['waits.open_for'] ?? '').startsWith(seen), lang).toBe(true);
+    }
+  });
+
   const all = [
     ['the page', DICTIONARIES],
     ['the editor', EDITOR_DICTIONARIES],

@@ -99,8 +99,8 @@ export function viewOf(row: Row): View {
     verdictTone(row.ci_local?.verdict) === 'red' ||
     (remote !== null && RED_STATES.includes(remote.state)) ||
     SYSTEMS.some((s) => ci[s].tone === 'red');
-  // `guard` is an addition of the contract: read as a word, so a document without it is what it was
-  const refused = (remote as { guard?: unknown } | null)?.guard === 'refused' && remote?.repo && /^[0-9a-f]{40}$/.test(remote.sha ?? '') ? remote.sha : null;
+  // a document of an engine that does not write `guard` yet is what it was
+  const refused = remote?.guard === 'refused' && remote.repo && /^[0-9a-f]{40}$/.test(remote.sha ?? '') ? remote.sha : null;
   return { key: row.key, name: row.name, local, ci, run, red, github: remote?.repo ?? null, refused };
 }
 

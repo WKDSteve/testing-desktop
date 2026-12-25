@@ -488,6 +488,22 @@ test('a refused commit that is released here says that its runs started again, a
   await expect(page.getByRole('heading', { name: 'Runs started again' }).locator('+ ul')).toContainText('71 ci (was failure) started again');
   expect(stand.released).toEqual([{ repo: RED, sha: S2 }]);
 
+  // the new state of the runs, on a click: asked about this commit of this repository, and nothing before it
+  const asked: string[] = [];
+  await page.route('**/api/testing/ci/commit?*', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(query.get('sha') ?? '');
+    return route.fulfill({ json: { schema: 1, kind: 'hub.commit-ci', status: 'ok', ci: { state: 'running', sha: S2, url: null, guard: null, os: {} } } });
+  });
+  const show = page.getByRole('button', { name: 'Show the CI state of this commit' });
+  expect(asked).toEqual([]);
+  await show.click();
+  const box = page.getByRole('dialog', { name: 'CI state of these commits' });
+  await expect(box.getByRole('row').filter({ hasText: S2.slice(0, 10) })).toContainText('running');
+  expect(asked).toEqual([S2]);
+  await box.getByRole('button', { name: 'Close' }).click();
+  await expect(show).toBeFocused();
+
   // back on the fleet the engine still reports the refused run: the row says what happened here, and counts no more
   await page.getByRole('button', { name: /All repositories/ }).click();
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();

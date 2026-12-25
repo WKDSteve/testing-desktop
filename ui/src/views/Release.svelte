@@ -209,6 +209,10 @@
       {/if}
     {/if}
     <div class="controls">
+      {#if app.releasedCommit}
+        <!-- The runs that were started again, as GitHub has them now: the list above says only that they were started. -->
+        <button type="button" onclick={() => app.releasedCommit && app.showCommits([app.releasedCommit])}>{t('release.done.ci')}</button>
+      {/if}
       <button type="button" onclick={() => app.showRelease()}>{t('release.done.another')}</button>
       <button type="button" onclick={() => app.hideRelease()}>{t('release.done.leave')}</button>
     </div>

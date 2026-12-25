@@ -196,6 +196,8 @@ describe('the release assistant on the page', () => {
     expect(app.release.doneProblem).toBeNull();
     // released, and its run started again: this commit of this repository waits no more on this page
     expect(app.released).toEqual({ [RED.toLowerCase()]: S2 });
+    // the CI state of exactly this commit can be shown, under the name its repository has in the fleet
+    expect(app.releasedCommit).toEqual({ repo: 'beta.nvim', sha: S2 });
     // The hub answers the start at once: the page asks what became of it until it is not pending any more.
     expect(releaseAsked()).toEqual([
       '/api/testing/release/repos',

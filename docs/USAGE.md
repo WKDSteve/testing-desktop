@@ -535,8 +535,9 @@ through the steps of `testing ci release`, the same as in a terminal:
    runner executes (the workflow, scripts, lock files); a warning when nothing was released before, when the history
    was rewritten, or when the changes could not be read. Tick **I looked at these changes** to go on.
 4. **Release**: one question, with the full commit id.
-5. **Result**: the commit is on the list, and its failed runs were started again (or what went wrong). The hub
-   releases in the background: closing the page meanwhile does not stop it.
+5. **Result**: the commit is on the list, and its failed and cancelled runs were started again (or what went wrong).
+   **Show the CI state of this commit** reads from GitHub how they stand now. The hub releases in the background:
+   closing the page meanwhile does not stop it.
 
 testing.nvim does every step (`testing ci release ... --json`): it asks GitHub through `gh` with your own login of
 `gh`, keeps the list (`reviewed.json` below `TESTING_RUNNER_ROOT`, else `~/actions-runners`), and releases. The page

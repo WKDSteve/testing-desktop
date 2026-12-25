@@ -552,6 +552,14 @@ export class App extends Reader {
     if (commits !== null) this.commits = commits;
   }
 
+  /** The commit the assistant released, by the name its repository has in the fleet; `null`: not one of the fleet. */
+  get releasedCommit(): CommitName | null {
+    const { stage, repo, sha, done } = this.release;
+    if (stage !== 'done' || repo === null || sha === null || done === null) return null;
+    const row = this.fleet?.repos.find((r) => r.ci_remote?.repo?.toLowerCase() === repo.toLowerCase());
+    return row ? { repo: row.name, sha } : null;
+  }
+
   closeCommits(): void {
     this.commits = null;
   }

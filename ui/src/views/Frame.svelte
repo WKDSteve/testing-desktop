@@ -39,7 +39,8 @@
   // submenu where the page has them. Its title names the view shown (`current`); a repository's page is none of them.
   const VIEW_WORDS: Record<ViewId, Key> = { overview: 'menu.overview', machines: 'menu.machines', step: 'menu.step', release: 'menu.release' };
   const shown = $derived(shownView(app));
-  // The commits that wait for a release (the runner guard refused their run): counted in the bar, wherever one is.
+  // The repositories whose commit waits for a release (the runner guard refused its run): counted in the bar wherever
+  // one is but on the overview, which has the same count as its filter.
   const waits = (row: View): boolean => waitsFor(app.guards, row) !== null;
   const waiting = $derived(app.fleet ? rowsOf(app.fleet, { only: waits }).length : 0);
   function showWaiting(): void {
@@ -161,7 +162,7 @@
   {#if app.phase === 'ready'}
     <MenuBar {menus} label={t('menu.label')} labels={{ submenuCurrent: t('menu.current') }} />
   {/if}
-  {#if app.phase === 'ready' && waiting > 0}
+  {#if app.phase === 'ready' && waiting > 0 && shown !== 'overview'}
     <button type="button" class="waiting" data-waiting-count onclick={showWaiting}>{t('waits.count', { n: waiting })}</button>
   {/if}
   <span class="said" role="status">{said}</span>
@@ -201,9 +202,15 @@
   .sign-out-slot {
     margin-left: auto;
   }
+  /* as the mark of a row of the fleet (Overview.svelte): the same frame and colour */
   .waiting {
+    padding: 0 0.35rem;
     border: 1px dashed currentColor;
+    border-radius: 0.3rem;
+    background: none;
     color: var(--warn);
+    font: inherit;
+    font-weight: 400;
   }
   main {
     padding: 1rem;

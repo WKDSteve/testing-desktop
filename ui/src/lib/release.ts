@@ -100,6 +100,8 @@ export interface Wizard {
    * released, or not among the commits of the branch. Nothing was chosen in its place.
    */
   moved: string | null;
+  /** The repository the assistant was opened for (of a commit that waits) is not one it offers. */
+  absent: string | null;
 }
 
 export function emptyWizard(): Wizard {
@@ -117,6 +119,7 @@ export function emptyWizard(): Wizard {
     doneProblem: null,
     doneUnknown: false,
     moved: null,
+    absent: null,
   };
 }
 

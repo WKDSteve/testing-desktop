@@ -54,6 +54,9 @@
 
   {#if w.stage === 'repo'}
     <h2 bind:this={heading} tabindex="-1">{t('release.repo.heading')}</h2>
+    {#if w.absent}
+      <p class="warn" role="status" data-absent>{t('release.absent', { repo: shown(w.absent) ?? '' })}</p>
+    {/if}
     {#if w.repos && w.repos.length > 0}
       <p class="muted">{t('release.repo.note')}</p>
       <ul class="choices">

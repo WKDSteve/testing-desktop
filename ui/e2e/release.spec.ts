@@ -331,7 +331,7 @@ for (const scheme of ['light', 'dark'] as const) {
  * The fleet of the real hub with one repository whose run the runner guard refused, as the engine says it
  * (`ci_remote.guard`, a stood-in answer: nothing here asks GitHub, and nothing is released).
  */
-async function refusedRun(page: Page, sha: string): Promise<void> {
+async function refusedRun(page: Page, sha: string, repo: string = RED): Promise<void> {
   await page.route('**/api/testing/fleet*', async (route) => {
     const response = await route.fetch();
     const doc = (await response.json()) as { repos: { ci_remote: unknown }[] };
@@ -339,7 +339,7 @@ async function refusedRun(page: Page, sha: string): Promise<void> {
     if (first) {
       first.ci_remote = {
         state: 'failure',
-        repo: RED,
+        repo,
         sha,
         branch: 'main',
         workflow: 'CI',
@@ -365,20 +365,31 @@ test('a commit the runner guard refused waits for its release: counted, filtered
   const waits = page.locator('[data-waits]');
   await expect(waits).toHaveCount(1);
   await expect(waits).toHaveText('waits for release');
+  // counted once on the overview: as the button of the fleet that shows them alone
   const count = page.locator('[data-waiting-count]');
-  await expect(count).toHaveText('Repositories waiting for release: 1');
+  await expect(count).toHaveCount(0);
+  const filter = page.locator('[data-waiting]');
+  await expect(filter).toHaveText('Repositories waiting for release: 1');
   // the table of the repositories (the page has others below it)
   const rows = page.locator('table').first().locator('tbody tr');
   const all = await rows.count();
   await expectAccessible(page, 'the fleet with a commit that waits for its release');
 
-  // the count shows them alone; the button in the fleet takes the choice back
-  await count.click();
+  // the button shows them alone, and takes the choice back
+  await filter.click();
   await expect(rows).toHaveCount(1);
-  const filter = page.locator('[data-waiting]');
   await expect(filter).toHaveAttribute('aria-pressed', 'true');
   await filter.click();
   await expect(rows).toHaveCount(all);
+
+  // away from the overview the bar of the page counts them, and leads back to them alone
+  await rows.first().getByRole('button').first().click();
+  await expect(count).toHaveText('Repositories waiting for release: 1');
+  await expectAccessible(page, 'a repository with the count of the waiting in the bar');
+  await count.click();
+  await expect(rows).toHaveCount(1);
+  await expect(count).toHaveCount(0);
+  await filter.click();
 
   // one click: the review aid of exactly this commit. Nothing is ticked, nothing was sent.
   await page.locator('[data-release]').click();
@@ -409,5 +420,20 @@ test('a refused commit that is released by now is said, and no other commit is t
   expect(stand.asked.some((a) => a.startsWith('/show'))).toBe(false);
   expect(stand.released).toEqual([]);
   await expectAccessible(page, 'the assistant at a commit that moved on');
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});
+
+test('a repository the assistant does not offer is said at its first step', async ({ page }) => {
+  const seen = await watch(page);
+  const stand = await standIn(page);
+  await refusedRun(page, S2, 'someone/else');
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
+  await page.goto('/');
+  await page.locator('[data-release]').click();
+  await expect(page.getByRole('heading', { name: 'Which repository?' })).toBeVisible();
+  await expect(page.locator('[data-absent]')).toHaveText('someone/else is not among the repositories to release a commit of.');
+  expect(stand.asked).toEqual(['/repos']);
+  expect(stand.released).toEqual([]);
+  await expectAccessible(page, 'the assistant for a repository it does not offer');
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

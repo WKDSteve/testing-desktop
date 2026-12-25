@@ -106,6 +106,8 @@ export class App extends Reader {
   release = $state<Wizard>(emptyWizard());
   // The step asked last: an answer to an earlier one (the person went on or back meanwhile) is dropped.
   private releaseAsked = 0;
+  /** The opening of the assistant that counts: an earlier one whose answers come late does nothing more. */
+  private releaseOpened = 0;
 
   /** The editor of the test cases of the open repository (`lib/editor.svelte.ts`); `null` while it is not shown. */
   editor = $state<Editor | null>(null);
@@ -733,7 +735,7 @@ export class App extends Reader {
     this.machinesView = false;
     this.paletteOpen = false;
     this.release = emptyWizard();
-    void this.releaseStart(repo, sha);
+    void this.releaseStart(++this.releaseOpened, repo, sha);
   }
 
   /** One step of the assistant: `ask` asks the hub, `take` folds a good answer into the state. */
@@ -756,7 +758,13 @@ export class App extends Reader {
     return read.exit === 0 ? null : (read.problem ?? `exit ${read.exit ?? '?'}`);
   }
 
-  private async releaseStart(repo?: string, sha?: string): Promise<void> {
+  /**
+   * The way of one opening (`opened`) to the place it was asked for. After every wait it goes on only while it is
+   * still the opening that counts: the assistant may have been opened again meanwhile, for another repository, and
+   * what this one would say or choose then belongs to nothing on the page.
+   */
+  private async releaseStart(opened: number, repo?: string, sha?: string): Promise<void> {
+    const current = (): boolean => this.live && opened === this.releaseOpened;
     await this.releaseStep(
       () => this.env.hub.releaseRepos(),
       (doc) => {
@@ -764,18 +772,27 @@ export class App extends Reader {
         this.release = { ...this.release, repos: read.repos, failure: App.releaseProblem(read) };
       },
     );
-    const wanted = repo?.toLowerCase();
-    const offered = wanted ? this.release.repos?.find((r) => r.name.toLowerCase() === wanted) : undefined;
-    if (offered && this.release.stage === 'repo') await this.releaseChooseRepo(offered.name);
-    if (sha === undefined || this.release.stage !== 'commit' || this.release.commits === null) return;
-    if (this.release.commits.some((c) => c.sha === sha && !c.released)) await this.releaseChooseCommit(sha);
-    else this.release = { ...this.release, moved: sha };
+    if (!current() || repo === undefined || this.release.stage !== 'repo' || this.release.repos === null) return;
+    const wanted = repo.toLowerCase();
+    const offered = this.release.repos.find((r) => r.name.toLowerCase() === wanted);
+    if (!offered) {
+      // asked for by a commit that waits: said, since the first step alone would not tell why nothing opened
+      if (sha !== undefined && this.release.failure === null) this.release = { ...this.release, absent: repo };
+      return;
+    }
+    await this.releaseChooseRepo(offered.name);
+    if (!current() || sha === undefined) return;
+    // read anew: the step above changed it
+    const now: Wizard = this.release;
+    if (now.stage !== 'commit' || now.repo !== offered.name || now.commits === null) return;
+    if (now.commits.some((c) => c.sha === sha && !c.released)) await this.releaseChooseCommit(sha);
+    else this.release = { ...now, moved: sha };
   }
 
   /** Step 1 is done: this repository. Its commits are read. */
   async releaseChooseRepo(name: string): Promise<void> {
     if (this.release.busy || !this.release.repos?.some((r) => r.name === name && r.guard !== 'solo')) return;
-    this.release = { ...this.release, stage: 'commit', repo: name, commits: null, sha: null, review: null, looked: false, done: null, doneProblem: null, moved: null };
+    this.release = { ...this.release, stage: 'commit', repo: name, commits: null, sha: null, review: null, looked: false, done: null, doneProblem: null, moved: null, absent: null };
     await this.releaseStep(
       () => this.env.hub.releaseCommits(name),
       (doc) => {
@@ -898,6 +915,7 @@ export class App extends Reader {
     this.runFailure = null;
     this.release = emptyWizard();
     this.releaseAsked += 1;
+    this.releaseOpened += 1;
     // the session is gone: the editor cannot save, so nothing is asked
     this.editor = null;
     this.close();

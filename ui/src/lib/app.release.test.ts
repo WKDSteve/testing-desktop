@@ -38,6 +38,8 @@ interface Options {
   outcomeFails?: number[] | 'all';
   /** Hold the answer to `release/commits` until this is resolved. */
   holdCommits?: Promise<void>;
+  /** Hold the first answer to `release/repos` until this is resolved. */
+  holdFirstRepos?: Promise<void>;
 }
 
 function hub(options: Options = {}) {
@@ -111,6 +113,7 @@ function hub(options: Options = {}) {
       });
     }
     if (path === '/api/testing/release/repos') {
+      if (options.holdFirstRepos && asked.filter((p) => p === path).length === 1) await options.holdFirstRepos;
       return json({
         schema: 1,
         kind: 'hub.release.repos',
@@ -257,12 +260,52 @@ describe('the release assistant on the page', () => {
       expect(app.release).toMatchObject({ stage: 'review', sha: S2, moved: null, looked: false });
       app.stop();
     }
-    // a repository the assistant does not offer: its first step, nothing said about a commit
+    // a repository the assistant does not offer: its first step, and it says so (nothing about a commit)
     const { app } = await started();
     app.showRelease('someone/else', S2);
     await settled(app);
-    expect(app.release).toMatchObject({ stage: 'repo', repo: null, sha: null, moved: null });
+    expect(app.release).toMatchObject({ stage: 'repo', repo: null, sha: null, moved: null, absent: 'someone/else' });
+    // choosing one by hand takes the sentence away; opened without a commit there is none
+    await app.releaseChooseRepo(RED);
+    expect(app.release.absent).toBeNull();
+    app.showRelease('someone/else');
+    await settled(app);
+    expect(app.release).toMatchObject({ stage: 'repo', absent: null });
     app.stop();
+  });
+
+  it('an opening that was overtaken says and chooses nothing when its answer comes late', async () => {
+    // A: opened for a repository the assistant offers, with a commit that is gone; its first answer is held
+    let letGo = (): void => {};
+    const { app, releaseAsked } = await started({ holdFirstRepos: new Promise<void>((resolve) => (letGo = resolve)) });
+    const GONE = '3'.repeat(40);
+    app.showRelease(RED, GONE);
+    // B: opened again meanwhile, by hand, and gone on to the commits of its repository
+    app.showRelease(RED);
+    await settled(app);
+    expect(app.release).toMatchObject({ stage: 'commit', repo: RED, moved: null });
+    expect(app.release.commits?.length).toBe(2);
+    // now A's answer comes: B stands as it stood
+    letGo();
+    await settled(app);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(app.release).toMatchObject({ stage: 'commit', repo: RED, sha: null, moved: null, absent: null });
+    expect(releaseAsked().some((p) => p.includes('release/show'))).toBe(false);
+    app.stop();
+
+    // the same with B at its first step (opened from the menu, nothing chosen yet): A must not choose for it
+    let free = (): void => {};
+    const second = await started({ holdFirstRepos: new Promise<void>((resolve) => (free = resolve)) });
+    second.app.showRelease(RED, S2);
+    second.app.showRelease();
+    await settled(second.app);
+    expect(second.app.release).toMatchObject({ stage: 'repo', repo: null });
+    free();
+    await settled(second.app);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(second.app.release).toMatchObject({ stage: 'repo', repo: null, sha: null, moved: null, absent: null });
+    expect(second.releaseAsked().some((p) => p.includes('release/commits'))).toBe(false);
+    second.app.stop();
   });
 
   it('takes no repository the assistant did not offer and no commit id that is not the full one', async () => {

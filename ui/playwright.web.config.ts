@@ -1,12 +1,34 @@
 // Playwright setup of the tests of the web variant: the `e2e-web` specs open the single-file page from disk in the
 // system's Chrome, and `readonly` and `engines` in Playwright's Firefox and WebKit too.
 
-import { defineConfig } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { defineConfig, firefox, webkit } from '@playwright/test';
+import { chooseBrowsers, type OwnBrowser } from './e2e/webProjects';
 
 // The single-file page of the web variant, opened from disk. No hub, no server: `pnpm web:build` makes the file first.
 // The system's Chrome is used (`channel`), as for the hub's tests. Firefox and WebKit are Playwright's own builds
 // (`pnpm exec playwright install firefox webkit`); they run what those engines do differently: the folder input and
-// the engine in the page. Without them installed, leave them out with `--project=chrome`.
+// the engine in the page. Without one of them installed, its project is left out on a developer machine and said in one
+// line (`n/a  firefox: ...`): its tests would all fail at launch, at any commit, and a local verdict would say nothing.
+// On the CI (`CI` or `GITHUB_ACTIONS` set) nothing is left out, a missing browser is red there. Chrome always runs.
+const path = (name: OwnBrowser['name']): string => {
+  try {
+    return (name === 'firefox' ? firefox : webkit).executablePath();
+  } catch {
+    return '';
+  }
+};
+const own = chooseBrowsers(
+  [
+    { name: 'firefox', executable: path('firefox') },
+    { name: 'webkit', executable: path('webkit') },
+  ],
+  { env: process.env, exists: existsSync },
+);
+// Said once, by the runner: a worker loads this file too, and so does the unit test of the projects.
+const runner = process.env['TEST_WORKER_INDEX'] === undefined && process.env['VITEST'] === undefined;
+if (runner) for (const { line } of own.skipped) console.log(line);
+
 export default defineConfig({
   testDir: './e2e-web',
   testMatch: /.*\.spec\.ts/,
@@ -22,7 +44,6 @@ export default defineConfig({
   },
   projects: [
     { name: 'chrome', use: { channel: 'chrome' } },
-    { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /(readonly|engines)\.spec\.ts/ },
-    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /(readonly|engines)\.spec\.ts/ },
+    ...own.run.map((name) => ({ name, use: { browserName: name }, testMatch: /(readonly|engines)\.spec\.ts/ })),
   ],
 });

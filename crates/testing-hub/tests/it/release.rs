@@ -6,6 +6,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -15,6 +16,7 @@ use appkit_hub::{HubStatus, Limits, RunningServer};
 use appkit_scratch::Scratch;
 use serde_json::{json, Value};
 use testing_hub::engine::Ask;
+use testing_hub::github::GithubToken;
 use testing_hub::sheetstep::StepProgram;
 use testing_hub::Origins;
 
@@ -24,6 +26,10 @@ use common::{get, post, session};
 
 const FLEET: &str = include_str!("../fixtures/golden/fleet.json");
 const HELLO: &str = include_str!("../fixtures/golden/hello.json");
+const REPO: &str = include_str!("../fixtures/golden/repo.json");
+/// The key of [`RED`] in the golden fleet, and a commit the golden `repo` answer is about.
+const RED_KEY: &str = "beta.nvim-ac6d3a4ece7f";
+const HELD_SHA: &str = "eeeeeeeeee";
 
 /// A repository on the stand-in's list of reviewed commits, and one of the golden fleet whose CI is red.
 const LISTED: &str = "fixture-owner/alpha.nvim";
@@ -35,8 +41,11 @@ fn flipped() -> Value {
 const S1: &str = "1111111111111111111111111111111111111111";
 const S2: &str = "2222222222222222222222222222222222222222";
 
-/// `hello` and `fleet` as the golden documents; nothing else is asked of it.
-struct FleetEngine;
+/// `hello`, `fleet` and `repo` as the golden documents; it counts how often `repo` was asked.
+#[derive(Default)]
+struct FleetEngine {
+    repos: Arc<AtomicUsize>,
+}
 
 impl Engine for FleetEngine {
     fn call<'a>(&'a self, method: Method, _params: Option<&'a Value>) -> CallFuture<'a> {
@@ -44,6 +53,10 @@ impl Engine for FleetEngine {
             let text = match method.as_str() {
                 "hello" => HELLO,
                 "fleet" => FLEET,
+                "repo" => {
+                    self.repos.fetch_add(1, Ordering::SeqCst);
+                    REPO
+                }
                 other => panic!("the engine was asked {other}"),
             };
             Ok(Reply {
@@ -153,6 +166,10 @@ struct Hub {
 }
 
 async fn start_hub(program: Option<StepProgram>) -> Hub {
+    start_hub_with(program, FleetEngine::default(), Ask::default()).await
+}
+
+async fn start_hub_with(program: Option<StepProgram>, engine: FleetEngine, ask: Ask) -> Hub {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let server = testing_hub::start(testing_hub::Start {
         addr: "127.0.0.1:0".parse().unwrap(),
@@ -164,10 +181,12 @@ async fn start_hub(program: Option<StepProgram>) -> Hub {
         status: HubStatus {
             engine_ready: true,
             problem: None,
-            capabilities: vec!["hello".into(), "fleet".into(), "repo".into()],
+            capabilities: ["hello", "fleet", "repo", "remote_sha"]
+                .map(String::from)
+                .to_vec(),
         },
-        engine: Some(Arc::new(FleetEngine) as Arc<dyn Engine>),
-        ask: Ask::default(),
+        engine: Some(Arc::new(engine) as Arc<dyn Engine>),
+        ask,
         origins: Origins::default(),
         watch: None,
         step: program,
@@ -337,6 +356,44 @@ async fn the_steps_are_the_engines_and_a_commit_is_released_only_after_its_revie
     for env in fx.lines("env.txt") {
         assert_eq!(env, "FAKE_RELEASE_DIR", "the variables of the child");
     }
+    hub.server.shutdown().await;
+}
+
+#[tokio::test]
+async fn after_a_release_no_held_state_of_a_commit_is_told() {
+    let fx = Fixture::new();
+    let Some(program) = fx.program_or_skip() else {
+        return;
+    };
+    let engine = FleetEngine::default();
+    let asked = Arc::clone(&engine.repos);
+    let ask = Ask {
+        github_token: GithubToken::parse("github_pat_spy0123456789abcdefABCDEF"),
+        ..Ask::default()
+    };
+    let hub = start_hub_with(Some(program), engine, ask).await;
+    let commit = format!("ci/commit?key={RED_KEY}&sha={HELD_SHA}");
+    for _ in 0..2 {
+        let r = hub.get(&commit).await;
+        assert_eq!(r.status, 200, "{r:?}");
+    }
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        1,
+        "the second answer is the one held"
+    );
+    // a release of the stand-in: nothing real is released or trusted
+    hub.repos().await;
+    assert_eq!(hub.show(RED, S2).await.status, 200);
+    let r = hub.release(&json!({ "repo": RED, "sha": S2 })).await;
+    assert_eq!(r.status, 202, "{r:?}");
+    assert_eq!(hub.outcome().await["state"], "done");
+    assert_eq!(hub.get(&commit).await.status, 200);
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        2,
+        "asked again, not the held answer"
+    );
     hub.server.shutdown().await;
 }
 

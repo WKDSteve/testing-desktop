@@ -195,9 +195,9 @@ async fn a_period_asks_for_the_history_and_only_the_button_asks_the_machines() {
     assert_eq!(
         fixture.asked(),
         [
-            "machines --json --history=30",
+            "machines --json --history=30 --timeout=4",
             "machines --json",
-            "machines --json --history=30 --refresh"
+            "machines --json --history=30 --timeout=4 --refresh"
         ]
     );
 }
@@ -214,7 +214,10 @@ async fn two_pages_that_want_the_machines_asked_at_once_ask_them_once() {
     let (one, two) = tokio::join!(machines.answer(again), machines.answer(again));
     assert_eq!(one["status"], "ok", "{one}");
     assert_eq!(one, two);
-    assert_eq!(fixture.asked(), ["machines --json --history=30 --refresh"]);
+    assert_eq!(
+        fixture.asked(),
+        ["machines --json --history=30 --timeout=4 --refresh"]
+    );
     // One that comes later asks anew.
     machines.answer(again).await;
     assert_eq!(fixture.asked().len(), 2);
@@ -234,7 +237,10 @@ async fn an_engine_without_a_history_gives_the_list_as_before() {
     assert!(answer["machines"][0].get("history").is_none());
     assert_eq!(
         fixture.asked(),
-        ["machines --json --history=30", "machines --json"]
+        [
+            "machines --json --history=30 --timeout=4",
+            "machines --json"
+        ]
     );
     // the single runs are told as not supported, in the same way
     let runs = machines

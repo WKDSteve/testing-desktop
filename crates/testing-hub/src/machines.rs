@@ -44,9 +44,12 @@ pub const SCHEMA: &str = "testing-machines/1";
 /// must not wait for it (less than the 30 seconds the hub gives a request).
 pub const LIMIT: Duration = Duration::from_secs(8);
 
-/// The same when the machines themselves are asked (`refresh=1`): the engine gives each 3 s to connect and 8 s to
-/// answer, side by side, and the link of a phone gives up after 15 s.
-pub const REFRESH_LIMIT: Duration = Duration::from_secs(13);
+/// The same with a history: the engine reads the metrics of this computer beside asking the machines (4 to 8 s together
+/// on a busy one with 10000 runs). The link of a phone gives up after 15 s.
+pub const HISTORY_LIMIT: Duration = Duration::from_secs(13);
+
+/// How long the engine waits for one machine then, in seconds; its own 8 s would leave no time for the history.
+const PROBE_SECONDS: u8 = 4;
 
 /// The contract of a page of runs.
 pub const RUNS_SCHEMA: &str = "testing-machine-runs/1";
@@ -65,7 +68,7 @@ const MAX_MACHINES: usize = 32;
 const MAX_LAST: usize = 10;
 const MAX_CAPABILITIES: usize = 16;
 /// The most repositories of a history, and the most words and sources beside it.
-const MAX_REPOS: usize = 100;
+const MAX_REPOS: usize = 300;
 const MAX_WORDS: usize = 8;
 /// The longest text of a field.
 const MAX_TEXT: usize = 80;
@@ -181,6 +184,7 @@ impl Ask {
         let mut args = Machines::args();
         if let Some(days) = self.days {
             args.push(format!("--history={days}").into());
+            args.push(format!("--timeout={PROBE_SECONDS}").into());
         }
         if self.refresh {
             args.push("--refresh".into());
@@ -372,8 +376,8 @@ impl Machines {
     }
 
     async fn list(&self, ask: Ask) -> Result<Listed, Problem> {
-        let limit = if ask.refresh {
-            self.limit.max(REFRESH_LIMIT)
+        let limit = if ask.days.is_some() {
+            self.limit.max(HISTORY_LIMIT)
         } else {
             self.limit
         };
@@ -786,7 +790,13 @@ mod tests {
         let month = Ask::from_query(Some("days=30&refresh=1")).unwrap();
         assert_eq!(
             month.args(),
-            ["machines", "--json", "--history=30", "--refresh"]
+            [
+                "machines",
+                "--json",
+                "--history=30",
+                "--timeout=4",
+                "--refresh"
+            ]
         );
     }
 
@@ -862,6 +872,13 @@ mod tests {
         assert_eq!(list.former[0]["id"], "old1");
         assert_eq!(list.unknown.as_ref().unwrap()["totals"]["runs"], 4);
         assert_eq!(list.tz.as_deref(), Some("+01:00"));
+
+        // a real fleet has more than a hundred repositories: none is cut off
+        let many: Vec<Value> = (0..150)
+            .map(|i| json!({"repo": format!("r{i}"), "runs": 1}))
+            .collect();
+        let read = super::history(&json!({ "repos": many })).unwrap();
+        assert_eq!(read["repos"].as_array().map(Vec::len), Some(150));
 
         let text = r#"{"schema":"testing-machine-runs/1","runs":[{"machine":"box1","at":"t","kind":"ci-commit","repo":"x.nvim",
             "sha":"0123","verdict":"clean","duration_s":212,"started_from":"desk","cmd":"secret","profile":"full"},{"repo":"y"}],"next":"a_b-1"}"#;

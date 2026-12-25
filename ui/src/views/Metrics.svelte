@@ -110,7 +110,9 @@
   {/if}
 
   <h3>{t('metrics.per_kind')}</h3>
-  <div class="scroll">
+  <!-- On a narrow page the table scrolls sideways: the keyboard must reach it. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="scroll" role="region" tabindex="0" aria-label={t('metrics.per_kind')}>
     <table>
       <thead>
         <tr>

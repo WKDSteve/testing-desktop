@@ -191,7 +191,9 @@
         <button type="button" onclick={() => save('json')} disabled={runs.length === 0}>{t('history.save_json')}</button>
       </span>
     </div>
-    <div class="scroll">
+    <!-- On a narrow page the table scrolls sideways: the keyboard must reach it. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="scroll" role="region" tabindex="0" aria-label={t('history.runs')}>
       <table>
         <thead>
           <tr>

@@ -1,15 +1,16 @@
 <script lang="ts">
   // Run the open test case from the editor, through the stepped run of the hub (`sheet-step`, the engine's `testing
   // sheets step` with the path of the case file). Run goes on to the first breakpoint or the end, Step by step waits
-  // before each step. Where each step stands is shown in the table (StepTable); this bar holds the commands and one
-  // line that says where the run is. The run reads the file, so a draft with changes is saved first.
+  // before each step. Where each step stands is shown in the table (StepTable); this bar holds the commands, one line
+  // that says where the run is, and why it failed where no step of the table says it. The run reads the file, so a
+  // draft with changes is saved first.
   import { onMount } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { Editor } from '../lib/editor.svelte';
   import { getFormats } from '../lib/format';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
-  import { statusText } from '../lib/step';
+  import { failuresElsewhere, oneLine, statusText } from '../lib/step';
 
   let { app, editor, file, t }: { app: App; editor: Editor; file: string; t: (key: Key, params?: Record<string, string | number>) => string } =
     $props();
@@ -49,6 +50,8 @@
     if (ours) return statusText(run, t, (n, digits) => formats().number(n, digits));
     return run.available ? '' : t('step.unavailable');
   });
+  // not beside a line that speaks of something else (a draft, a refused start, a state that is out of date)
+  const reasons = $derived(ours && !editor.dirty && refused === null && !app.stepStale ? failuresElsewhere(run) : []);
   const tone = $derived(
     refused !== null || (ours && (run.finished?.ok === false || run.exit !== null || run.paused === 'failed'))
       ? 'bad'
@@ -86,6 +89,11 @@
     </button>
   {/if}
   <span class={['line', tone]} role="status">{line}</span>
+  {#if reasons.length > 0}
+    <ul class="reasons" aria-label={t('step.failures')}>
+      {#each reasons as reason, i (i)}<li translate="no">{oneLine(reason, 400)}</li>{/each}
+    </ul>
+  {/if}
 </div>
 
 <style>
@@ -120,6 +128,13 @@
     border-color: var(--accent);
   }
   .line {
+    overflow-wrap: anywhere;
+  }
+  .reasons {
+    flex-basis: 100%;
+    margin: 0;
+    padding-left: 1.25rem;
+    font-family: var(--mono);
     overflow-wrap: anywhere;
   }
   .muted {

@@ -104,8 +104,8 @@ export function viewOf(row: Row): View {
     SYSTEMS.some((s) => ci[s].tone === 'red');
   // a document of an engine that does not write `guard` yet is what it was
   const refused = remote?.guard === 'refused' && remote.repo && /^[0-9a-f]{40}$/.test(remote.sha ?? '') ? remote.sha : null;
-  // read as it comes: an engine before the field has none, and only a word of the fixed set is taken
-  const why = refused === null ? null : whyFrom((remote as { guard_why?: unknown } | null)?.guard_why);
+  // an engine before the field has none, and only a word of the fixed set is taken
+  const why = refused === null ? null : whyFrom(remote?.guard_why);
   return { key: row.key, name: row.name, local, ci, run, red, github: remote?.repo ?? null, refused, why };
 }
 

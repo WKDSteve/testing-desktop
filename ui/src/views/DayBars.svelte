@@ -115,6 +115,8 @@
     display: block;
     flex: none;
     min-block-size: 2px;
+    /* the colour is the information: a page in forced colours keeps it */
+    forced-color-adjust: none;
   }
   .part:first-child {
     border-radius: 4px 4px 0 0;

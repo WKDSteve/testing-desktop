@@ -36,6 +36,7 @@
     block-size: 0.75rem;
     margin-inline-end: 0.35rem;
     border-radius: 2px;
+    forced-color-adjust: none;
   }
   .green {
     background: var(--chart-2);

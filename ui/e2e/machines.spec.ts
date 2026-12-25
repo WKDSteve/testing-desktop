@@ -5,6 +5,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
 import { chooseView } from './menu';
+import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
 // The tab Machines on the page of the real hub. The hub's answer of `machines` is stood in for here (`page.route`): what
 // is tested is the page: what it shows for a list, for a stale one and for an engine that does not know the command yet,
@@ -303,6 +304,13 @@ test('the page of a machine: a day narrows the runs, the keyboard goes from day 
   await runs.getByRole('button', { name: 'More runs' }).click();
   await expect(runs.getByRole('row')).toHaveCount(9);
   await expect(runs.getByRole('button', { name: 'More runs' })).toHaveCount(0);
+  // with the colours of the system the bars and the chosen period can still be told
+  await page.emulateMedia({ forcedColors: 'active' });
+  const colour = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await colour('.bars .green')).not.toBe(await colour('.card'));
+  expect(await colour('fieldset label:has(:checked)')).not.toBe(await colour('fieldset label:not(:has(:checked))'));
+  await shot(page, 'machines-one-forced');
+  await page.emulateMedia({ forcedColors: null });
   await everyWay(page, 'machines-one');
   await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -334,11 +342,13 @@ test('the page of a machine: a day narrows the runs, the keyboard goes from day 
 });
 
 test('the page of a repository says on which machines it ran and leads to them', async ({ page }) => {
+  test.setTimeout(ENGINE_TEST_TIMEOUT);
   const asked = await pool(page);
   await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
   await page.goto('/');
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
-  await expect(page.getByRole('heading', { name: 'Ran on' })).toBeVisible();
+  // the page of the repository is read by the real engine
+  await expect(page.getByRole('heading', { name: 'Ran on' })).toBeVisible(ENGINE);
   await expect.poll(() => asked).toEqual(['?days=30', '/runs?repo=alpha.nvim']);
   await page.getByRole('combobox', { name: /^Machine/ }).selectOption('Old tower');
   await expect.poll(() => asked.at(-1)).toBe('/runs?machine=tower&repo=alpha.nvim');

@@ -59,6 +59,13 @@
     border-color: var(--accent);
     color: var(--accent-text);
   }
+  @media (forced-colors: active) {
+    label:has(:checked) {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
   label:has(:focus-visible) {
     outline: 2px solid var(--focus);
     outline-offset: 2px;

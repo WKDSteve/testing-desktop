@@ -103,6 +103,8 @@ impl Problem {
 #[derive(Debug, Clone)]
 struct Held {
     at: Instant,
+    /// Whether the machines themselves were asked for it.
+    asked: bool,
     unix: u64,
     list: Listed,
 }
@@ -321,7 +323,16 @@ impl Machines {
             return answer;
         }
         // One command at a time: a page that comes while it runs waits for the same one.
+        let came = Instant::now();
         let _one = self.busy.lock().await;
+        if ask.refresh {
+            // A second page that wants the machines asked takes what the first one got while this one waited: two such
+            // reads one after the other would be longer than the time the hub gives a request.
+            let held = self.held(days);
+            if held.as_ref().is_some_and(|h| h.asked && h.at >= came) {
+                return document(held.as_ref(), None, days);
+            }
+        }
         if let Some(answer) = self.known(ask) {
             return answer;
         }
@@ -329,6 +340,7 @@ impl Machines {
             Ok(list) => {
                 let held = Held {
                     at: Instant::now(),
+                    asked: ask.refresh,
                     unix: SystemTime::now()
                         .duration_since(UNIX_EPOCH)
                         .map_or(0, |d| d.as_secs()),

@@ -203,6 +203,24 @@ async fn a_period_asks_for_the_history_and_only_the_button_asks_the_machines() {
 }
 
 #[tokio::test]
+async fn two_pages_that_want_the_machines_asked_at_once_ask_them_once() {
+    let fixture = Fixture::new();
+    let Some(program) = fixture.program_or_skip() else {
+        return;
+    };
+    std::fs::write(fixture.dir.join("history.json"), HISTORY).unwrap();
+    let machines = Machines::new(Some(program));
+    let again = Ask::from_query(Some("days=30&refresh=1")).unwrap();
+    let (one, two) = tokio::join!(machines.answer(again), machines.answer(again));
+    assert_eq!(one["status"], "ok", "{one}");
+    assert_eq!(one, two);
+    assert_eq!(fixture.asked(), ["machines --json --history=30 --refresh"]);
+    // One that comes later asks anew.
+    machines.answer(again).await;
+    assert_eq!(fixture.asked().len(), 2);
+}
+
+#[tokio::test]
 async fn an_engine_without_a_history_gives_the_list_as_before() {
     let fixture = Fixture::new();
     let Some(program) = fixture.program_or_skip() else {

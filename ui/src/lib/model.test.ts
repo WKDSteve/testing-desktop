@@ -83,6 +83,12 @@ describe('the rows of the fleet', () => {
     if (!remote) throw new Error('the golden fleet has no CI record');
     const refusedRow = (patch: Record<string, unknown>): Row => row({ ci_remote: { ...remote, state: 'failure', repo: 'o/r', sha: SHA, guard: 'refused', ...patch } as Row['ci_remote'] });
     expect(viewOf(refusedRow({})).refused).toBe(SHA);
+    // why, only beside a refusal and only a word of the fixed set; an engine before the field says none
+    expect(viewOf(refusedRow({})).why).toBeNull();
+    expect(viewOf(refusedRow({ guard_why: 'no_answer' })).why).toBe('no_answer');
+    expect(viewOf(refusedRow({ guard_why: 'unknown' })).why).toBe('unknown');
+    expect(viewOf(refusedRow({ guard_why: '<b>anything</b>' })).why).toBeNull();
+    expect(viewOf(refusedRow({ guard: undefined, guard_why: 'actor' })).why).toBeNull();
     // a red run that is no refusal, a word the page does not know, a short or odd id, no repository: nothing waits
     for (const patch of [{ guard: undefined }, { guard: 'maybe' }, { guard: true }, { sha: 'a1b2c3d' }, { sha: SHA.toUpperCase() }, { sha: null }, { repo: null }]) {
       expect(viewOf(refusedRow(patch)).refused, JSON.stringify(patch)).toBeNull();

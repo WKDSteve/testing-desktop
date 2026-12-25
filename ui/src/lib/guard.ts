@@ -71,6 +71,8 @@ export function guardFor(guards: Guards | null, repo: string | null | undefined)
  */
 export function waitsFor(guards: Guards | null, row: Refusable, released: Released = {}): string | null {
   if (guardFor(guards, row.github)?.mode === 'solo' || restartedFor(row, released) !== null) return null;
+  // refused for a reason no release changes: it does not wait for one (`refusedFor`)
+  if (row.why != null && !RELEASE_HELPS.includes(row.why)) return null;
   return row.refused;
 }
 
@@ -78,6 +80,38 @@ export function waitsFor(guards: Guards | null, row: Refusable, released: Releas
 export interface Refusable {
   github: string | null;
   refused: string | null;
+  /** Why the guard refused it (`whyFrom`); absent or `null` from an engine that does not say. */
+  why?: Why | null;
+}
+
+/**
+ * Why the runner guard refused a run, as the engine hands it on (`ci_remote.guard_why`): the one word the guard wrote
+ * into the job's log. `unknown`: the engine could not read the log, or the log names no word.
+ */
+export const WHYS = ['unreviewed', 'no_answer', 'pull_request', 'event', 'actor', 'no_facts', 'other', 'unknown'] as const;
+export type Why = (typeof WHYS)[number];
+
+/** The reasons a release answers; with `unknown` and `other` the page does not know better and offers it as before. */
+const RELEASE_HELPS: readonly Why[] = ['unreviewed', 'other', 'unknown'];
+
+/** The word of the engine as one of `WHYS`; `null` for anything else: only a known word chooses a sentence. */
+export function whyFrom(value: unknown): Why | null {
+  return WHYS.find((w) => w === value) ?? null;
+}
+
+/** The sentence for a reason. */
+export function whyKey(why: Why): Key {
+  return `why.${why}`;
+}
+
+/**
+ * The reason of a refused run that no release changes (GitHub gave the guard no answer, a pull request, an event the
+ * runner does not take, a foreign actor, a hook without facts): the row says it was refused and why, and offers no
+ * release. `null` for a run that waits for its release, was released here, or was not refused; never in solo mode.
+ */
+export function refusedFor(guards: Guards | null, row: Refusable): Why | null {
+  if (row.refused === null || row.why == null || RELEASE_HELPS.includes(row.why)) return null;
+  return guardFor(guards, row.github)?.mode === 'solo' ? null : row.why;
 }
 
 /**

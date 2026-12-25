@@ -515,6 +515,14 @@ is counted, the newest pushed one: that is the run testing.nvim reports. A repos
 needs a testing.nvim whose export says `guard` for a refused run; with an older one such a run is a red CI run as
 before.
 
+**Why it was refused.** A testing.nvim that reads the reason from the log of the refused job (`guard_why`) lets the
+page say it on the page of the repository. A commit that is not released waits as described above. When the reason is
+not known (the log could not be read, or it names none), the commit waits all the same, and a quiet line says that
+the reason is not known here. A reason no release changes is said instead of the offer: the repository reads **refused
+by the runner guard**, is not counted as waiting, and its page names the reason, for example that GitHub did not
+answer the guard, where starting the run again is enough. The page shows one of a fixed set of sentences, never text
+of the log.
+
 The web variant has no assistant: for a red CI run of an export it names the command, `testing ci release
 <owner/repo> <sha>`, to copy into a terminal on the PC, and marks a refused run the same way.
 

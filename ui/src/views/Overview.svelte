@@ -1,7 +1,7 @@
 <script lang="ts">
   // The fleet: one row per repository, the last local run and the CI on each system; red rows first.
   import type { Reader } from '../lib/reader.svelte';
-  import { endedBy, guardFor, guardTip, guardWord, restartedFor, waitsFor } from '../lib/guard';
+  import { endedBy, guardFor, guardTip, guardWord, refusedFor, restartedFor, waitsFor, whyKey } from '../lib/guard';
   import type { Key } from '../lib/i18n';
   import { ciTip, localTip, notesOf, rowsOf, shown, SYSTEMS, type Tip as TipWords, type Tone, type View } from '../lib/model';
   import MetricsView from './Metrics.svelte';
@@ -83,10 +83,13 @@
               <th scope="row">
                 <button type="button" class="link" translate="no" onclick={() => app.open(row.key)}>{shown(row.name)}</button>
                 {#if waits(row)}
-                  <Tip text={t('waits.tip')}><span class="waits" data-waits>{t('waits.word')}</span></Tip>
+                  <Tip text={row.why ? `${t('waits.tip')} ${t(whyKey(row.why))}` : t('waits.tip')}><span class="waits" data-waits>{t('waits.word')}</span></Tip>
                   {#if app.hasStep}
                     <button type="button" data-release aria-label={t('waits.open_for', { repo: shown(row.name) ?? '' })} onclick={() => app.showRelease(row.github ?? undefined, row.refused ?? undefined)}>{t('waits.open')}</button>
                   {/if}
+                {:else if refusedFor(app.guards, row)}
+                  {@const why = refusedFor(app.guards, row)}
+                  <Tip text={why ? t(whyKey(why)) : ''}><span class="waits" data-refused>{t('why.word')}</span></Tip>
                 {:else if restartedFor(row, app.released) !== null}
                   <Tip text={t('waits.restarted_tip')}><span class="waits settled" data-restarted>{t('waits.restarted')}</span></Tip>
                 {/if}

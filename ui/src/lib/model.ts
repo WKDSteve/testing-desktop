@@ -4,6 +4,7 @@
 
 import { markHidden } from 'appkit-ui/text';
 import type { Case, Cell, Fleet, HistoryRun, Metrics, RemoteState, Row } from './contract';
+import { whyFrom, type Why } from './guard';
 import type { Key } from './i18n';
 
 /** The three systems of the CI, in the order of the columns. */
@@ -28,6 +29,8 @@ export interface View {
    * waits for its release. `null` in every other case, and when the repository or the id is not plain.
    */
   refused: string | null;
+  /** Why it was refused (`ci_remote.guard_why`), beside `refused` only; `null` from an engine that does not say. */
+  why: Why | null;
 }
 
 const RED_STATES: readonly RemoteState[] = ['failure', 'rejected', 'cancelled', 'no_runner'];
@@ -101,7 +104,9 @@ export function viewOf(row: Row): View {
     SYSTEMS.some((s) => ci[s].tone === 'red');
   // a document of an engine that does not write `guard` yet is what it was
   const refused = remote?.guard === 'refused' && remote.repo && /^[0-9a-f]{40}$/.test(remote.sha ?? '') ? remote.sha : null;
-  return { key: row.key, name: row.name, local, ci, run, red, github: remote?.repo ?? null, refused };
+  // read as it comes: an engine before the field has none, and only a word of the fixed set is taken
+  const why = refused === null ? null : whyFrom((remote as { guard_why?: unknown } | null)?.guard_why);
+  return { key: row.key, name: row.name, local, ci, run, red, github: remote?.repo ?? null, refused, why };
 }
 
 /** The sentence that explains one cell of the overview: a key of the words and what fills it. */

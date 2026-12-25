@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endedBy, guardFor, guardsFrom, guardTip, guardWord, restartedFor, waitsFor, type Guard, type SoloEnd } from './guard';
+import { endedBy, guardFor, guardsFrom, guardTip, guardWord, refusedFor, restartedFor, waitsFor, whyFrom, whyKey, WHYS, type Guard, type SoloEnd } from './guard';
 import { DICTIONARIES, textsOf } from './i18n';
 
 const why: SoloEnd = { by: ['pull_request'], day: '2027-01-15' };
@@ -51,6 +51,36 @@ describe('the runner guard of the repositories', () => {
     expect(restartedFor({ github: 'o/kept', refused: null }, released)).toBeNull();
     expect(restartedFor({ github: null, refused: sha }, released)).toBeNull();
     expect(waitsFor(null, row, {})).toBe(sha);
+  });
+
+  it('a run refused for a reason no release changes does not wait for one, and says the reason instead', () => {
+    const sha = 'e'.repeat(40);
+    const solo = guardsFrom({ exit: 0, list: 'read', repos: [{ name: 'o/alone', guard: 'solo', flipped: null }] });
+    // a release answers these, and with no word (an older engine) everything is as before
+    for (const why of ['unreviewed', 'other', 'unknown', null, undefined] as const) {
+      const row = { github: 'o/kept', refused: sha, why };
+      expect(waitsFor(null, row), String(why)).toBe(sha);
+      expect(refusedFor(null, row), String(why)).toBeNull();
+    }
+    for (const why of ['no_answer', 'pull_request', 'event', 'actor', 'no_facts'] as const) {
+      const row = { github: 'o/kept', refused: sha, why };
+      expect(waitsFor(null, row), why).toBeNull();
+      expect(refusedFor(null, row), why).toBe(why);
+      // not for a run that was not refused, and never in solo mode
+      expect(refusedFor(null, { ...row, refused: null }), why).toBeNull();
+      expect(refusedFor(solo, { ...row, github: 'O/Alone' }), why).toBeNull();
+    }
+  });
+
+  it('takes only the words of the engine it knows, and has a sentence for each in both languages', () => {
+    for (const why of WHYS) expect(whyFrom(why)).toBe(why);
+    for (const other of ['Unreviewed', 'commit 12 is not signed', '', 1, null, undefined, ['actor'], { why: 'actor' }]) expect(whyFrom(other)).toBeNull();
+    for (const lang of ['en', 'de'] as const) {
+      const said = WHYS.map((why) => textsOf(lang)(whyKey(why)));
+      expect(said.every((s, i) => s.length > 20 && s !== whyKey(WHYS[i] ?? 'unknown'))).toBe(true);
+      expect(new Set(said).size).toBe(WHYS.length);
+    }
+    expect(textsOf('en')(whyKey('no_answer'))).toContain('Starting the run again is enough');
   });
 
   it('shows nothing when the engine did not answer the step', () => {

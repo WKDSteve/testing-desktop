@@ -331,24 +331,34 @@ for (const scheme of ['light', 'dark'] as const) {
  * The fleet of the real hub with one repository whose run the runner guard refused, as the engine says it
  * (`ci_remote.guard`, a stood-in answer: nothing here asks GitHub, and nothing is released).
  */
-async function refusedRun(page: Page, sha: string, repo: string = RED): Promise<void> {
+async function refusedRun(page: Page, sha: string, repo: string = RED, why?: string): Promise<void> {
+  const remote = {
+    state: 'failure',
+    repo,
+    sha,
+    branch: 'main',
+    workflow: 'CI',
+    os: { ubuntu: null, windows: null, macos: null },
+    run: null,
+    note: 'refused by the runner guard, no test ran <b>bold</b>',
+    guard: 'refused',
+    ...(why === undefined ? {} : { guard_why: why }),
+  };
   await page.route('**/api/testing/fleet*', async (route) => {
     const response = await route.fetch();
     const doc = (await response.json()) as { repos: { ci_remote: unknown }[] };
     const first = doc.repos[0];
-    if (first) {
-      first.ci_remote = {
-        state: 'failure',
-        repo,
-        sha,
-        branch: 'main',
-        workflow: 'CI',
-        os: { ubuntu: null, windows: null, macos: null },
-        run: null,
-        note: 'refused by the runner guard, no test ran <b>bold</b>',
-        guard: 'refused',
-      };
-    }
+    if (first) first.ci_remote = remote;
+    await route.fulfill({ response, json: doc });
+  });
+  // the page of the repository reads its own document: the same run there
+  await page.route('**/api/testing/repo?*', async (route) => {
+    // a test may end while the engine still reads the repository: nobody waits for this answer then
+    const response = await route.fetch().catch(() => null);
+    if (response === null) return;
+    if (!response.ok()) return route.fulfill({ response });
+    const doc = (await response.json()) as { repo?: { ci_remote: unknown } };
+    if (doc.repo) doc.repo.ci_remote = remote;
     await route.fulfill({ response, json: doc });
   });
 }
@@ -400,6 +410,61 @@ test('a commit the runner guard refused waits for its release: counted, filtered
   await expect(page.getByRole('button', { name: 'On to the release' })).toBeDisabled();
   expect(stand.released).toEqual([]);
   expect(stand.asked.map((a) => a.replace(/\?.*$/, ''))).toEqual(['/repos', '/commits', '/show']);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a refused commit says why: a reason that is not known is said calmly, and one no release changes offers none', async ({ page }) => {
+  const seen = await watch(page);
+  await standIn(page);
+  // The engine could not read the log of the job: the commit waits as before, and the page says that it does not know.
+  await refusedRun(page, S2, RED, 'unknown');
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
+  await page.goto('/');
+  await expect(page.locator('[data-waits]')).toHaveText('waits for release');
+  await expect(page.locator('[data-release]')).toHaveCount(1);
+  await expect(page.locator('[data-refused]')).toHaveCount(0);
+  const rows = page.locator('table').first().locator('tbody tr');
+  await rows.first().getByRole('button').first().click();
+  const unknown = page.locator('[data-why="unknown"]');
+  await expect(unknown).toHaveText('The reason is not known here: the log of the job could not be read, or it names none. The log of the job on GitHub says more.');
+  await expect(page.getByRole('button', { name: 'Release this commit…' })).toBeVisible();
+  await expectAccessible(page, 'a refused commit whose reason is not known');
+  // a picture of both schemes for a review, only when asked for
+  const shot = process.env['BADGE_SHOT'];
+  await unknown.scrollIntoViewIfNeeded();
+  if (shot) await page.screenshot({ path: `${shot}-unknown-light.png` });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a refused commit whose reason is not known (dark)');
+  if (shot) await page.screenshot({ path: `${shot}-unknown-dark.png` });
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // GitHub gave the guard no answer: no release is needed, so none is offered and the commit is not counted as waiting.
+  await page.unroute('**/api/testing/fleet*');
+  await page.unroute('**/api/testing/repo?*');
+  await refusedRun(page, S2, RED, 'no_answer');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  const refused = page.locator('[data-refused]');
+  await expect(refused).toHaveText('refused by the runner guard');
+  await expect(page.locator('[data-waits]')).toHaveCount(0);
+  await expect(page.locator('[data-waiting]')).toHaveCount(0);
+  await expect(page.locator('[data-release]')).toHaveCount(0);
+  await expectAccessible(page, 'the fleet with a run the guard refused without an answer of GitHub');
+  if (shot) await page.screenshot({ path: `${shot}-noanswer-fleet-light.png` });
+  await rows.first().getByRole('button').first().click();
+  await expect(page.getByRole('heading', { name: 'Refused by the runner guard', exact: true })).toBeVisible();
+  await expect(page.locator('p[data-refused]')).toHaveText('Reason: GitHub did not answer the guard. Starting the run again is enough; no release is needed.');
+  await expect(page.getByRole('button', { name: /Release (this|a) commit…/ })).toHaveCount(0);
+  await expect(page.locator('[data-waiting-count]')).toHaveCount(0);
+  await page.locator('p[data-refused]').scrollIntoViewIfNeeded();
+  await expectAccessible(page, 'a run the guard refused without an answer of GitHub');
+  if (shot) await page.screenshot({ path: `${shot}-noanswer-light.png` });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'a run the guard refused without an answer of GitHub (dark)');
+  if (shot) await page.screenshot({ path: `${shot}-noanswer-dark.png` });
+
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);

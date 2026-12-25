@@ -14,9 +14,13 @@ cannot be run locally:
   * an archive listing is never piped into `grep -q`: GNU tar dies of SIGPIPE when a line follows
     the match, and pipefail turns that into a red Linux leg (the first run failed so).
 
-In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows, the Linux
-and the macOS file with `test -f` before it counts, the Linux and the macOS leg are `experimental: false`, and
-publish expects exactly 3 files.
+In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows and the Linux
+file with `test -f` before it counts, and the Linux and the macOS leg are `experimental: false`.
+
+The rolling build may go up without macOS when GitHub had no Mac for it. Whether that is so decides
+tools/rolling-files.py alone: publish runs it on the jobs of this run (`actions: read`) and takes the number of files
+(`expect`) and the words of the page (`notes-file`) from it. A release has no such way: it requires the macOS file with
+`test -f` too and expects exactly 3 files.
 
 The release (.github/workflows/release.yml) builds the Unix legs in a job of its own, build-unix: its publish
 holds `!cancelled()`, `needs.check.result == 'success'`, `needs.build.result == 'success'` and
@@ -67,8 +71,8 @@ def publish_guard(publish: str, unix_job: str, also_success: tuple[str, ...] = (
 
 
 WINDOWS_LINUX = (("Windows", "windows"), ("Linux", "x86_64-unknown-linux-gnu"))
-# Rolling build and release: macOS is a required leg too since it was green in 10 runs in a row (2026-11-30).
-ROLLING_FILES = WINDOWS_LINUX + (("macOS", "aarch64-apple-darwin"),)
+# A release: macOS is a required file too since it was green in 10 runs in a row (2026-11-30).
+RELEASE_FILES = WINDOWS_LINUX + (("macOS", "aarch64-apple-darwin"),)
 
 
 def required_files(publish: str, systems: tuple[tuple[str, str], ...] = WINDOWS_LINUX) -> list[str]:
@@ -143,10 +147,27 @@ def release_problems(text: str) -> list[str]:
 def all_legs_required(build: str, job_name: str, publish: str) -> list[str]:
     """Linux and macOS are no experimental legs, publish requires all three files and expects exactly 3."""
     found = leg_required(build, job_name, "linux") + leg_required(build, job_name, "macos")
-    found += required_files(publish, ROLLING_FILES)
+    found += required_files(publish, RELEASE_FILES)
     if not re.search(r"^\s+expect: 3\s*$", publish, re.M):
         found.append("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)")
     return found
+
+
+def files_decided(publish: str) -> list[str]:
+    """publish asks tools/rolling-files.py what goes up, about this very run, and does what it answers."""
+    wanted = (
+        (r"^      actions: read\b", "publish: it may not read the jobs of the run (actions: read)"),
+        (r"^        id: files$", "publish: no step has the id files"),
+        (r"^\s+gh api \"repos/\$GITHUB_REPOSITORY/actions/runs/\$GITHUB_RUN_ID/jobs\?per_page=100\" > jobs\.json$",
+         "publish: it does not ask for the jobs of this run"),
+        (r"^\s+python3 tools/rolling-files\.py --dist dist --notes \.github/rolling-notes\.md --notes-out rolling-notes\.md"
+         r" \\\n\s+< jobs\.json >> \"\$GITHUB_OUTPUT\"$",
+         "publish: tools/rolling-files.py does not decide which files go up"),
+        (r"^\s+expect: \$\{\{ steps\.files\.outputs\.expect \}\}$",
+         "publish: expect is not the number tools/rolling-files.py gives"),
+        (r"^\s+notes-file: rolling-notes\.md$", "publish: the page does not get the words of tools/rolling-files.py"),
+    )
+    return [problem for pattern, problem in wanted if not re.search(pattern, publish, re.M)]
 
 
 def problems(text: str) -> list[str]:
@@ -155,7 +176,8 @@ def problems(text: str) -> list[str]:
         return ["no publish job"]
     found = publish_guard(publish, "build")
     build = job(text, "build")
-    found += all_legs_required(build, "build", publish)
+    found += leg_required(build, "build", "linux") + leg_required(build, "build", "macos")
+    found += required_files(publish) + files_decided(publish)
     upload = re.search(r"^\s+name: (rolling-.*)$", build, re.M)
     if not upload or "needs.prepare.outputs.short" not in upload.group(1):
         found.append("build: the artifact name is not bound to needs.prepare.outputs.short")

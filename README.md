@@ -107,8 +107,8 @@ curl -fsSL https://github.com/WKDSteve/testing-desktop/releases/download/latest/
 The archive is `testing-hub-x86_64-unknown-linux-gnu.tar.gz` or `testing-hub-aarch64-apple-darwin.tar.gz` on
 `latest`, `testing-hub-<version>-<triple>.tar.gz` in a release. Run the script again to update; `uninstall.sh` of the
 same page removes the program (`sh uninstall.sh [--purge-settings]`). Linux is built on x86-64 (Ubuntu 22.04); the
-macOS build is required like the others: the CI builds, installs and uninstalls it, but it has not been started on a
-real Mac.
+CI builds, installs and uninstalls the macOS build, but it has not been started on a real Mac. When GitHub had no Mac
+for a rolling build, `latest` has no macOS file until a later one, and its page says so; a release always has all three.
 
 **Windows:** for one user, without administrator rights, in PowerShell (not elevated, not from inside a program that
 sandboxes AppData). Download, check, install; nothing runs a script from the internet:

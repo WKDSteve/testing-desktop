@@ -366,7 +366,7 @@ test('a commit the runner guard refused waits for its release: counted, filtered
   await expect(waits).toHaveCount(1);
   await expect(waits).toHaveText('waits for release');
   const count = page.locator('[data-waiting-count]');
-  await expect(count).toHaveText('Waiting for release: 1');
+  await expect(count).toHaveText('Repositories waiting for release: 1');
   // the table of the repositories (the page has others below it)
   const rows = page.locator('table').first().locator('tbody tr');
   const all = await rows.count();

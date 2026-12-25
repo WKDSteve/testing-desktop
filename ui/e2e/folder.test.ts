@@ -1,12 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { tempRoot } from './cleanup';
 import { filesOf, putBack } from './folder';
 
 let dir = '';
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'testing-desktop-folder-'));
+  dir = tempRoot('folder');
   mkdirSync(join(dir, 'sub'));
   writeFileSync(join(dir, 'a.json'), '{"a":1}\n');
   writeFileSync(join(dir, 'b.json'), Buffer.from([0xff, 0x0d, 0x0a, 0x00]));

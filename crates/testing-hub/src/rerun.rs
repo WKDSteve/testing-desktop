@@ -208,6 +208,7 @@ pub(crate) async fn ci_rerun(State(st): State<Arc<Shared>>, body: Bytes) -> Resp
     };
     match rerun.rerun(&repo, id).await {
         Ok(()) => {
+            rt.commit_ci.forget();
             rt.store.request_rescan();
             (StatusCode::ACCEPTED, axum::Json(json!({ "rerun": id }))).into_response()
         }

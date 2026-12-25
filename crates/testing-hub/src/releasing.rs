@@ -350,8 +350,14 @@ pub(crate) async fn release(State(st): State<Arc<Shared>>, body: Bytes) -> Respo
     // tied to this request: a release runs to its end.
     let rt = st.rt();
     let store = Arc::clone(&rt.store);
-    // The runs of the commit start again: the fleet is read again when the release ended.
-    match release.begin_release(repo, sha, move || store.request_rescan()) {
+    let commit_ci = Arc::clone(&rt.commit_ci);
+    // The runs of the commit start again: the fleet is read again when the release ended, and no held state of a
+    // commit is told any more.
+    let ended = move || {
+        commit_ci.forget();
+        store.request_rescan();
+    };
+    match release.begin_release(repo, sha, ended) {
         Ok(()) => json_response(
             StatusCode::ACCEPTED,
             json!({ "schema": 1, "kind": "hub.release.started", "repo": repo, "sha": sha })

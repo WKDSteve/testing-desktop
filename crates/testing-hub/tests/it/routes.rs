@@ -186,6 +186,28 @@ async fn start_warming(
     ci: CiState,
     warm: bool,
 ) -> Hub {
+    start_rerunning(engine, limits, watch, ask, ci, warm, None).await
+}
+
+/// A GitHub that starts every run again.
+struct Reruns;
+
+impl testing_hub::rerun::Rerunner for Reruns {
+    fn rerun(&self, _repo: &str, _id: u64) -> appkit_hub::BoxFuture<'_, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// [`start_warming`], and with `rerun` the hub can start a run again.
+async fn start_rerunning(
+    engine: Option<Arc<FakeEngine>>,
+    limits: Limits,
+    watch: Option<Watch>,
+    ask: Ask,
+    ci: CiState,
+    warm: bool,
+    rerun: Option<Arc<dyn testing_hub::rerun::Rerunner>>,
+) -> Hub {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let has_engine = engine.is_some();
     let server = testing_hub::start(testing_hub::Start {
@@ -214,7 +236,7 @@ async fn start_warming(
         ui: testing_hub::ui::UiFiles::none(),
         warm,
         phone: None,
-        rerun: None,
+        rerun,
         login: None,
         tasks_app: None,
     })
@@ -434,6 +456,42 @@ async fn the_ci_state_of_a_commit_is_asked_of_the_engine_once_and_cut_to_what_th
     assert_eq!(
         r.status, 504,
         "a failure is no answer about the commit: {r:?}"
+    );
+}
+
+#[tokio::test]
+async fn after_a_run_was_started_again_no_held_state_of_a_commit_is_told() {
+    let engine = FakeEngine::new();
+    let mut fleet: Value = serde_json::from_str(FLEET).unwrap();
+    for repo in fleet["repos"].as_array_mut().unwrap() {
+        if repo["key"] == BETA {
+            repo["ci_remote"] = json!({ "state": "failure", "repo": "o/x", "run": { "id": 22 } });
+        }
+    }
+    *engine.fleet.lock().unwrap() = fleet.to_string();
+    let hub = start_rerunning(
+        Some(Arc::clone(&engine)),
+        Limits::default(),
+        None,
+        ask_with_token(),
+        CiState::Gh,
+        false,
+        Some(Arc::new(Reruns)),
+    )
+    .await;
+    let path = format!("{}?key={BETA}&sha=eeeeeeeeee", route("ci/commit"));
+    for _ in 0..2 {
+        assert_eq!(get(&hub.server, &path, Some(&hub.token)).await.status, 200);
+    }
+    assert_eq!(engine.asked("repo").len(), 1);
+    let body = json!({ "key": BETA }).to_string();
+    let r = post(&hub.server, &route("ci-rerun"), Some(&hub.token), &body).await;
+    assert_eq!(r.status, 202, "{r:?}");
+    assert_eq!(get(&hub.server, &path, Some(&hub.token)).await.status, 200);
+    assert_eq!(
+        engine.asked("repo").len(),
+        2,
+        "asked again, not the held answer"
     );
 }
 

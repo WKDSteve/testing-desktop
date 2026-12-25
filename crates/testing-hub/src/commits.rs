@@ -142,6 +142,14 @@ impl CommitCi {
             .map(|(_, ci)| ci.clone())
     }
 
+    /// Drop every held answer: the hub itself just released a commit or started a run again, so they are old.
+    pub(crate) fn forget(&self) {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
     fn keep(&self, of: (String, String), ci: Value) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         held.retain(|_, (at, _)| at.elapsed() < FRESH);

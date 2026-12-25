@@ -191,6 +191,38 @@ test('a new case, a rename with F2, a move in a list and a delete are files the 
   expect(await violations(page)).toEqual([]);
 });
 
+test('Delete pressed before the closed question has given its answer asks again, and a yes is about the file it named', async ({ page }) => {
+  const seen = await watch(page);
+  await openEditor(page);
+  await item(page, /^float/).first().focus();
+  await page.keyboard.press('Delete');
+  const about = (file: string) => page.getByRole('alertdialog', { name: `Delete ${file}?` });
+  await expect(about('float.case.json')).toBeVisible();
+  // The browser closes the box and gives the focus back at once; its `close` event comes in a task of its own. A key
+  // between the two is rare by hand (seen on the CI, 2026-12-25), so both are done in one task here.
+  const answerThenDelete = (answer: string, on: string): Promise<void> =>
+    page.evaluate(
+      ([label, name]) => {
+        const button = [...document.querySelectorAll<HTMLElement>('dialog[open] button')].find((b) => b.textContent === label);
+        const node = [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')].find((n) => n.textContent?.trim().startsWith(name));
+        if (!button || !node) throw new Error('no such button or file');
+        button.click();
+        node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+      },
+      [answer, on] as const,
+    );
+  await answerThenDelete('Cancel', 'float');
+  await expect(about('float.case.json')).toBeVisible();
+  await expect(about('float.case.json').getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await answerThenDelete('Delete', 'sign-in');
+  await expect(said(page)).toContainText('float.case.json deleted.', ENGINE);
+  expect(names()).not.toContain('float.case.json');
+  expect(names()).toContain('sign-in.case.json');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+});
+
 test('a case dragged onto a run list joins it', async ({ page }) => {
   const seen = await watch(page);
   await openEditor(page);

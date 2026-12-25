@@ -70,10 +70,18 @@
   let back: string | null = null;
   let formEl: HTMLFormElement | undefined = $state();
   let busy = $state(false);
+  /** What was asked for between the closing of the delete box and its answer. */
+  let waiting: Pending | null = null;
 
   async function ask(next: Pending): Promise<void> {
     // one change at a time: a form asked for while the last one is still written would be closed by it
     if (busy) return;
+    // The box makes the page inert, so while its question is pending only one moment lets a key through: the browser has
+    // closed it and given the focus back, and its `close` event, which carries the answer, is still to come.
+    if (pending?.kind === 'delete') {
+      waiting = next;
+      return;
+    }
     back = current;
     pending = next;
     formTried = false;
@@ -128,7 +136,15 @@
 
   /** The answer to the question before a delete; its box is gone by now. */
   async function deleteAnswer(file: string, yes: boolean): Promise<void> {
-    if (!yes) return endAsk();
+    const next = waiting;
+    waiting = null;
+    if (!yes) {
+      if (!next) return endAsk();
+      pending = null;
+      // the box of the old question goes before the next one opens its own
+      await tick();
+      return ask(next);
+    }
     busy = true;
     try {
       const ok = await editor.remove(file);

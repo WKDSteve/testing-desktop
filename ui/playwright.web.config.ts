@@ -34,7 +34,6 @@ export default defineConfig({
   testMatch: /.*\.spec\.ts/,
   workers: 1,
   fullyParallel: false,
-  // as long as for the tests of the hub: on a busy machine Firefox alone took more than 30 s for its first page
   timeout: 60_000,
   reporter: 'list',
   outputDir: 'test-results-web',
@@ -45,6 +44,14 @@ export default defineConfig({
   },
   projects: [
     { name: 'chrome', use: { channel: 'chrome' } },
-    ...own.run.map((name) => ({ name, use: { browserName: name }, testMatch: /(readonly|engines)\.spec\.ts/ })),
+    // Playwright's Firefox hangs now and then on the self-hosted runner, always in a test after the first folder that came
+    // through the input, until the time is up, whatever that is (30 s twice, 60 s once, 2026-12-25; cause unknown). The
+    // second try gets a new browser, and the report names such a test `flaky`. The others get one try.
+    ...own.run.map((name) => ({
+      name,
+      use: { browserName: name },
+      testMatch: /(readonly|engines)\.spec\.ts/,
+      retries: name === 'firefox' ? 1 : 0,
+    })),
   ],
 });

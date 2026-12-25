@@ -76,4 +76,9 @@ describe('the projects of playwright.web.config.ts', () => {
       expect(String(project.testMatch)).toBe(String(/(readonly|engines)\.spec\.ts/));
     }
   });
+
+  it('give a second try to Firefox alone', () => {
+    for (const project of config.projects ?? []) expect(project.retries ?? 0, project.name).toBe(project.name === 'firefox' ? 1 : 0);
+    expect(config.retries ?? 0).toBe(0);
+  });
 });

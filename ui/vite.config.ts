@@ -2,13 +2,16 @@
 // tests they share.
 
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { parseAst } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { packWordsPlugin } from './build/packWords.ts';
 
 const test = {
   environment: 'node' as const,
   // e2e/*.test.ts: the cleanup of the browser tests, checked without a hub (the browser tests are e2e/*.spec.ts).
   // web/: the packing, the checks and the sources of the web page (with Node's file system, so not under src/).
-  include: ['src/**/*.test.ts', 'e2e/**/*.test.ts', 'web/**/*.test.mjs', 'web/**/*.test.ts'],
+  // build/: the steps of the build (the packing of the dictionaries), checked against a real build.
+  include: ['src/**/*.test.ts', 'e2e/**/*.test.ts', 'web/**/*.test.mjs', 'web/**/*.test.ts', 'build/**/*.test.ts'],
 };
 
 // `vite build --mode web` builds the page of the web variant: one module with everything in it, out of `dist-web/`.
@@ -37,9 +40,10 @@ const web = defineConfig({
 });
 
 // The page is served by the hub on a fixed origin. Nothing is inlined: no
-// data: URL, no inline script (the CSP of the shell allows 'self' only).
+// data: URL, no inline script (the CSP of the shell allows 'self' only). The dictionaries are packed (build/packWords.ts):
+// the keys of the second language are in the build once; a build only, the tests and `vite dev` read the source.
 const hub = defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts'], parseAst)],
   base: './',
   build: {
     outDir: 'dist',

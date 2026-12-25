@@ -97,6 +97,14 @@ The newest green commit of `main` is built, and `latest` only moves forward: run
 cancelled, and `prepare` builds nothing when the commit is not newer than the build that is up. The page of the
 release says what it is: `.github/rolling-notes.md`.
 
+A red build of any system stops it, and `latest` stays as it was. One thing does not: sometimes GitHub has no Mac to
+give, gives the macOS job up in the end and marks it cancelled, without a runner and without a step. That took 25 minutes
+or more than an hour (2026-12-25), and until then this build and every later one wait. Then
+`latest` goes up with Windows and Linux, the macOS file of the earlier build is taken off (it is not of this commit),
+`SHA256SUMS` lists what is there, and the page says first that macOS is missing. `tools/rolling-files.py` decides that
+from the jobs of the run. The commit is not built again for the Mac: the next green commit brings the file back. A
+release always needs all three systems.
+
 ## The engine pin
 
 `engine.lock` names the commits of `testing.nvim` and `lib.nvim` this app is built and tested

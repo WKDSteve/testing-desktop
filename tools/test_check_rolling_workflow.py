@@ -33,20 +33,27 @@ GOOD = """jobs:
   publish:
     needs: [prepare, build]
     if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result != 'failure' }}
+    permissions:
+      actions: read         # the jobs of this run
     steps:
       - uses: actions/download-artifact@x
         with:
           pattern: rolling-*-${{ needs.prepare.outputs.short }}
-      - run: |
+      - name: Which files go up
+        id: files
+        run: |
           test -f dist/testing-hub-windows-x86_64.exe
           test -f dist/testing-hub-x86_64-unknown-linux-gnu.tar.gz
-          test -f dist/testing-hub-aarch64-apple-darwin.tar.gz
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
+          python3 tools/rolling-files.py --dist dist --notes .github/rolling-notes.md --notes-out rolling-notes.md \\
+            < jobs.json >> "$GITHUB_OUTPUT"
       - run: |
           tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
-          expect: 3
+          expect: ${{ steps.files.outputs.expect }}
           notices: notices/THIRD_PARTY_NOTICES.md
+          notes-file: rolling-notes.md
 """
 
 
@@ -209,14 +216,18 @@ class CheckRollingRequiredLegs(unittest.TestCase):
         text = GOOD.replace("- name: macos\n            experimental: false", "- name: macos\n            experimental: true")
         self.assertIn("build: the macos leg is not experimental: false", check.problems(text))
 
-    def test_rolling_without_the_macos_file_check(self):
-        text = GOOD.replace("          test -f dist/testing-hub-aarch64-apple-darwin.tar.gz\n", "")
-        self.assertIn("publish: no test -f requires the macOS file", check.problems(text))
-
-    def test_rolling_that_counts_its_files(self):
-        text = GOOD.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
-        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
-                      check.problems(text))
+    def test_rolling_that_does_not_do_what_the_tool_decides(self):
+        for old, new, problem in (
+            ("      actions: read         # the jobs of this run\n", "", "publish: it may not read the jobs of the run (actions: read)"),
+            ("        id: files\n", "", "publish: no step has the id files"),
+            ("runs/$GITHUB_RUN_ID/jobs", "runs/1/jobs", "publish: it does not ask for the jobs of this run"),
+            ("python3 tools/rolling-files.py", "true tools/rolling-files.py", "publish: tools/rolling-files.py does not decide which files go up"),
+            ("< jobs.json >>", "< jobs.json || true >>", "publish: tools/rolling-files.py does not decide which files go up"),
+            ("expect: ${{ steps.files.outputs.expect }}", "expect: 2", "publish: expect is not the number tools/rolling-files.py gives"),
+            ("notes-file: rolling-notes.md", "notes-file: .github/rolling-notes.md", "publish: the page does not get the words of tools/rolling-files.py"),
+        ):
+            self.assertEqual(GOOD.count(old), 1, old)
+            self.assertEqual(check.problems(GOOD.replace(old, new)), [problem])
 
 
 class CheckMain(unittest.TestCase):

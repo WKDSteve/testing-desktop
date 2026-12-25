@@ -8,7 +8,8 @@
   import type { Snippet } from 'svelte';
   import type { ExportFormat } from '../lib/exportView';
   import type { Key } from '../lib/i18n';
-  import { rowsOf } from '../lib/model';
+  import { waitsFor } from '../lib/guard';
+  import { rowsOf, type View } from '../lib/model';
   import type { Reader } from '../lib/reader.svelte';
   import { viewMenu, viewMenuItems, type ViewRadio } from 'appkit-ui/viewTabMenu';
   import { shownView, VIEW_GROUPS, type ViewId } from '../lib/viewTabMenu';
@@ -38,6 +39,13 @@
   // submenu where the page has them. Its title names the view shown (`current`); a repository's page is none of them.
   const VIEW_WORDS: Record<ViewId, Key> = { overview: 'menu.overview', machines: 'menu.machines', step: 'menu.step', release: 'menu.release' };
   const shown = $derived(shownView(app));
+  // The commits that wait for a release (the runner guard refused their run): counted in the bar, wherever one is.
+  const waits = (row: View): boolean => waitsFor(app.guards, row) !== null;
+  const waiting = $derived(app.fleet ? rowsOf(app.fleet, { only: waits }).length : 0);
+  function showWaiting(): void {
+    app.onlyWaiting = true;
+    app.close();
+  }
   function viewItem(id: ViewId): ViewRadio {
     const open: Record<ViewId, () => void> = {
       overview: () => app.close(),
@@ -79,7 +87,7 @@
     const m = await loadExport();
     const doc =
       what?.kind === 'overview' && app.fleet
-        ? m.overviewExport(app.fleet, rowsOf(app.fleet, { onlyRed: app.onlyRed, query: app.query }), format)
+        ? m.overviewExport(app.fleet, rowsOf(app.fleet, { onlyRed: app.onlyRed, query: app.query, only: app.onlyWaiting ? waits : null }), format)
         : what?.kind === 'repo' && app.repo
           ? m.repoExport(app.repo, format)
           : null;
@@ -153,6 +161,9 @@
   {#if app.phase === 'ready'}
     <MenuBar {menus} label={t('menu.label')} labels={{ submenuCurrent: t('menu.current') }} />
   {/if}
+  {#if app.phase === 'ready' && waiting > 0}
+    <button type="button" class="waiting" data-waiting-count onclick={showWaiting}>{t('waits.count', { n: waiting })}</button>
+  {/if}
   <span class="said" role="status">{said}</span>
   {#if signOut}
     <span class="sign-out-slot"><SignOutButton label={t('session.sign_out')} onsignout={signOut} /></span>
@@ -189,6 +200,10 @@
   }
   .sign-out-slot {
     margin-left: auto;
+  }
+  .waiting {
+    border: 1px dashed currentColor;
+    color: var(--warn);
   }
   main {
     padding: 1rem;

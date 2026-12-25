@@ -77,6 +77,22 @@ describe('the rows of the fleet', () => {
     expect(rowsOf(fleet, { query: '  ' }).length).toBe(fleet.repos.length);
   });
 
+  it('names the commit whose run the runner guard refused, and only one the engine says so about', () => {
+    const SHA = 'e'.repeat(40);
+    const remote = fleet.repos.find((r) => r.ci_remote !== null)?.ci_remote;
+    if (!remote) throw new Error('the golden fleet has no CI record');
+    const refusedRow = (patch: Record<string, unknown>): Row => row({ ci_remote: { ...remote, state: 'failure', repo: 'o/r', sha: SHA, guard: 'refused', ...patch } as Row['ci_remote'] });
+    expect(viewOf(refusedRow({})).refused).toBe(SHA);
+    // a red run that is no refusal, a word the page does not know, a short or odd id, no repository: nothing waits
+    for (const patch of [{ guard: undefined }, { guard: 'maybe' }, { guard: true }, { sha: 'a1b2c3d' }, { sha: SHA.toUpperCase() }, { sha: null }, { repo: null }]) {
+      expect(viewOf(refusedRow(patch)).refused, JSON.stringify(patch)).toBeNull();
+    }
+    expect(rowsOf(fleet).every((r) => r.refused === null)).toBe(true);
+    const some: Fleet = { ...fleet, repos: [...fleet.repos, { ...refusedRow({}), key: 'waits-000000000000', name: 'waits' }] };
+    expect(rowsOf(some, { only: (v) => v.refused !== null }).map((r) => r.name)).toEqual(['waits']);
+    expect(rowsOf(some, { only: null }).length).toBe(some.repos.length);
+  });
+
   it('is red when the local run, the local CI or one system of the CI is red', () => {
     const green = row({ local: null, ci_local: null, ci_remote: null });
     expect(viewOf(green).red).toBe(false);

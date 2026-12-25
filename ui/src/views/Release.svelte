@@ -83,6 +83,9 @@
     {/if}
   {:else if w.stage === 'commit'}
     <h2 bind:this={heading} tabindex="-1">{t('release.commit.heading', { repo: shown(w.repo) ?? '' })}</h2>
+    {#if w.moved}
+      <p class="warn" role="status" data-moved>{t('release.moved', { sha: shortSha(w.moved) })}</p>
+    {/if}
     {#if w.commits && w.commits.length > 0}
       <p class="muted">{t('release.commit.note')}</p>
       <ul class="choices">
@@ -241,6 +244,9 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .warn {
+    color: var(--warn);
   }
   .bad {
     color: var(--bad);

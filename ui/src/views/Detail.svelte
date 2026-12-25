@@ -1,7 +1,7 @@
 <script lang="ts">
   // One repository: its rows of the overview again, the link to its CI run, and its red cases with their output.
   import type { Reader } from '../lib/reader.svelte';
-  import { endedBy, guardFor, guardTip, guardWord } from '../lib/guard';
+  import { endedBy, guardFor, guardTip, guardWord, waitsFor } from '../lib/guard';
   import { isRuleId } from '../lib/handover';
   import type { Key } from '../lib/i18n';
   import { taskIntent } from '../lib/intent';
@@ -87,6 +87,8 @@
   const release = $derived(remote && mayNeedRelease(remote.state) ? releaseCommand(remote.repo, remote.sha) : null);
   // How the runner guard treats it: shown, never changed here. In solo mode there is nothing to release.
   const guard = $derived(guardFor(app.guards, remote?.repo));
+  // The engine says outright that the guard refused this run: the commit waits, and the assistant opens at it.
+  const waits = $derived(view ? waitsFor(app.guards, view) : null);
   let fileText = $state('');
   let fileField: HTMLInputElement | undefined = $state();
   // The button stays usable until the run is on its way; a form that cannot be sent says why next to the field and
@@ -220,10 +222,10 @@
       <p class="muted">{t('release.detail.solo')}</p>
     {:else if release}
       <h2>{t('release.detail.heading')}</h2>
-      <p class="muted">{t('release.detail.note')}</p>
+      <p class={waits ? 'warn' : 'muted'} data-waits={waits ? '' : undefined}>{t(waits ? 'waits.detail' : 'release.detail.note')}</p>
       <CopyText text={release} label={t('release.command.label')} {t} />
       {#if hub}
-        <p class="run"><button type="button" onclick={() => hub.showRelease(remote?.repo ?? undefined)}>{t('release.detail.open')}</button></p>
+        <p class="run"><button type="button" onclick={() => hub.showRelease(remote?.repo ?? undefined, waits ?? undefined)}>{t(waits ? 'waits.open' : 'release.detail.open')}</button></p>
       {/if}
     {/if}
 

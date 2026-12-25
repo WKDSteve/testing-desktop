@@ -95,6 +95,11 @@ export interface Wizard {
    * another release): it may be on the list or not, and the page must not say either.
    */
   doneUnknown: boolean;
+  /**
+   * The commit the assistant was opened for (a run the runner guard refused) is not one to release any more: it is
+   * released, or not among the commits of the branch. Nothing was chosen in its place.
+   */
+  moved: string | null;
 }
 
 export function emptyWizard(): Wizard {
@@ -111,6 +116,7 @@ export function emptyWizard(): Wizard {
     done: null,
     doneProblem: null,
     doneUnknown: false,
+    moved: null,
   };
 }
 

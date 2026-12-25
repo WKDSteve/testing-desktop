@@ -326,3 +326,88 @@ for (const scheme of ['light', 'dark'] as const) {
     await expectAccessible(page, `step 4 with the focus on the release (${scheme})`);
   });
 }
+
+/**
+ * The fleet of the real hub with one repository whose run the runner guard refused, as the engine says it
+ * (`ci_remote.guard`, a stood-in answer: nothing here asks GitHub, and nothing is released).
+ */
+async function refusedRun(page: Page, sha: string): Promise<void> {
+  await page.route('**/api/testing/fleet*', async (route) => {
+    const response = await route.fetch();
+    const doc = (await response.json()) as { repos: { ci_remote: unknown }[] };
+    const first = doc.repos[0];
+    if (first) {
+      first.ci_remote = {
+        state: 'failure',
+        repo: RED,
+        sha,
+        branch: 'main',
+        workflow: 'CI',
+        os: { ubuntu: null, windows: null, macos: null },
+        run: null,
+        note: 'refused by the runner guard, no test ran <b>bold</b>',
+        guard: 'refused',
+      };
+    }
+    await route.fulfill({ response, json: doc });
+  });
+}
+
+test('a commit the runner guard refused waits for its release: counted, filtered, and one click from its review aid', async ({ page }) => {
+  const seen = await watch(page);
+  const stand = await standIn(page);
+  await refusedRun(page, S2);
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+
+  // a state of its own on the row, and counted in the bar of the page
+  const waits = page.locator('[data-waits]');
+  await expect(waits).toHaveCount(1);
+  await expect(waits).toHaveText('waits for release');
+  const count = page.locator('[data-waiting-count]');
+  await expect(count).toHaveText('Waiting for release: 1');
+  // the table of the repositories (the page has others below it)
+  const rows = page.locator('table').first().locator('tbody tr');
+  const all = await rows.count();
+  await expectAccessible(page, 'the fleet with a commit that waits for its release');
+
+  // the count shows them alone; the button in the fleet takes the choice back
+  await count.click();
+  await expect(rows).toHaveCount(1);
+  const filter = page.locator('[data-waiting]');
+  await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  await filter.click();
+  await expect(rows).toHaveCount(all);
+
+  // one click: the review aid of exactly this commit. Nothing is ticked, nothing was sent.
+  await page.locator('[data-release]').click();
+  await expect(page.getByRole('heading', { name: 'What this commit changes' })).toBeVisible();
+  await expect(page.getByText(S2, { exact: true })).toBeVisible();
+  const looked = page.getByRole('checkbox', { name: 'I looked at these changes.' });
+  await expect(looked).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'On to the release' })).toBeDisabled();
+  expect(stand.released).toEqual([]);
+  expect(stand.asked.map((a) => a.replace(/\?.*$/, ''))).toEqual(['/repos', '/commits', '/show']);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a refused commit that is released by now is said, and no other commit is taken in its place', async ({ page }) => {
+  const seen = await watch(page);
+  const stand = await standIn(page);
+  // S1 is released in the answers of the assistant
+  await refusedRun(page, S1);
+  await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
+  await page.goto('/');
+  await page.locator('[data-release]').click();
+  const moved = page.locator('[data-moved]');
+  await expect(moved).toContainText(`(${S1.slice(0, 12)}) is not one to release any more`);
+  await expect(page.getByRole('heading', { name: /^Which commit/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What this commit changes' })).toHaveCount(0);
+  expect(stand.asked.some((a) => a.startsWith('/show'))).toBe(false);
+  expect(stand.released).toEqual([]);
+  await expectAccessible(page, 'the assistant at a commit that moved on');
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});

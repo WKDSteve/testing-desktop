@@ -723,15 +723,17 @@ export class App extends Reader {
 
   /**
    * Open the release assistant at its first step; with `repo` (the repository of a red CI run) at its commits, when
-   * the assistant offers that repository.
+   * the assistant offers that repository; with `sha` too (the commit of a run the runner guard refused) at the review
+   * of that commit. Only the place is filled in: the tick and the release stay with the person, and a commit that is
+   * no longer one to release is said, never swapped for another.
    */
-  override showRelease(repo?: string): void {
+  override showRelease(repo?: string, sha?: string): void {
     this.releaseView = true;
     this.stepView = false;
     this.machinesView = false;
     this.paletteOpen = false;
     this.release = emptyWizard();
-    void this.releaseStart(repo);
+    void this.releaseStart(repo, sha);
   }
 
   /** One step of the assistant: `ask` asks the hub, `take` folds a good answer into the state. */
@@ -754,7 +756,7 @@ export class App extends Reader {
     return read.exit === 0 ? null : (read.problem ?? `exit ${read.exit ?? '?'}`);
   }
 
-  private async releaseStart(repo?: string): Promise<void> {
+  private async releaseStart(repo?: string, sha?: string): Promise<void> {
     await this.releaseStep(
       () => this.env.hub.releaseRepos(),
       (doc) => {
@@ -765,12 +767,15 @@ export class App extends Reader {
     const wanted = repo?.toLowerCase();
     const offered = wanted ? this.release.repos?.find((r) => r.name.toLowerCase() === wanted) : undefined;
     if (offered && this.release.stage === 'repo') await this.releaseChooseRepo(offered.name);
+    if (sha === undefined || this.release.stage !== 'commit' || this.release.commits === null) return;
+    if (this.release.commits.some((c) => c.sha === sha && !c.released)) await this.releaseChooseCommit(sha);
+    else this.release = { ...this.release, moved: sha };
   }
 
   /** Step 1 is done: this repository. Its commits are read. */
   async releaseChooseRepo(name: string): Promise<void> {
     if (this.release.busy || !this.release.repos?.some((r) => r.name === name && r.guard !== 'solo')) return;
-    this.release = { ...this.release, stage: 'commit', repo: name, commits: null, sha: null, review: null, looked: false, done: null, doneProblem: null };
+    this.release = { ...this.release, stage: 'commit', repo: name, commits: null, sha: null, review: null, looked: false, done: null, doneProblem: null, moved: null };
     await this.releaseStep(
       () => this.env.hub.releaseCommits(name),
       (doc) => {
@@ -784,7 +789,7 @@ export class App extends Reader {
   async releaseChooseCommit(sha: string): Promise<void> {
     const repo = this.release.repo;
     if (this.release.busy || repo === null || !isFullSha(sha)) return;
-    this.release = { ...this.release, stage: 'review', sha, review: null, looked: false, done: null, doneProblem: null };
+    this.release = { ...this.release, stage: 'review', sha, review: null, looked: false, done: null, doneProblem: null, moved: null };
     await this.releaseStep(
       () => this.env.hub.releaseShow(repo, sha),
       (doc) => {
@@ -811,7 +816,7 @@ export class App extends Reader {
   releaseBack(): void {
     const w = this.release;
     if (w.busy) return;
-    if (w.stage === 'commit') this.release = { ...w, stage: 'repo', repo: null, commits: null, failure: null };
+    if (w.stage === 'commit') this.release = { ...w, stage: 'repo', repo: null, commits: null, failure: null, moved: null };
     else if (w.stage === 'review') this.release = { ...w, stage: 'commit', sha: null, review: null, looked: false, failure: null };
     else if (w.stage === 'confirm') this.release = { ...w, stage: 'review', failure: null };
   }

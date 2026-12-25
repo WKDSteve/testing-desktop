@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endedBy, guardFor, guardsFrom, guardTip, guardWord, type Guard, type SoloEnd } from './guard';
+import { endedBy, guardFor, guardsFrom, guardTip, guardWord, waitsFor, type Guard, type SoloEnd } from './guard';
 import { DICTIONARIES, textsOf } from './i18n';
 
 const why: SoloEnd = { by: ['pull_request'], day: '2027-01-15' };
@@ -23,6 +23,17 @@ describe('the runner guard of the repositories', () => {
     expect(guardFor(guards, 'o/new')).toEqual({ mode: null, flipped: null });
     for (const none of ['o/other', 'constructor', '', null, undefined]) expect(guardFor(guards, none)).toBeNull();
     expect(guardFor(null, 'o/alone')).toBeNull();
+  });
+
+  it('a refused commit waits for its release, but never in solo mode', () => {
+    const sha = 'e'.repeat(40);
+    const guards = guardsFrom({ exit: 0, list: 'read', repos: [{ name: 'o/alone', guard: 'solo', flipped: null }, { name: 'o/kept', guard: 'auto', flipped: null }] });
+    expect(waitsFor(guards, { github: 'o/kept', refused: sha })).toBe(sha);
+    expect(waitsFor(guards, { github: 'O/Alone', refused: sha })).toBeNull();
+    // a repository the list does not name, and a page without the list (a folder): what the engine says stands
+    expect(waitsFor(guards, { github: 'o/other', refused: sha })).toBe(sha);
+    expect(waitsFor(null, { github: 'o/kept', refused: sha })).toBe(sha);
+    expect(waitsFor(guards, { github: 'o/kept', refused: null })).toBeNull();
   });
 
   it('shows nothing when the engine did not answer the step', () => {

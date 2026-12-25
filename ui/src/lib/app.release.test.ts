@@ -229,6 +229,42 @@ describe('the release assistant on the page', () => {
     app.stop();
   });
 
+  it('opens at the review of a refused commit: only the place is filled in, the tick and the release stay open', async () => {
+    const { app, posts, releaseAsked } = await started();
+    app.showRelease(RED, S2);
+    await settled(app);
+    expect(app.release).toMatchObject({ stage: 'review', repo: RED, sha: S2, looked: false, moved: null, done: null });
+    expect(app.release.review?.sha).toBe(S2);
+    // read only: the repositories, the commits, the review aid of exactly this commit
+    expect(releaseAsked().map((p) => p.replace(/^\/api\/testing\/release\//, '').replace(/\?.*$/, ''))).toEqual(['repos', 'commits', 'show']);
+    expect(posts).toEqual([]);
+    // without the tick there is no way on
+    app.releaseToConfirm();
+    expect(app.release.stage).toBe('review');
+    app.stop();
+  });
+
+  it('a refused commit that is released by now, or gone from the branch, is said and none is chosen in its place', async () => {
+    for (const sha of [S1, '3'.repeat(40)]) {
+      const { app, posts, releaseAsked } = await started();
+      app.showRelease(RED, sha);
+      await settled(app);
+      expect(app.release, sha).toMatchObject({ stage: 'commit', repo: RED, sha: null, review: null, moved: sha });
+      expect(releaseAsked().some((p) => p.includes('release/show'))).toBe(false);
+      expect(posts).toEqual([]);
+      // choosing one by hand takes the note away
+      await app.releaseChooseCommit(S2);
+      expect(app.release).toMatchObject({ stage: 'review', sha: S2, moved: null, looked: false });
+      app.stop();
+    }
+    // a repository the assistant does not offer: its first step, nothing said about a commit
+    const { app } = await started();
+    app.showRelease('someone/else', S2);
+    await settled(app);
+    expect(app.release).toMatchObject({ stage: 'repo', repo: null, sha: null, moved: null });
+    app.stop();
+  });
+
   it('takes no repository the assistant did not offer and no commit id that is not the full one', async () => {
     const { app, releaseAsked } = await started();
     app.showRelease();

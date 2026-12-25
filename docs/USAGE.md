@@ -496,8 +496,19 @@ only shows what it says. A release takes the full commit id of the review aid yo
 `testing ci trust --revoke <owner/repo> <sha>` in a terminal takes an entry back. It needs a testing.nvim that has the
 steps as documents (`testing-ci-release/1`); an older one makes the page say so. A phone never reaches the assistant.
 
+**Waits for release.** When testing.nvim says that the guard refused the run of a repository's newest pushed commit
+(no test ran), the fleet marks the repository **waits for release**, and the bar of the page counts them (**Waiting for
+release: 2**): the count shows these repositories alone, the same button in the fleet takes the choice back.
+**Release this commit…** beside the mark, and on the page of the repository, opens the assistant at step 3 with the
+repository and the full commit id of the refused run filled in. Nothing else is done for you: the tick is yours, the
+release asks as always, and only then are the refused runs started again. A commit that is released by now, or that
+the branch has left behind, is said at step 2, and no other commit is chosen in its place. One commit per repository
+is counted, the newest pushed one: that is the run testing.nvim reports. A repository in solo mode never waits. It
+needs a testing.nvim whose export says `guard` for a refused run; with an older one such a run is a red CI run as
+before.
+
 The web variant has no assistant: for a red CI run of an export it names the command, `testing ci release
-<owner/repo> <sha>`, to copy into a terminal on the PC.
+<owner/repo> <sha>`, to copy into a terminal on the PC, and marks a refused run the same way.
 
 The routes, for a program on the PC:
 

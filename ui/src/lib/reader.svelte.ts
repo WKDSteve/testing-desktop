@@ -25,6 +25,8 @@ export class Reader {
   fleet = $state<Fleet | null>(null);
   protected etag: string | null = null;
   onlyRed = $state(false);
+  /** The fleet shows only the repositories whose commit waits for a release (`waitsFor`). */
+  onlyWaiting = $state(false);
   query = $state('');
 
   /** The repository that is open, by its key; its document once it is read. */
@@ -127,7 +129,7 @@ export class Reader {
   }
 
   /** Show the release assistant for the runner guard (`App` has one; a folder has none, so this does nothing). */
-  showRelease(_repo?: string): void {}
+  showRelease(_repo?: string, _sha?: string): void {}
 
   /** Leave the release assistant for the fleet or the open repository. */
   hideRelease(): void {

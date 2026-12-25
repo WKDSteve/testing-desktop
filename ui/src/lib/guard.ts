@@ -63,6 +63,15 @@ export function guardFor(guards: Guards | null, repo: string | null | undefined)
   return (repo && guards?.repos[repo.toLowerCase()]) || null;
 }
 
+/**
+ * The commit of a repository that waits for its release: the runner guard refused its run (`refused` of the row).
+ * Never in solo mode: there the guard lets the owner's commits run, so there is nothing to release. One per
+ * repository, the head of origin: that is the run the engine reports.
+ */
+export function waitsFor(guards: Guards | null, row: { github: string | null; refused: string | null }): string | null {
+  return guardFor(guards, row.github)?.mode === 'solo' ? null : row.refused;
+}
+
 /** The short word of a guard. */
 export function guardWord(guard: Guard | null): Key {
   if (!guard?.mode) return 'guard.unknown';

@@ -23,6 +23,11 @@ export interface View {
   red: boolean;
   /** `owner/name` on GitHub, when the CI adapter knows it. */
   github: string | null;
+  /**
+   * The full id of the commit whose run the runner guard refused (`ci_remote.guard` of the engine): no test ran, it
+   * waits for its release. `null` in every other case, and when the repository or the id is not plain.
+   */
+  refused: string | null;
 }
 
 const RED_STATES: readonly RemoteState[] = ['failure', 'rejected', 'cancelled', 'no_runner'];
@@ -94,7 +99,9 @@ export function viewOf(row: Row): View {
     verdictTone(row.ci_local?.verdict) === 'red' ||
     (remote !== null && RED_STATES.includes(remote.state)) ||
     SYSTEMS.some((s) => ci[s].tone === 'red');
-  return { key: row.key, name: row.name, local, ci, run, red, github: remote?.repo ?? null };
+  // `guard` is an addition of the contract: read as a word, so a document without it is what it was
+  const refused = (remote as { guard?: unknown } | null)?.guard === 'refused' && remote?.repo && /^[0-9a-f]{40}$/.test(remote.sha ?? '') ? remote.sha : null;
+  return { key: row.key, name: row.name, local, ci, run, red, github: remote?.repo ?? null, refused };
 }
 
 /** The sentence that explains one cell of the overview: a key of the words and what fills it. */
@@ -147,12 +154,16 @@ export function ciTip(view: View, system: System): Tip {
   return { key: TIP_STATES.includes(state) ? `tip.ci.${state}` : 'tip.ci.unknown', params };
 }
 
-/** The rows of the fleet: red first, then by name; with `onlyRed` the red ones only; `query` a part of the name. */
-export function rowsOf(fleet: Fleet, options: { onlyRed?: boolean; query?: string } = {}): View[] {
+/**
+ * The rows of the fleet: red first, then by name; with `onlyRed` the red ones only; `query` a part of the name; `only`
+ * a choice of the caller (the rows that wait for a release).
+ */
+export function rowsOf(fleet: Fleet, options: { onlyRed?: boolean; query?: string; only?: ((view: View) => boolean) | null } = {}): View[] {
   const query = (options.query ?? '').trim().toLowerCase();
   return fleet.repos
     .map(viewOf)
     .filter((v) => !options.onlyRed || v.red)
+    .filter((v) => !options.only || options.only(v))
     .filter((v) => query === '' || v.name.toLowerCase().includes(query))
     .sort((a, b) => Number(b.red) - Number(a.red) || a.name.localeCompare(b.name));
 }

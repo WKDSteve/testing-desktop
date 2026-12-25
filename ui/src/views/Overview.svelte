@@ -1,9 +1,9 @@
 <script lang="ts">
   // The fleet: one row per repository, the last local run and the CI on each system; red rows first.
   import type { Reader } from '../lib/reader.svelte';
-  import { endedBy, guardFor, guardTip, guardWord } from '../lib/guard';
+  import { endedBy, guardFor, guardTip, guardWord, waitsFor } from '../lib/guard';
   import type { Key } from '../lib/i18n';
-  import { ciTip, localTip, notesOf, rowsOf, shown, SYSTEMS, type Tip as TipWords, type Tone } from '../lib/model';
+  import { ciTip, localTip, notesOf, rowsOf, shown, SYSTEMS, type Tip as TipWords, type Tone, type View } from '../lib/model';
   import MetricsView from './Metrics.svelte';
   import Tip from './Tip.svelte';
   import ToneView from './Tone.svelte';
@@ -11,7 +11,14 @@
   let { app, t }: { app: Reader; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
 
   const fleet = $derived(app.fleet);
-  const rows = $derived(fleet ? rowsOf(fleet, { onlyRed: app.onlyRed, query: app.query }) : []);
+  // A commit the runner guard refused waits for its release: a state of its own, counted per repository.
+  const waits = (row: View): boolean => waitsFor(app.guards, row) !== null;
+  const waiting = $derived(fleet ? rowsOf(fleet, { only: waits }).length : 0);
+  const rows = $derived(fleet ? rowsOf(fleet, { onlyRed: app.onlyRed, query: app.query, only: app.onlyWaiting ? waits : null }) : []);
+  // Nothing waits any more: the choice goes, or the fleet would stay empty with no button to undo it.
+  $effect(() => {
+    if (fleet && waiting === 0) app.onlyWaiting = false;
+  });
   const notes = $derived(fleet ? notesOf(fleet) : null);
 
   function toneWord(tone: Tone): string {
@@ -30,6 +37,9 @@
       <span class="muted">{t('fleet.count', { shown: rows.length, total: fleet.repos.length })}</span>
     {/if}
     <label class="filter" data-hint={t('hint.form.fleet.only_red')}><input type="checkbox" bind:checked={app.onlyRed} /> {t('fleet.only_red')}</label>
+    {#if waiting > 0}
+      <button type="button" class="filter" data-waiting aria-pressed={app.onlyWaiting} onclick={() => (app.onlyWaiting = !app.onlyWaiting)}>{t('waits.count', { n: waiting })}</button>
+    {/if}
     <input class="search" type="search" spellcheck="false" data-hint={t('hint.form.fleet.search')} placeholder={t('fleet.search')} aria-label={t('fleet.search')} bind:value={app.query} />
   </div>
 
@@ -53,7 +63,7 @@
   {/if}
 
   {#if rows.length === 0}
-    <p class="empty">{app.onlyRed ? t('fleet.empty_red') : t('fleet.empty')}</p>
+    <p class="empty">{app.onlyRed && !app.onlyWaiting ? t('fleet.empty_red') : t('fleet.empty')}</p>
   {:else}
     <div class="scroll">
       <table>
@@ -72,6 +82,12 @@
             <tr class:red={row.red}>
               <th scope="row">
                 <button type="button" class="link" translate="no" onclick={() => app.open(row.key)}>{shown(row.name)}</button>
+                {#if waits(row)}
+                  <Tip text={t('waits.tip')}><span class="waits" data-waits>{t('waits.word')}</span></Tip>
+                  {#if app.hasStep}
+                    <button type="button" data-release aria-label={t('waits.open_for', { repo: shown(row.name) ?? '' })} onclick={() => app.showRelease(row.github ?? undefined, row.refused ?? undefined)}>{t('waits.open')}</button>
+                  {/if}
+                {/if}
               </th>
               <td>
                 <Tip text={tipText(localTip(row))}>
@@ -137,6 +153,19 @@
   }
   .note {
     margin: 0.25rem 0;
+  }
+  /* A state of its own, told by its shape too: a dashed frame, not a tone of the lights. */
+  .waits {
+    margin-inline: 0.4rem;
+    padding: 0 0.35rem;
+    border: 1px dashed currentColor;
+    border-radius: 0.3rem;
+    color: var(--warn);
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  th [data-release] {
+    font-weight: 400;
   }
   .bad {
     color: var(--bad);

@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from './fixture';
+import { expect, test as base, type Page } from './fixture';
 import { focusOutside } from './focus';
 import { isMachineFault } from './fixture';
+import { filesOf, putBack } from './folder';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { git, origin, runSheet } from './hub';
@@ -11,6 +12,19 @@ import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 // The editor of the test cases against the real hub (e2e/hub.ts): beta.nvim has the examples of the schema in its
 // TESTS/cases. The tree shows them, and every change made with the mouse, the keyboard or the context menu is a file
 // the hub wrote through its core. The page asks nothing of anywhere but the hub and writes no error to the console.
+
+// The folder of the cases is as it was after every test, a failed one too: what it left would fail the tests after it.
+// An automatic fixture is set up before the page and ends after it, so no page writes there any more.
+const test = base.extend<{ caseFiles: void }>({
+  caseFiles: [
+    async ({}, use) => {
+      const before = filesOf(casesDir());
+      await use();
+      putBack(casesDir(), before);
+    },
+    { auto: true },
+  ],
+});
 
 test.use({ locale: 'en-US' });
 test.describe.configure({ timeout: ENGINE_TEST_TIMEOUT });

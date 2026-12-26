@@ -17,8 +17,9 @@ irm https://github.com/WKDSteve/testing-desktop/releases/download/latest/install
 The script downloads the program, checks it against `SHA256SUMS` and hands over to `testing-hub install`, which copies
 it to `%LOCALAPPDATA%\testing-desktop\bin`. `-InstallArgs '--autostart','--shortcut'` also registers it with your login
 and adds a link. It ends with the whole call that starts it (`start it: "...\bin\testing-hub.exe" start --open`) and says
-whether that folder is on `PATH`: install does not add it there, so `testing-hub` by name works only once you add the
-folder yourself; the Start menu entry **Testing** starts it too. Without a download, from a checkout: `.\scripts\build-install.ps1` (Rust, Node with pnpm; `-BuildOnly`
+whether that folder is on `PATH`: install does not add it there, so `testing-hub` by that name works only once you add
+the folder yourself. Install does make the command `testing-desktop` for every new terminal (unless `--no-path`), and
+the Start menu entry **Testing** starts the hub too. Without a download, from a checkout: `.\scripts\build-install.ps1` (Rust, Node with pnpm; `-BuildOnly`
 only builds).
 
 Remove it with `uninstall.ps1` (`scripts/uninstall.ps1`, or the file of the release). Your settings stay unless you add

@@ -1,4 +1,4 @@
-The hub as a program for Windows, Linux and macOS, with the interface inside it. The program shows the test and CI results of your repositories that use testing.nvim, and only reads them: it starts no test run and writes into no repository.
+The hub as a program for Windows, Linux and macOS, with the interface inside it. The program shows the test and CI results of your repositories that use testing.nvim, and can start runs through testing.nvim; it writes into a repository only the test cases of its editor.
 
 ## Install (Windows)
 

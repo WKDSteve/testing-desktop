@@ -21,8 +21,33 @@ async function choose(page: Page, button: string, dir: string): Promise<void> {
   await (await chooser).setFiles(dir);
 }
 
+/** What the page said, for the report below. */
+let said: string[] = [];
+
 test.beforeEach(async ({ page }) => {
+  said = [];
+  page.on('console', (message) => said.push(`${message.type()}: ${message.text()}`));
+  page.on('pageerror', (error) => said.push(`pageerror: ${error.message}`));
   await withoutPicker(page);
+});
+
+// Firefox now and then stands still until the time is over, and a second try that passes leaves no trace behind
+// (`web.yml` uploads only for a red run). So a failed attempt says in the log itself whether the page still answers,
+// which tells a browser that froze from a page without what the test waited for.
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  let timer: NodeJS.Timeout | undefined;
+  const now = await Promise.race([
+    page
+      .evaluate(() => `${document.readyState}, ${document.querySelectorAll('button').length} buttons, text: ${document.body.innerText.slice(0, 300)}`)
+      .catch((error: Error) => `the page cannot be asked: ${error.message}`),
+    new Promise<string>((done) => {
+      timer = setTimeout(() => done('no answer within 5 s: the browser or the page stands still'), 5_000);
+    }),
+  ]);
+  clearTimeout(timer);
+  console.log(`[hang] ${info.project.name} "${info.title}" attempt ${info.retry + 1}: ${now}`);
+  console.log(`[hang] console: ${said.slice(-20).join(' | ') || '(nothing)'}`);
 });
 
 test('without the picker an export folder comes through an input, read once', async ({ page }) => {

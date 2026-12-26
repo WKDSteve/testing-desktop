@@ -1,8 +1,11 @@
+import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import fleetJson from '../../../crates/testing-hub/tests/fixtures/golden/fleet.json';
 import { App, TOKEN_KEY, type StorageLike } from './app.svelte';
 import { guardFor } from './guard';
+import { textsOf } from './i18n';
 import { HubSource, queryValue } from './source';
+import Release from '../views/Release.svelte';
 
 // The release assistant on the page: its steps are requests to the hub with exactly the repository and the full
 // commit id a person chose, the way to the release leads through the review aid and the question, and what the hub
@@ -188,6 +191,11 @@ describe('the release assistant on the page', () => {
     app.releaseLooked(true);
     app.releaseToConfirm();
     expect(app.release.stage).toBe('confirm');
+    // Before the click: every failed and cancelled run of the commit starts again, not only the refused ones.
+    expect(render(Release, { props: { app, t: textsOf('en') } }).body).toContain(
+      'start all its failed and cancelled runs again, not only the refused ones?',
+    );
+    expect(textsOf('de')('release.confirm.ask', { repo: RED })).toContain('alle seine fehlgeschlagenen und abgebrochenen Läufe');
 
     await app.releaseDo();
     expect(posts).toEqual([{ path: '/api/testing/release', body: { repo: RED, sha: S2 } }]);

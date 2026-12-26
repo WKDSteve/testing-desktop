@@ -40,7 +40,7 @@ dependencies = [
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
 dependencies = [
  "serde",
  "serde_json",
@@ -48,11 +48,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "appkit-cli-entry"
+version = "0.0.0"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
 dependencies = [
  "appkit-check-start",
+ "appkit-cli-entry",
  "getrandom 0.4.3",
  "libc",
  "serde",
@@ -64,7 +73,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -88,7 +97,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
 dependencies = [
  "tempfile",
 ]
@@ -96,7 +105,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.122.0#ec89f4d9c8a5ad348e35ce2e93edc2bec93a8fc1"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
 dependencies = [
  "appkit-core",
  "appkit-hub",

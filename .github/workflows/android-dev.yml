@@ -50,7 +50,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: decide
-        uses: WKDSteve/appkit/ci-kit/android-decide@6316ff924d192d71c1564fee5ecb018fbc65403a # next appkit tag
+        uses: WKDSteve/appkit/ci-kit/android-decide@6316ff924d192d71c1564fee5ecb018fbc65403a # v0.124.0
         with:
           prefix: testing-mobile-dev
           paths: >-
@@ -70,7 +70,7 @@ jobs:
         with:
           ref: ${{ needs.decide.outputs.sha }}
           persist-credentials: false
-      - uses: WKDSteve/appkit/ci-kit/android-build@6316ff924d192d71c1564fee5ecb018fbc65403a # next appkit tag
+      - uses: WKDSteve/appkit/ci-kit/android-build@6316ff924d192d71c1564fee5ecb018fbc65403a # v0.124.0
         with:
           page: "cd ui && pnpm install --frozen-lockfile && pnpm mobile:build"
           version-code: ${{ needs.decide.outputs.version-code }}
@@ -85,7 +85,7 @@ jobs:
     environment: android-dev
     permissions: {}
     steps:
-      - uses: WKDSteve/appkit/ci-kit/android-sign@6316ff924d192d71c1564fee5ecb018fbc65403a # next appkit tag
+      - uses: WKDSteve/appkit/ci-kit/android-sign@6316ff924d192d71c1564fee5ecb018fbc65403a # v0.124.0
         with:
           keystore-base64: ${{ secrets.ANDROID_DEV_KEYSTORE_BASE64 }}
           keystore-password: ${{ secrets.ANDROID_DEV_KEYSTORE_PASSWORD }}
@@ -103,6 +103,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: WKDSteve/appkit/ci-kit/android-publish@6316ff924d192d71c1564fee5ecb018fbc65403a # next appkit tag
+      - uses: WKDSteve/appkit/ci-kit/android-publish@6316ff924d192d71c1564fee5ecb018fbc65403a # v0.124.0
         with:
           prefix: testing-mobile-dev

@@ -1,0 +1,108 @@
+# The development build of the Android app: after every green CI run on main that changed something that lands in
+# the app, GitHub builds and signs the APK and puts it on the pre-release `android-dev` (with android.json and
+# SHA256SUMS-android). Signed with a development key of its own, not a release. No trigger for pull requests.
+# The jobs and their rights: ci-kit/README.md of appkit, "Development builds of the Android app".
+#
+# The key is in the environment `android-dev` of this repository (branch main only), made once with
+# ci-kit/new-android-dev-key.ps1 of appkit. Until it is there, the job `sign` is red and nothing is published.
+
+name: android-dev
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: A green commit of main (full id); empty takes the tip
+        required: false
+      force:
+        description: Build although nothing in the app changed
+        type: boolean
+        default: false
+
+concurrency:
+  group: android-dev
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  decide:
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      sha: ${{ steps.decide.outputs.sha }}
+      version-code: ${{ steps.decide.outputs.version-code }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: decide
+        uses: WKDSteve/appkit/ci-kit/android-decide@6316ff924d192d71c1564fee5ecb018fbc65403a # next appkit tag
+        with:
+          prefix: testing-mobile-dev
+          paths: >-
+            mobile ui assets/icons/testing-mobile .github/workflows/android-dev.yml
+          sha: ${{ inputs.sha }}
+          force: ${{ inputs.force || false }}
+
+  build:
+    needs: decide
+    if: needs.decide.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          persist-credentials: false
+      - uses: WKDSteve/appkit/ci-kit/android-build@6316ff924d192d71c1564fee5ecb018fbc65403a # next appkit tag
+        with:
+          page: "cd ui && pnpm install --frozen-lockfile && pnpm mobile:build"
+          version-code: ${{ needs.decide.outputs.version-code }}
+          node-version: "26"
+          pnpm-version: "10.29.2"
+          tauri-cli-version: "2.12.4"
+
+  sign:
+    needs: [decide, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-dev
+    permissions: {}
+    steps:
+      - uses: WKDSteve/appkit/ci-kit/android-sign@6316ff924d192d71c1564fee5ecb018fbc65403a # next appkit tag
+        with:
+          keystore-base64: ${{ secrets.ANDROID_DEV_KEYSTORE_BASE64 }}
+          keystore-password: ${{ secrets.ANDROID_DEV_KEYSTORE_PASSWORD }}
+          cert-sha256: ${{ vars.ANDROID_DEV_CERT_SHA256 }}
+          app-id: io.github.wkdsteve.testing
+          prefix: testing-mobile-dev
+          schema: testing-android-dev/1
+          sha: ${{ needs.decide.outputs.sha }}
+          version-code: ${{ needs.decide.outputs.version-code }}
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: WKDSteve/appkit/ci-kit/android-publish@6316ff924d192d71c1564fee5ecb018fbc65403a # next appkit tag
+        with:
+          prefix: testing-mobile-dev

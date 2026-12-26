@@ -105,8 +105,18 @@ before the first one).
 
 ## Signing and the development build
 
-The development APK is built and signed by `scripts/android-sign-and-upload.ps1`, on the private machine only, with a
-development key that is not the key of a later release. No key and no secret exists in GitHub.
+GitHub builds, signs and publishes the development APK: the workflow `android-dev` runs after every green CI run on
+`main` that changed something that lands in the app (`mobile/`, `ui/`, the icons) and puts the APK, `android.json` and
+`SHA256SUMS-android` on the pre-release `android-dev`, never on an older commit than the published one. By hand:
+`gh workflow run android-dev -f force=true`. The development key lies in the environment `android-dev` of the
+repository (branch `main` only) and is not the key of a later release; it was made once with
+`ci-kit/new-android-dev-key.ps1` of appkit, whose README lists the four jobs and their rights.
+
+An app installed with another key (every build signed by hand before this) has to be uninstalled once; the phone is
+paired again afterwards (`testing-desktop phone revoke <id>` for the old entry).
+
+`scripts/android-sign-and-upload.ps1` still builds and signs on the private machine, for a package that stays there
+(`-Upload` is switched off). Its own key:
 
 - **The key** is a keystore file outside every repository (for example `%USERPROFILE%\.android-keys\testing-dev\`), made
   once with `keytool -genkeypair -keystore ... -alias testing-dev -keyalg RSA -keysize 4096 -validity 10950`; its password
@@ -115,17 +125,15 @@ development key that is not the key of a later release. No key and no secret exi
   `TESTING_ANDROID_DEV_KEYSTORE`; the script asks for the password when it signs and never writes it anywhere.
 - **The run**: `pwsh scripts/android-sign-and-upload.ps1` builds the tip of `origin/main` in a temporary worktree,
   aligns and signs the APK, checks the signature (and the certificate, when `TESTING_ANDROID_DEV_CERT_SHA256` names it)
-  and writes `android.json` and `SHA256SUMS-android` beside it. Nothing leaves the machine. With `-Upload` the files go
-  to the pre-release `android-dev` of the repository, only for a commit whose CI is green, and the older APKs there
-  are removed. It refuses on a workstation and without a key.
-- **The version code** is 100000 + the number of commits up to the newest one the build shares with `origin/main`.
-  Android refuses an update with a lower one. The script sets it, reads it back from the signed APK and writes it to
-  `android.json` as `version_code` (with `version_name`); an APK with another number is not kept. `-Upload` takes only
-  a commit of `origin/main` and never replaces a published build by an older one, nor when it cannot read what is
-  published. It needs a clone with the whole history. A reader of an `android.json` without the field says that there is
-  no version number; it does not take it for 0.
+  and writes `android.json` and `SHA256SUMS-android` beside it. Nothing leaves the machine. It refuses on a workstation
+  and without a key.
+- **The version code** is 100000 + the number of commits up to the newest one the build shares with `origin/main`, the
+  same in the workflow and in the script. Android refuses an update with a lower one. It is read back from the signed
+  APK and written to `android.json` as `version_code` (with `version_name`); an APK with another number is not kept. It
+  needs a clone with the whole history. A reader of an `android.json` without the field says that there is no version
+  number; it does not take it for 0.
 - **Why not `latest`**: the publish step of the rolling build removes every file that is not part of the build it
   publishes, so an APK on `latest` would be gone with the next green commit. The release `android-dev` is the one place
   for the development APK; install it with `adb install -r testing-mobile-dev-<sha>.apk`.
 - **Test**: `pwsh scripts/test-android-sign.ps1` makes a throwaway key and a stand-in APK and checks the refusals, the
-  signing, the certificate check, the version code and, against a stand-in for `gh`, what `-Upload` refuses. It never touches the real key and prints `n/a` where the Android tools are missing.
+  signing, the certificate check, the version code and that `-Upload` is refused. It never touches the real key and prints `n/a` where the Android tools are missing.

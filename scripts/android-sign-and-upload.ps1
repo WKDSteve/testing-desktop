@@ -1,35 +1,32 @@
 <#
 .SYNOPSIS
-Build, sign and (with -Upload) publish the Android app of testing-desktop as a development build.
+Build and sign the Android app of testing-desktop on this machine; it publishes nothing.
 
 .DESCRIPTION
-The development APK is built and signed on the private machine only (MREL-06), with the development key of this
-machine (MREL-01 comes for the first tagged release, MREL-02). No key and no secret exists in GitHub: the keystore is
-a file outside every repository, its path comes from TESTING_ANDROID_DEV_KEYSTORE (or -Keystore), its password is
-asked for when the APK is signed and never written anywhere.
+GitHub builds, signs and publishes the development build (.github/workflows/android-dev.yml, with a key of its own in
+the environment `android-dev`). This script builds and signs on the private machine, with the development key of this
+machine, for a package that stays here: the keystore is a file outside every repository, its path comes from
+TESTING_ANDROID_DEV_KEYSTORE (or -Keystore), its password
+is asked for when the APK is signed and never written anywhere. A package signed here has another key than the
+published one, so it cannot update an app installed from GitHub.
 
 The steps, one line each:
 
   1. refuses on a workstation or on a machine that is not known to be private, and without a keystore,
-  2. takes the commit (default: the tip of origin/main) and counts its version code; with -Upload its CI must be green,
-     it must be on origin/main, and what is published already must not be newer (GIT-08),
+  2. takes the commit (default: the tip of origin/main) and counts its version code,
   3. builds the page and the release APK (aarch64) in a temporary worktree of that commit, with that version code,
   4. aligns and signs it (zipalign, apksigner) and checks the signature, the version code in the APK and, if given,
      the certificate,
-  5. writes android.json (commit, version, sizes, checksums) and SHA256SUMS next to it,
-  6. with -Upload: puts the three files on the pre-release `android-dev` of the repository (made if missing, never
-     the latest release), and removes the older APKs there.
+  5. writes android.json (commit, version, sizes, checksums) and SHA256SUMS next to it.
 
-The files do not go to the rolling release `latest`: its publish step removes every asset that is not part of the
-build it publishes. Without -Upload nothing leaves the machine; the commands that would run are printed.
+Nothing leaves the machine.
 
-The version code is 100000 + the number of commits up to the newest one shared with origin/main. Android installs an
-update only over an equal or lower one: every later commit of main has more commits behind it, and a build of a branch
-never outranks the published one, so the next update still goes over it.
+The version code is 100000 + the number of commits up to the newest one shared with origin/main, as the workflow
+counts it. Android installs an update only over an equal or lower one.
 
 .PARAMETER Sha
 The commit to build. Default: the tip of origin/main. With -Apk it names the result, and the APK must carry the version
-code of that commit; a commit this clone does not know is not compared, and never published.
+code of that commit; a commit this clone does not know is not compared.
 
 .PARAMETER Keystore
 The keystore file. Default: $env:TESTING_ANDROID_DEV_KEYSTORE.
@@ -49,11 +46,10 @@ The SHA-256 of the certificate the APK must carry (default: $env:TESTING_ANDROID
 certificate fails: the wrong keystore must not sign an APK that replaces the one on a phone.
 
 .PARAMETER Upload
-Publish. Without it the signed APK stays in -OutDir.
+Switched off, the script refuses: GitHub publishes the development build (.github/workflows/android-dev.yml).
 
 .EXAMPLE
-pwsh scripts/android-sign-and-upload.ps1            # build and sign the tip of main, publish nothing
-pwsh scripts/android-sign-and-upload.ps1 -Upload    # and put it on the pre-release android-dev
+pwsh scripts/android-sign-and-upload.ps1            # build and sign the tip of main
 #>
 [CmdletBinding()]
 param(
@@ -63,7 +59,6 @@ param(
   [string]$Alias = 'testing-dev',
   [string]$Apk,
   [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) 'testing-android-dev'),
-  [string]$Tag = 'android-dev',
   [string]$KeyEnvVar,
   [string]$CertSha256 = $env:TESTING_ANDROID_DEV_CERT_SHA256,
   [switch]$Upload
@@ -97,6 +92,12 @@ function Invoke-Native {
   $rest = @($args | Select-Object -Skip 1)
   & $name @rest
   if ($LASTEXITCODE -ne 0) { Fail "'$name' failed with exit code $LASTEXITCODE" 1 }
+}
+
+# -Upload is switched off: GitHub builds, signs and publishes the development build. A package signed here carries
+# the key of this machine, and a phone with the published app could not take it as an update.
+if ($Upload) {
+  Fail "-Upload is switched off: GitHub publishes the development build (workflow android-dev: gh workflow run android-dev -R $Repo -f force=true). Without -Upload this script still builds and signs."
 }
 
 # 1. The machine and the key come first: nothing slow runs on a machine that must not sign.
@@ -143,44 +144,10 @@ function Get-VersionCode([string]$Commit) {
   }
   $shared = git -C $repoRoot merge-base $Commit origin/main
   if ($LASTEXITCODE -ne 0 -or -not $shared) { Fail "$Commit shares no commit with origin/main: no version code" 1 }
-  if ($Upload -and $shared -ne $Commit) {
-    Fail "$Commit is not on origin/main: only a commit of main is published (GIT-08)" 1
-  }
   $count = git -C $repoRoot rev-list --count $shared
   if ($LASTEXITCODE -ne 0) { Fail "the commits up to $shared cannot be counted" 1 }
   return $versionCodeBase + [int]$count
 }
-function Assert-Forward {
-  # What is published only moves forward (GIT-08). When it cannot be read, that is no permission to replace it.
-  $view = (gh release view $Tag --repo $Repo --json assets --jq '.assets[].name' 2>&1 | Out-String).Trim()
-  if ($LASTEXITCODE -ne 0) {
-    if ($view -match 'release not found') { return }
-    Fail "what is published on $Tag cannot be read, so nothing is replaced: $view" 1
-  }
-  $assets = @($view -split '\r?\n')
-  if ($assets -contains 'android.json') {
-    $text = gh release download $Tag --repo $Repo --pattern android.json --output - | Out-String
-    if ($LASTEXITCODE -ne 0) { Fail "the published android.json cannot be read, so nothing is replaced" 1 }
-    try { $there = $text | ConvertFrom-Json } catch { Fail "the published android.json is no JSON, so nothing is replaced" 1 }
-    # A record from before the version codes has none; its commit still says which one is newer.
-    $code = $there.PSObject.Properties['version_code']
-    if ($code -and [long]$code.Value -gt $versionCode) {
-      Fail "published is version code $($code.Value), this one is ${versionCode}: nothing is replaced by an older one (GIT-08)" 1
-    }
-    $commits = @("$($there.PSObject.Properties['commit']?.Value)")
-  } else {
-    # An upload that broke off: the names of the APKs say their commits.
-    $commits = @($assets | Where-Object { $_ -match '^testing-mobile-dev-[0-9a-f]+\.apk$' } | ForEach-Object { $_ -replace '^testing-mobile-dev-|\.apk$', '' })
-  }
-  foreach ($commit in $commits) {
-    if ($commit -notmatch '^[0-9a-f]{7,40}$') { Fail "the published android.json names no commit, so nothing is replaced" 1 }
-    git -C $repoRoot merge-base --is-ancestor $commit $Sha *> $null
-    if ($LASTEXITCODE -ne 0) {
-      Fail "published is $commit, which is not an ancestor of ${short}: nothing is replaced by an older one (GIT-08)" 1
-    }
-  }
-}
-
 # 2. The commit, its CI and its version code.
 if (-not $Apk) {
   Invoke-Native git -C $repoRoot fetch --quiet origin main
@@ -190,23 +157,13 @@ if (-not $Apk) {
   $Sha = '0000000000000000000000000000000000000000'
 }
 $short = $Sha.Substring(0, 7)
-if ($Upload) {
-  $runs = gh run list -R $Repo --commit $Sha --workflow ci --json status,conclusion | ConvertFrom-Json
-  if (-not ($runs | Where-Object { $_.status -eq 'completed' -and $_.conclusion -eq 'success' })) {
-    Fail "the CI of $short is not green: only a green commit of main is published (GIT-08)" 1
-  }
-}
-if ($Apk -and $Upload) { Invoke-Native git -C $repoRoot fetch --quiet origin main }
 $known = git -C $repoRoot rev-parse --quiet --verify "$Sha^{commit}"
 $versionCode = $null
 if ($known) {
   $Sha = $known
   $versionCode = Get-VersionCode $Sha
   Say "version code of ${short}: $versionCode"
-} elseif ($Upload) {
-  Fail "the commit $Sha is not known in this clone: nothing is published" 1
 }
-if ($Upload) { Assert-Forward }
 
 # 3. Build, in a temporary worktree of the commit.
 $unsigned = $Apk
@@ -306,27 +263,6 @@ if ($apkVersion) { $info.version_name = $apkVersion }
 $infoSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $infoPath).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText($sumsPath, "$apkSha  $name`n$infoSha  android.json`n", [Text.UTF8Encoding]::new($false))
 
-# 6. Publish, only when asked.
-$notes = "Development build of the Android app (testing mobil), signed with the development key of the maintainer. Not a release (MREL-02): it is built by hand on a private machine from a green commit of main. Install with `adb install -r $name`. The commit and the checksums are in android.json."
-if (-not $Upload) {
-  Say "not published (no -Upload). With -Upload it would run:"
-  Say "  gh release create $Tag --repo $Repo --prerelease --latest=false   (only if it does not exist)"
-  Say "  gh release upload $Tag $name android.json SHA256SUMS-android --repo $Repo --clobber"
-  Say "  gh release delete-asset $Tag <every older testing-mobile-dev-*.apk> --repo $Repo --yes"
-  Say "the files are in $OutDir"
-  exit 0
-}
-# Once more: the build took minutes, and another machine may have published in the meantime.
-Assert-Forward
-gh release view $Tag --repo $Repo *> $null
-if ($LASTEXITCODE -ne 0) {
-  Invoke-Native gh release create $Tag --repo $Repo --prerelease --latest=false --title 'Android development build' --notes $notes
-} else {
-  Invoke-Native gh release edit $Tag --repo $Repo --prerelease --latest=false --notes $notes
-}
-Invoke-Native gh release upload $Tag $signed $infoPath $sumsPath --repo $Repo --clobber
-$assets = gh release view $Tag --repo $Repo --json assets --jq '.assets[].name'
-foreach ($old in ($assets | Where-Object { $_ -like 'testing-mobile-dev-*.apk' -and $_ -ne $name })) {
-  Invoke-Native gh release delete-asset $Tag $old --repo $Repo --yes
-}
-Say "published $name on the pre-release $Tag of $Repo"
+# 6. Nothing is published from here (see -Upload above).
+Say "the files are in $OutDir"
+exit 0

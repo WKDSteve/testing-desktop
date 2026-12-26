@@ -4,8 +4,8 @@ Test of android-sign-and-upload.ps1 with a throwaway key: the refusals, the sign
 
 .DESCRIPTION
 Makes its own key (keytool) and its own stand-in for an unsigned APK in a temporary folder, and runs the script
-against them. It never touches the development key of the maintainer and never publishes anything: the tests of
-`-Upload` run against a fake `gh` that only writes down what it was asked. Needs pwsh 7, keytool and the Android build-tools
+against them. It never touches the development key of the maintainer. `-Upload` is switched off: a fake `gh` shows
+that it is refused and that nothing is asked of GitHub. Needs pwsh 7, keytool and the Android build-tools
 (apksigner, zipalign); without them it says `n/a` (CI-16).
 #>
 Set-StrictMode -Version Latest
@@ -101,7 +101,7 @@ try {
     $sums = Get-Content "$work\o4\SHA256SUMS-android"
     $real = (Get-FileHash -Algorithm SHA256 -LiteralPath $signed).Hash.ToLowerInvariant()
     Check 'SHA256SUMS-android lists the signed file with its real checksum' ($sums -contains "$real  testing-mobile-dev-1234567.apk")
-    Check 'without -Upload nothing is published and the commands are only printed' ($r.Out -match 'not published')
+    Check 'the files stay on this machine' ($r.Out -match 'the files are in')
   }
 
   # The certificate check: the right one passes, a wrong keystore fails and keeps nothing.
@@ -113,14 +113,16 @@ try {
   $r = Run @('-Apk', $apk, '-Sha', $sha, '-Keystore', $ks, '-KeyEnvVar', 'TESTING_TEST_KEYPASS', '-Alias', 'nope', '-OutDir', "$work\o7") $passEnv
   Check 'a wrong alias: exit 1' ($r.Code -eq 1) $r.Out
 
-  # -Upload with a fake gh that knows no green run: refused before anything is built or published.
+  # -Upload is switched off: refused before anything is built, signed or asked of GitHub.
   $fake = Join-Path $work 'fakebin'
   $null = New-Item -ItemType Directory -Force $fake
-  Set-Content -LiteralPath (Join-Path $fake 'gh.cmd') -Value "@echo off`r`necho []`r`nexit /b 0"
-  $withFake = $passEnv + @{ PATH = "$fake;$env:PATH" }
-  $r = Run @('-Apk', $apk, '-Sha', $sha, '-Keystore', $ks, '-KeyEnvVar', 'TESTING_TEST_KEYPASS', '-OutDir', "$work\o8", '-Upload') $withFake
-  Check '-Upload of a commit without a green CI: refused, nothing signed' `
-    ($r.Code -eq 1 -and $r.Out -match 'not green' -and -not (Test-Path "$work\o8\testing-mobile-dev-1234567.apk")) $r.Out
+  $asked = Join-Path $work 'gh-asked.txt'
+  Set-Content -LiteralPath (Join-Path $fake 'gh.ps1') -Value 'Add-Content -LiteralPath $env:CALLS -Value ("gh " + ($args -join " "))'
+  $r = Run @('-Apk', $apk, '-Sha', $sha, '-Keystore', $ks, '-KeyEnvVar', 'TESTING_TEST_KEYPASS', '-OutDir', "$work\o8", '-Upload') `
+    ($passEnv + @{ PATH = "$fake;$env:PATH"; CALLS = $asked })
+  Check '-Upload is refused and names the workflow, nothing signed' `
+    ($r.Code -eq 2 -and $r.Out -match 'switched off' -and $r.Out -match 'android-dev' -and -not (Test-Path "$work\o8")) $r.Out
+  Check '-Upload asks nothing of GitHub' (-not (Test-Path $asked))
 
   # The build path: a tiny repository, and a fake pnpm and cargo that write down the arguments they got, each one
   # separately. A command line that reaches a native program as one string ("install --frozen-lockfile") shows here.
@@ -177,69 +179,31 @@ try {
   Check 'android.json holds the version code and name of the APK' `
     ($null -ne $info -and $info.version_code -eq 100002 -and $info.version_name -eq '0.1.0' -and $info.schema -eq 'testing-android-dev/1') "$info"
 
-  # In the tiny repository from here on, with ready-made APKs. The fake gh answers from its environment.
+  # In the tiny repository from here on, with ready-made APKs.
   $script = Join-Path $repo 'scripts\android-sign-and-upload.ps1'
-  Set-Content -LiteralPath (Join-Path $fake 'gh.ps1') -Value @'
-Add-Content -LiteralPath $env:CALLS -Value ("gh " + ($args -join " "))
-switch ("$($args[0]) $($args[1])") {
-  'run list' { '[{"status":"completed","conclusion":"success"}]' }
-  'release view' {
-    if ($env:GH_VIEW -eq 'none') { 'release not found'; exit 1 }
-    if ($env:GH_VIEW -eq 'offline') { 'error connecting to api.github.com'; exit 1 }
-    $env:GH_VIEW -split ','
-  }
-  'release download' { $env:GH_JSON }
-}
-exit 0
-'@
   $runs = 0
-  function Publish([string]$Commit, [string]$File, [string]$View, [string]$Json = '', [string[]]$More = @('-Upload')) {
-    # One run with a ready-made APK: its answer, what gh was asked to change, and its folder.
+  function Sign([string]$Commit, [string]$File) {
+    # One run with a ready-made APK: its answer and what it kept.
     $script:runs++
     $out = "$work\p$($script:runs)"
-    Remove-Item -LiteralPath $calls -Force -ErrorAction SilentlyContinue
-    $r = Run (@('-Apk', $File, '-Sha', $Commit, '-Keystore', $ks, '-KeyEnvVar', 'TESTING_TEST_KEYPASS', '-OutDir', $out) + $More) `
-      ($passEnv + @{ PATH = "$fake;$env:PATH"; CALLS = $calls; GH_VIEW = $View; GH_JSON = $Json })
-    $asked = if (Test-Path $calls) { @(Get-Content $calls) } else { @() }
-    $changed = @($asked | Where-Object { $_ -match '^gh release (create|edit|upload|delete-asset)' })
+    $r = Run @('-Apk', $File, '-Sha', $Commit, '-Keystore', $ks, '-KeyEnvVar', 'TESTING_TEST_KEYPASS', '-OutDir', $out) $passEnv
     $kept = @(Get-ChildItem -LiteralPath $out -Filter '*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^testing-mobile-dev|^android\.json$|^SHA256SUMS' })
-    return [pscustomobject]@{ Code = $r.Code; Out = $r.Out; Changed = $changed; Kept = $kept }
+    return [pscustomobject]@{ Code = $r.Code; Out = $r.Out; Kept = $kept }
   }
   $one = Build-Apk 100001
-  $two = Build-Apk 100002
 
-  $r = Publish $commit $one 'none' '' @()
+  $r = Sign $commit $one
   Check 'an APK with another version code than its commit: exit 1, nothing kept' `
     ($r.Code -eq 1 -and $r.Kept.Count -eq 0 -and $r.Out -match '100001' -and $r.Out -match '100002') $r.Out
-  $r = Publish $side $one 'none' '' @()
+  $r = Sign $side $one
   Check 'a local build of a branch gets the number of the newest commit shared with main' ($r.Code -eq 0 -and $r.Kept.Count -eq 3) $r.Out
-
-  $r = Publish $commit $two 'none'
-  Check 'the first upload: the release is made and the files go up' `
-    ($r.Code -eq 0 -and @($r.Changed -match 'release upload').Count -eq 1) "$($r.Out) $($r.Changed -join ' | ')"
-  $r = Publish $side $one 'none'
-  Check '-Upload of a commit beside main: refused, nothing published' ($r.Code -eq 1 -and $r.Changed.Count -eq 0 -and $r.Out -match 'not on origin/main') $r.Out
-
-  $older = @{ commit = $first; version_code = 100001 } | ConvertTo-Json -Compress
-  $r = Publish $commit $two 'android.json,testing-mobile-dev-aaaaaaa.apk' $older
-  Check 'an older published one is replaced' ($r.Code -eq 0 -and @($r.Changed -match 'release upload').Count -eq 1) $r.Out
-  $r = Publish $commit $two 'android.json' (@{ commit = $first } | ConvertTo-Json -Compress)
-  Check 'a published record without a version code goes by its commit' ($r.Code -eq 0 -and @($r.Changed -match 'release upload').Count -eq 1) $r.Out
-  $r = Publish $commit $two 'android.json' (@{ commit = $first; version_code = 100007 } | ConvertTo-Json -Compress)
-  Check 'a published higher version code: nothing is uploaded' ($r.Code -eq 1 -and $r.Changed.Count -eq 0 -and $r.Out -match '100007') $r.Out
-  $r = Publish $first $one 'android.json' (@{ commit = $commit } | ConvertTo-Json -Compress)
-  Check 'a published newer commit: nothing is uploaded' ($r.Code -eq 1 -and $r.Changed.Count -eq 0 -and $r.Out -match 'not an ancestor') $r.Out
-  $r = Publish $first $one "testing-mobile-dev-$short.apk"
-  Check 'without android.json the names of the published APKs decide' ($r.Code -eq 1 -and $r.Changed.Count -eq 0 -and $r.Out -match 'not an ancestor') $r.Out
-  $r = Publish $commit $two 'offline'
-  Check 'what is published cannot be read: nothing is uploaded' ($r.Code -eq 1 -and $r.Changed.Count -eq 0 -and $r.Out -match 'cannot be read') $r.Out
 
   # A shallow clone knows one commit and would count 1.
   $shallow = Join-Path $work 'shallow'
   & git clone -q --depth 1 ("file:///" + ($repo -replace '\\', '/')) $shallow 2>&1 | Out-Null
   $script = Join-Path $shallow 'scripts\android-sign-and-upload.ps1'
-  $r = Publish $commit $two 'none'
-  Check 'a shallow clone: refused, it cannot count' ($r.Code -eq 1 -and $r.Changed.Count -eq 0 -and $r.Out -match 'shallow') $r.Out
+  $r = Sign $commit (Build-Apk 100002)
+  Check 'a shallow clone: refused, it cannot count' ($r.Code -eq 1 -and $r.Kept.Count -eq 0 -and $r.Out -match 'shallow') $r.Out
 } finally {
   # The process of the last test lets go of its file after a few seconds.
   for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $work); $i++) {

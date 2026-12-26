@@ -113,5 +113,8 @@ describe('the cases red most often', () => {
       { id: 'x', n: 3, flaky: true, lastSeen: '2026-11-03T10:00:00Z', copy: 'x\nboom\ncommit ccc' },
       { id: 'y', n: 1, flaky: false, lastSeen: null, copy: 'y' },
     ]);
+    // the message of a case that is not red in the last result (a skip and its reason) is not taken along
+    const skipped = { ...redCase('x', 'no tool here'), status: 'skip' as const };
+    expect(redRows(history, [skipped])[0]?.copy).toBe('x\ncommit ccc');
   });
 });

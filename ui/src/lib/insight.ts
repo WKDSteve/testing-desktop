@@ -3,6 +3,7 @@
 // sorting and adding up: nothing is judged here that the engine did not judge.
 import { markHidden } from 'appkit-ui/text';
 import type { Case, History, Metrics } from './contract';
+import { redCases } from './model';
 
 const DAY_MS = 86_400_000;
 
@@ -104,7 +105,8 @@ export function redRows(history: History, cases: readonly Case[]): RedRow[] {
     for (const run of history.runs) {
       if (run.red.includes(item.id) && (seen === null || run.ts > seen.ts)) seen = run;
     }
-    const message = cases.find((c) => c.id === item.id)?.message ?? null;
+    // a skipped case carries its reason as message: that is no error to take along
+    const message = redCases(cases).find((c) => c.id === item.id)?.message ?? null;
     const lines = [item.id];
     if (message !== null) lines.push(message);
     if (seen?.sha) lines.push(`commit ${seen.sha}`);

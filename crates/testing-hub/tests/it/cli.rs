@@ -185,6 +185,11 @@ fn help_of_one_command_is_its_own_text() {
         "{phone}"
     );
     assert!(said(&["help", "install"]).contains("make the"));
+    let open = said(&["help", "open"]);
+    assert!(
+        open.contains("open --run <key>") && open.contains("open --commits <repo>@<sha>"),
+        "{open}"
+    );
 }
 
 /// `install --no-path` is a word of the kit: the program takes it, copies itself and writes the starter all the same,

@@ -30,8 +30,8 @@ const OWN_USAGE: [(&str, &str); 5] = [
     ),
     (
         "autostart",
-        "  testing-desktop autostart on|off|status     start the hub with your login (Windows: Run key;
-                                              Linux: autostart entry; macOS: launch agent)\n",
+        "  testing-desktop autostart on|off|status     start the hub with your login (Windows: a link in the
+                                              Startup folder; Linux: autostart entry; macOS: launch agent)\n",
     ),
     (
         "install",
@@ -480,5 +480,14 @@ mod tests {
         let (said, stopped) = run(STARTED, Ok(()), Ok(String::new())).await;
         assert!(!stopped);
         assert_eq!(said, Ok(()));
+    }
+
+    /// The kit starts a hub with the login through a link in the Startup folder (appkit-hub `background`).
+    #[test]
+    fn the_help_of_autostart_names_the_link_in_the_startup_folder() {
+        let text = super::help_of("autostart").unwrap();
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains("a link in the Startup folder"), "{text}");
+        assert!(!words.contains("Run key"), "{text}");
     }
 }

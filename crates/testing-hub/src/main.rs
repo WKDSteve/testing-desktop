@@ -24,7 +24,9 @@ const COMMAND: &str = "testing-desktop";
 const OWN_USAGE: [(&str, &str); 5] = [
     (
         "serve",
-        "  testing-desktop serve [--port <1024-65535>] run the hub in this terminal until Ctrl-C\n",
+        "  testing-desktop serve [--port <1024-65535>] run the hub in this terminal until Ctrl-C
+                                              (without --port: TESTING_DESKTOP_PORT, else port of
+                                              config.json, else 17618)\n",
     ),
     (
         "autostart",
@@ -96,8 +98,10 @@ fn usage() -> String {
     out.push_str(OPEN_COMMITS_USAGE);
     out.push_str(
         "\nThe hub in the background has no window (its log: testing-desktop logs). It ends itself when no page has
-been open for ten minutes, unless keep_running is set in config.json, a phone is paired, it starts with the login, or
-a run is under way. A hub that `start --open` or `open` started is stopped again when the page cannot be opened.
+been open for ten minutes (TESTING_DESKTOP_ALONE_SECS, 1 to 86400 seconds, sets another time), unless keep_running
+is set in config.json, a phone is paired, it starts with the login, what started it asks for it (TESTING_DESKTOP_STAY,
+as hub-desktop sets it), or a run is under way. A hub that `start --open` or `open` started is stopped again when the
+page cannot be opened.
 Exit codes: 0 done, 1 failed (status: the hub does not run), 2 wrong arguments.",
     );
     out
@@ -382,8 +386,44 @@ async fn hub_main() {
 
 #[cfg(test)]
 mod tests {
-    use super::open_or_stop;
+    use super::{help_of, open_or_stop, usage};
+    use appkit_hub::background::{alone_grace, has_order, stay_var};
+    use appkit_hub::env::Env;
     use std::cell::Cell;
+    use std::time::Duration;
+    use testing_hub::background::APP;
+    use testing_hub::IDENTITY;
+
+    #[test]
+    fn the_help_of_serve_says_where_the_port_comes_from() {
+        let serve = help_of("serve").unwrap();
+        for word in [IDENTITY.var("PORT"), IDENTITY.default_port.to_string()] {
+            assert!(serve.contains(&word), "{word}: {serve}");
+        }
+    }
+
+    #[test]
+    fn the_usage_names_what_keeps_a_hub_in_the_background() {
+        let text = usage();
+        // The starter's word is an order to stay, so the help lists it.
+        let stay = stay_var(&IDENTITY);
+        let tests = IDENTITY.var("NO_LOGIN_SYNC");
+        let env = Env::from_pairs([(stay.as_str(), "1"), (tests.as_str(), "1")]);
+        assert!(has_order(&APP, &env, false, 0));
+        assert!(text.contains(&stay), "{stay}: {text}");
+
+        // The time alone: its variable and the range it takes.
+        let alone = IDENTITY.var("ALONE_SECS");
+        let grace = |value: &str| alone_grace(&APP, &Env::from_pairs([(alone.as_str(), value)]));
+        let unset = grace("0");
+        assert_eq!(unset, Duration::from_secs(10 * 60));
+        assert_eq!(grace("86401"), unset);
+        assert_eq!(grace("1"), Duration::from_secs(1));
+        assert_eq!(grace("86400"), Duration::from_secs(86_400));
+        assert!(text.contains("ten minutes"), "{text}");
+        let range = format!("{alone}, 1 to 86400 seconds");
+        assert!(text.contains(&range), "{range}: {text}");
+    }
 
     const STARTED: &str = "the hub runs in the background (port 1, process 2)
 ";

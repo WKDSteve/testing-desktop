@@ -65,7 +65,7 @@ That the browser keeps a folder over a restart (the fake folder of the tests doe
 
 - It is not a defence against someone who already runs code as you: they can read `control.secret` and the state of
   testing.nvim.
-- It runs no test of its own, and it does not write into a repository. What it starts is testing.nvim's own command
+- It runs no test of its own, and it writes into no repository but the test cases of its editor. What it starts is testing.nvim's own command
   line, in a repository of the fleet, under testing.nvim's gates: a stepped run of a test sheet (writing no state), a
   run of a suite, of spec files or of a task's sheets (recording its result as a run in a terminal does). The other is
   GitHub's: the failed jobs of a red CI run started again

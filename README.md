@@ -29,7 +29,7 @@ releases a commit. See [docs/MOBILE.md](docs/MOBILE.md).
 
 - **The engine is the only source.** testing.nvim writes every result. The app reads its versioned documents
   (`testing-export/1`) and never parses a state file of its own.
-- **Read only, except what testing.nvim runs.** The hub starts no test run of its own and writes into no repository.
+- **Read only, except what testing.nvim runs.** The hub starts no test run of its own and writes into no repository but the test cases of its editor.
   What a session may start is testing.nvim's own command line, in a repository of the fleet, under testing.nvim's own
   gates (trust, the workstation, its queue of heavy runs): a stepped run of a test sheet (`testing sheets step`), and a
   run of the suite, of its spec files of one name or of the test sheets bound to a task (`/api/testing/run`), whose

@@ -1,4 +1,4 @@
-**This is not a release.** It is the newest state of `main`, rebuilt after every green CI run and replaced each time. Nothing here is signed or tested by hand; use a release for anything that matters. The program shows the test and CI results of your repositories that use testing.nvim, and only reads them: it starts no test run and writes into no repository.
+**This is not a release.** It is the newest state of `main`, rebuilt after every green CI run and replaced each time. Nothing here is signed or tested by hand; use a release for anything that matters. The program shows the test and CI results of your repositories that use testing.nvim, and can start runs through testing.nvim; it writes into a repository only the test cases of its editor.
 
 **Windows** (x86-64), **Linux** (x86-64) and **macOS** (Apple silicon: built and installed by the CI, never started on a real Mac). The files of this page are plain downloads: no GitHub login and no token.
 
@@ -8,7 +8,7 @@
 curl -fsSL https://github.com/WKDSteve/testing-desktop/releases/download/latest/install.sh | sh
 ```
 
-Run it again to update. `uninstall.sh` removes it again. The archives are `testing-hub-x86_64-unknown-linux-gnu.tar.gz` and `testing-hub-aarch64-apple-darwin.tar.gz` (the program and its LICENSE); on macOS an archive downloaded by a browser is quarantined, the script's own download is not.
+Run it again to update. `uninstall.sh` removes it again. The archives are `testing-hub-x86_64-unknown-linux-gnu.tar.gz` and `testing-hub-aarch64-apple-darwin.tar.gz` (the program, its LICENSE and the third-party notices of the page); on macOS an archive downloaded by a browser is quarantined, the script's own download is not.
 
 **Windows:** download, check, install; nothing runs a script from the internet. For the current user, no administrator rights, in your own PowerShell (not elevated):
 

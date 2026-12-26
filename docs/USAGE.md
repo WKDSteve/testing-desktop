@@ -1,8 +1,9 @@
 # Using testing-desktop
 
 `testing-hub` shows the test and CI results of the repositories that use
-[testing.nvim](https://github.com/WKDSteve/testing.nvim), in your browser, from a server on your own machine. It only
-reads: the results are what testing.nvim has written.
+[testing.nvim](https://github.com/WKDSteve/testing.nvim), in your browser, from a server on your own machine. The
+results are what testing.nvim has written; what the page starts (runs, stepped sheets, releases) goes through
+testing.nvim too.
 
 ## Install
 

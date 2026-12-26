@@ -103,14 +103,23 @@ Exit codes: 0 done, 1 failed (status: the hub does not run), 2 wrong arguments."
     out
 }
 
-/// What one command does, for `help <command>`: the common text or the own one.
+/// What one command does, for `help <command>`: the common text or the own one; `open` with its own forms.
 fn help_of(command: &str) -> Option<String> {
-    cli::help(command, COMMAND).or_else(|| {
-        OWN_USAGE
-            .iter()
-            .find(|(name, _)| *name == command)
-            .map(|(_, lines)| lines.trim_end().to_owned())
-    })
+    cli::help(command, COMMAND)
+        .map(|text| {
+            if command == "open" {
+                let own = format!("{OPEN_RUN_USAGE}{OPEN_COMMITS_USAGE}");
+                format!("{}\n{}", text.trim_end(), own.trim_end())
+            } else {
+                text
+            }
+        })
+        .or_else(|| {
+            OWN_USAGE
+                .iter()
+                .find(|(name, _)| *name == command)
+                .map(|(_, lines)| lines.trim_end().to_owned())
+        })
 }
 
 /// Why the program ends without having done its work, and with which exit code.

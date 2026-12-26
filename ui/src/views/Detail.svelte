@@ -6,10 +6,12 @@
   import { handTask } from '../lib/handTask';
   import type { Key } from '../lib/i18n';
   import { taskIntent } from '../lib/intent';
+  import { caseCopy, messageGroups } from '../lib/insight';
   import { caseTitle, redCases, shown, viewOf, type Tone } from '../lib/model';
   import { mayNeedRelease, releaseCommand } from '../lib/release';
   import { fileTextProblem, type RunView } from '../lib/run';
   import { App } from '../lib/app.svelte';
+  import CopyIcon from './CopyIcon.svelte';
   import CopyText from './CopyText.svelte';
   import HistoryView from './History.svelte';
   import MetricsView from './Metrics.svelte';
@@ -20,6 +22,7 @@
   const doc = $derived(app.repo);
   const view = $derived(doc ? viewOf(doc.repo) : null);
   const cases = $derived(doc ? redCases(doc.cases) : []);
+  const messages = $derived(messageGroups(cases));
   const name = $derived(view?.name ?? app.fleet?.repos.find((r) => r.key === app.openKey)?.name ?? '');
 
   // "Make a task" at a finding: the intent goes to the clipboard, and the person pastes it in tasks-desktop, which
@@ -147,6 +150,24 @@
     {#if cases.length === 0}
       <p class="muted">{t('detail.no_red')}</p>
     {:else}
+      {#if messages.length > 0}
+        <h3>{t('detail.same_messages')}</h3>
+        <ul class="groups">
+          {#each messages as group, i (i)}
+            <li>
+              <details>
+                <summary><strong>{group.n} ×</strong> <span class="mono" translate="no">{shown(group.title)}</span></summary>
+                <ul>
+                  {#each group.places as place, j (j)}
+                    <li class="mono" translate="no">{shown(place)}</li>
+                  {/each}
+                </ul>
+              </details>
+              <CopyIcon text={group.copy} label={t('copy.group', { n: group.n, what: shown(group.title) ?? '' })} {t} />
+            </li>
+          {/each}
+        </ul>
+      {/if}
       <ol class="cases">
         <!-- By position: two cases of one name in one file have the same id, and a key twice stops the page. -->
         {#each cases as c, i (i)}
@@ -156,6 +177,7 @@
               <strong translate="no">{caseTitle(c)}</strong>
               {#if c.flaky}<span class="tag">{t('detail.flaky')}</span>{/if}
               <span class="muted mono" translate="no">{shown(c.file)}{#if c.line !== null}, {t('detail.line', { n: c.line })}{/if}</span>
+              <CopyIcon text={caseCopy(c)} label={t('copy.case', { what: caseTitle(c) })} {t} />
             </div>
             {#if c.message}
               <p class="label">{t('detail.message')}</p>
@@ -193,7 +215,7 @@
     {/if}
 
     {#if doc.history}
-      <HistoryView history={doc.history} repo={doc.repo.name} {t} />
+      <HistoryView history={doc.history} repo={doc.repo.name} cases={doc.cases} {t} />
     {/if}
 
     {#if doc.metrics}
@@ -418,6 +440,28 @@
 </section>
 
 <style>
+  .groups {
+    list-style: none;
+    margin: 0 0 0.75rem;
+    padding: 0;
+  }
+  .groups > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.25rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .groups details {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .groups summary {
+    min-height: 2.75rem;
+    padding-block: 0.6rem;
+    cursor: pointer;
+  }
   .back {
     background: none;
     border: none;

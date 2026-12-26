@@ -230,7 +230,7 @@ test('the way to a release leads through the repository, the commit, its review 
   // The same as a command for a terminal, to copy.
   const command = `testing ci release ${RED} ${S2}`;
   await expect(page.getByLabel('The command that releases this commit')).toHaveText(command);
-  await page.getByRole('button', { name: 'Copy' }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(page.getByText('Copied.')).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual([command]);
   await expectAccessible(page, 'step 3');

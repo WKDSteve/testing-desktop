@@ -1,12 +1,14 @@
 <script lang="ts">
-  // What the heavy runs of one repository cost on the machine that exported it: runs, machine minutes, runs per push,
-  // the cache, the queue, per kind of run and per day. The numbers are the engine's (`metrics` of the repository's
-  // document, `testing stats`; for the fleet the same part of the fleet's document, all repositories together); the
-  // page only adds them up for the tiles.
+  // What the heavy runs of one repository cost on the machine that exported it, and how they ended: machine minutes (the
+  // last week against the one before), the queue, the verdicts, the time per kind of run and per day. The numbers are the
+  // engine's (`metrics` of the repository's document, `testing stats`; for the fleet the same part of the fleet's
+  // document, all repositories together); the page only adds them up.
   import type { Metrics } from '../lib/contract';
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
+  import { verdictCounts, weekMinutes, wholeKinds, type VerdictCount } from '../lib/insight';
   import { metricsSummary } from '../lib/model';
+  import StatTile from './StatTile.svelte';
 
   let {
     metrics,
@@ -21,6 +23,10 @@
   } = $props();
 
   const sum = $derived(metricsSummary(metrics));
+  const week = $derived(weekMinutes(metrics));
+  const verdicts = $derived(verdictCounts(wholeKinds(metrics.kinds)));
+  const kinds = $derived([...metrics.kinds].sort((a, b) => b.minutes - a.minutes));
+  const longest = $derived(Math.max(1, ...metrics.kinds.map((k) => k.minutes)));
   const most = $derived(Math.max(1, ...metrics.days.map((d) => d.minutes)));
   // green and red per day came with the engine of 2026-12-08; an older export has neither, and then no stripe
   const judged = $derived(metrics.days.some((d) => d.green !== undefined || d.red !== undefined));
@@ -36,8 +42,22 @@
   const day = (iso: string): string => formats().day(iso);
   const number = (n: number): string => formats().number(n);
 
-  function verdicts(list: Metrics['kinds'][number]['verdicts']): string {
-    return list.map((v) => `${v.verdict} ${v.n}`).join(', ');
+  /** The minutes of the last week against the week before: more is not bad by itself, so no tone. */
+  const change = $derived.by(() => {
+    if (week === null || week.previous === null) return null;
+    const by = Math.round((week.minutes - week.previous) * 10) / 10;
+    if (by === 0) return { up: null, text: t('stat.same_week'), tone: 'plain' as const };
+    return { up: by > 0, text: t(by > 0 ? 'metrics.more_week' : 'metrics.less_week', { n: number(Math.abs(by)) }), tone: 'plain' as const };
+  });
+
+  function words(list: VerdictCount[]): string {
+    return list.map((v) => `${number(v.n)} ${t(`verdict.${v.group}` as Key)}`).join(', ');
+  }
+
+  function dayWords(d: Metrics['days'][number]): string {
+    return judged
+      ? t('metrics.day_verdicts', { day: d.day, n: d.runs, minutes: number(d.minutes), green: d.green ?? 0, red: d.red ?? 0 })
+      : t('metrics.day', { day: d.day, n: d.runs, minutes: number(d.minutes) });
   }
 </script>
 
@@ -45,52 +65,62 @@
   <h2 {id}>{t(heading)}</h2>
   <p class="muted">{t('metrics.period', { first: day(metrics.first), last: day(metrics.last) })}</p>
   <dl class="tiles">
-    <div>
-      <dt>{t('metrics.runs')}</dt>
-      <dd>{number(sum.runs)}</dd>
-      {#if metrics.backfilled > 0}<dd class="small">{t('metrics.backfilled', { n: metrics.backfilled })}</dd>{/if}
-    </div>
-    <div>
-      <dt>{t('metrics.minutes')}</dt>
-      <dd>{number(sum.minutes)}</dd>
-    </div>
-    <div>
-      <dt>{t('metrics.per_push')}</dt>
-      <dd>{sum.perPush === null ? '–' : number(sum.perPush)}</dd>
-      <dd class="small">{sum.pushes === null ? t('metrics.pushes_unknown') : t('metrics.pushes', { n: sum.pushes })}</dd>
-    </div>
-    <div>
-      <dt>{t('metrics.cache')}</dt>
-      <dd>{sum.hitRate === null ? '–' : formats().percent(sum.hitRate)}</dd>
-      <dd class="small">{t('metrics.cache_files', { cached: metrics.cache.cached, selected: metrics.cache.selected })}</dd>
-    </div>
-    <div>
-      <dt>{t('metrics.wait')}</dt>
-      <dd>{number(sum.waitMinutes)}</dd>
-      <dd class="small">{t('metrics.waited', { n: sum.waited })}</dd>
-    </div>
-    {#if sum.quickShare !== null}
-      <div>
-        <dt>{t('metrics.quick')}</dt>
-        <dd>{formats().percent(sum.quickShare)}</dd>
-      </div>
-    {/if}
+    <StatTile
+      {t}
+      label={week === null ? t('metrics.minutes') : t('metrics.minutes_week')}
+      value={number(week === null ? sum.minutes : week.minutes)}
+      {change}
+      notes={[
+        t('metrics.total', { minutes: number(sum.minutes), n: number(sum.runs) }),
+        ...(metrics.backfilled > 0 ? [t('metrics.backfilled', { n: metrics.backfilled })] : []),
+      ]}
+      explain={t('metrics.explain.minutes')}
+    />
+    <StatTile
+      {t}
+      label={t('metrics.wait')}
+      value={number(sum.waitMinutes)}
+      notes={[t('metrics.waited', { n: sum.waited })]}
+      explain={t('metrics.explain.wait')}
+    />
   </dl>
+
+  {#if verdicts.length > 0}
+    <h3>{t('metrics.outcomes')}</h3>
+    <!-- the legend below says the same in words and numbers, in the order of the bar -->
+    <div class="stack" aria-hidden="true">
+      {#each verdicts as v (v.group)}
+        <i class="group-{v.group}" style:flex-grow={v.n}></i>
+      {/each}
+    </div>
+    <ul class="legend" data-testid="metrics-outcomes">
+      {#each verdicts as v (v.group)}
+        <li><i class="key group-{v.group}" aria-hidden="true"></i>{t(`verdict.${v.group}` as Key)}: {number(v.n)}</li>
+      {/each}
+    </ul>
+    <p class="muted small">{t('metrics.outcomes_note')}</p>
+  {/if}
+
+  <h3>{t('metrics.per_kind')}</h3>
+  <ul class="kinds">
+    {#each kinds as k (k.kind)}
+      {@const ended = words(verdictCounts([k]))}
+      <li data-runs={k.runs}>
+        <span class="kind">{t(`metrics.kind.${k.kind}` as Key)}</span>
+        <span class="track" aria-hidden="true"><span class="fill" style:width={`${(k.minutes / longest) * 100}%`}></span></span>
+        <span class="minutes">{t('metrics.minutes_n', { n: number(k.minutes) })}</span>
+        <span class="about muted small">
+          {t('metrics.kind_about', { n: number(k.runs), median: number(k.median_s), wait: number(k.wait_minutes) })}{ended === '' ? '' : ` · ${ended}`}
+        </span>
+      </li>
+    {/each}
+  </ul>
 
   {#if metrics.days.length > 0}
     <h3>{t('metrics.per_day')}</h3>
     <ol class="bars">
       {#each metrics.days as d (d.day)}
-        {@const words = judged
-          ? t('metrics.day_verdicts', {
-              day: d.day,
-              n: d.runs,
-              minutes: number(d.minutes),
-              green: d.green ?? 0,
-              red: d.red ?? 0,
-            })
-          : t('metrics.day', { day: d.day, n: d.runs, minutes: number(d.minutes) })}
-        <li title={words} aria-label={words}>
+        <li title={dayWords(d)} aria-label={dayWords(d)}>
           <span class="bar" style:height={`${(d.minutes / most) * 100}%`}></span>
         </li>
       {/each}
@@ -107,37 +137,39 @@
         <span><i class="key green"></i>{t('metrics.stripe_green')}</span>
       </div>
     {/if}
+    <!-- a bar is too small to tap: the numbers of the days are also a list to open -->
+    <details class="days">
+      <summary>{t('stat.day_numbers')}</summary>
+      <ul>
+        {#each [...metrics.days].reverse() as d (d.day)}
+          <li>{dayWords(d)}</li>
+        {/each}
+      </ul>
+    </details>
   {/if}
 
-  <h3>{t('metrics.per_kind')}</h3>
-  <!-- On a narrow page the table scrolls sideways: the keyboard must reach it. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="scroll" role="region" tabindex="0" aria-label={t('metrics.per_kind')}>
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">{t('metrics.col.kind')}</th>
-          <th scope="col" class="number">{t('metrics.col.runs')}</th>
-          <th scope="col" class="number">{t('metrics.col.minutes')}</th>
-          <th scope="col" class="number">{t('metrics.col.median')}</th>
-          <th scope="col" class="number">{t('metrics.col.wait')}</th>
-          <th scope="col">{t('metrics.col.verdicts')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each metrics.kinds as k (k.kind)}
-          <tr>
-            <td>{t(`metrics.kind.${k.kind}` as Key)}</td>
-            <td class="number">{number(k.runs)}</td>
-            <td class="number">{number(k.minutes)}</td>
-            <td class="number">{t('history.seconds', { n: number(k.median_s) })}</td>
-            <td class="number">{number(k.wait_minutes)}</td>
-            <td class="mono" translate="no">{verdicts(k.verdicts)}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+  <details class="more">
+    <summary>{t('stat.more')}</summary>
+    <dl class="tiles">
+      <StatTile
+        {t}
+        label={t('metrics.per_push')}
+        value={sum.perPush === null ? '–' : number(sum.perPush)}
+        notes={[sum.pushes === null ? t('metrics.pushes_unknown') : t('metrics.pushes', { n: sum.pushes })]}
+        explain={t('metrics.explain.per_push')}
+      />
+      <StatTile
+        {t}
+        label={t('metrics.cache')}
+        value={sum.hitRate === null ? '–' : formats().percent(sum.hitRate)}
+        notes={[t('metrics.cache_files', { cached: metrics.cache.cached, selected: metrics.cache.selected })]}
+        explain={t('metrics.explain.cache')}
+      />
+      {#if sum.quickShare !== null}
+        <StatTile {t} label={t('metrics.quick')} value={formats().percent(sum.quickShare)} explain={t('metrics.explain.quick')} />
+      {/if}
+    </dl>
+  </details>
 </section>
 
 <style>
@@ -148,39 +180,122 @@
   h3 {
     margin: 1rem 0 0.4rem;
   }
-  .muted,
-  .small {
+  .muted {
     color: var(--muted);
   }
-  .mono {
-    font-family: var(--mono);
-    overflow-wrap: anywhere;
+  .small {
+    font-size: 0.85em;
   }
   .tiles {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+    align-items: start;
     gap: 0.75rem;
     margin: 0;
   }
-  .tiles > div {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.5rem 0.75rem;
-    min-width: 9rem;
-    background: var(--surface);
+  summary {
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+    cursor: pointer;
   }
-  dt {
+  .stack {
+    display: flex;
+    gap: 2px;
+    height: 1.1rem;
+    max-width: 40rem;
+  }
+  .stack i {
+    flex-basis: 0;
+    min-width: 4px;
+  }
+  .stack i:first-child {
+    border-radius: 4px 0 0 4px;
+  }
+  .stack i:last-child {
+    border-radius: 0 4px 4px 0;
+  }
+  /* each group has its own pattern besides its colour, and the same order in the bar and in the legend */
+  .stack i,
+  .stripe li,
+  .key {
+    /* the colour is the message here: forced colours keep it (the words carry it for a screen reader) */
+    forced-color-adjust: none;
+  }
+  .group-green {
+    background: var(--ok);
+  }
+  .group-flaky {
+    background: radial-gradient(circle, var(--surface) 1px, transparent 1.5px) 0 0 / 6px 6px var(--chart-4);
+  }
+  .group-known {
+    background: var(--muted);
+  }
+  .group-new,
+  .group-red,
+  .red {
+    background: repeating-linear-gradient(45deg, transparent 0 3px, var(--surface) 3px 5px) var(--bad);
+  }
+  .group-red {
+    background: repeating-linear-gradient(90deg, transparent 0 3px, var(--surface) 3px 5px) var(--bad);
+  }
+  .group-none {
+    background: var(--line);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    list-style: none;
     color: var(--muted);
     font-size: 0.85em;
   }
-  dd {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 600;
+  .legend span,
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
   }
-  dd.small {
-    font-size: 0.85em;
-    font-weight: 400;
+  .key {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 2px;
+    display: inline-block;
+  }
+  .kinds {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-width: 40rem;
+  }
+  .kinds li {
+    display: grid;
+    grid-template-columns: minmax(6rem, 9rem) 1fr auto;
+    align-items: center;
+    gap: 0 0.5rem;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .track {
+    height: 0.75rem;
+    background: var(--surface-2);
+    border-radius: 4px;
+  }
+  .fill {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 4px;
+    background: var(--accent);
+    forced-color-adjust: none;
+  }
+  .minutes {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .about {
+    grid-column: 1 / -1;
   }
   .bars {
     display: flex;
@@ -223,57 +338,10 @@
     height: 0.4rem;
     border-radius: 0 0 2px 2px;
   }
-  .stripe li,
-  .key {
-    /* the colour is the message here: forced colours keep it (the words of the day carry it for a screen reader) */
-    forced-color-adjust: none;
-  }
-  .red {
-    background: var(--bad);
-  }
   .green {
     background: var(--ok);
   }
   .none {
     background: var(--line);
-  }
-  .legend {
-    display: flex;
-    gap: 0.75rem;
-    margin-top: 0.3rem;
-    color: var(--muted);
-    font-size: 0.85em;
-  }
-  .legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-  }
-  .key {
-    width: 0.65rem;
-    height: 0.65rem;
-    border-radius: 2px;
-    display: inline-block;
-  }
-  .scroll {
-    overflow-x: auto;
-  }
-  table {
-    border-collapse: collapse;
-    width: 100%;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: 0.3rem 0.75rem 0.3rem 0;
-    border-bottom: 1px solid var(--line);
-    white-space: nowrap;
-    font-weight: 400;
-  }
-  th {
-    color: var(--muted);
-  }
-  .number {
-    text-align: right;
   }
 </style>

@@ -132,7 +132,7 @@ test('a red CI run names the command that releases its commit, to copy; the page
   // The repository and the full commit id of the export, as the command of a terminal.
   await expect(page.getByLabel('The command that releases this commit')).toHaveText(`testing ci release fixture-owner/beta.nvim ${'e'.repeat(40)}`);
   // The button copies, or says that the browser did not let it: either way the text stays to be selected.
-  await page.getByRole('button', { name: 'Copy' }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(page.getByText(/^(Copied\.|The browser did not allow the clipboard)/)).toBeVisible();
   // No assistant and no release from a page without a hub.
   await expect(page.getByRole('button', { name: /Release/ })).toHaveCount(0);
@@ -191,6 +191,46 @@ test('the history of a repository: the numbers of the engine, a filter, and a re
   await clean(page, seen);
 });
 
+test('a number explains itself on a tap, and what is red is copied from its row and from its shared message', async ({ page }) => {
+  const seen = await watchPage(page);
+  // the page may write the clipboard but not read it: what it writes is kept here
+  await page.addInitScript(() => {
+    const written: string[] = [];
+    Object.assign(window, { written });
+    navigator.clipboard.writeText = (text) => (written.push(text), Promise.resolve());
+  });
+  const files = changed(exportFiles(), BETA, (doc) => {
+    const base = (doc['cases'] as Record<string, unknown>[])[0] as Record<string, unknown>;
+    doc['cases'] = [1, 2].map((n) => ({ ...base, id: `a::${n}`, name: `case ${n}`, describe: [], line: n, message: `took ${n} ms` }));
+    const stats = (doc['history'] as { stats: Record<string, unknown> }).stats;
+    stats['red_top'] = [{ id: 'a::1', n: 7 }];
+    stats['flaky'] = ['a::1'];
+  });
+  await fakePicker(page, files);
+  await openExport(page);
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  const history = page.getByRole('region', { name: 'History' });
+
+  const why = history.getByText('Runs of single files do not count.');
+  await expect(why).toBeHidden();
+  await history.getByLabel('What does “Green, last 30 days” mean?').click();
+  await expect(why).toBeVisible();
+
+  const row = history.getByRole('listitem').filter({ hasText: '7 ×' });
+  await expect(row).toContainText('flaky');
+  const copy = row.getByRole('button', { name: 'Copy the case a::1' });
+  const box = await copy.boundingBox();
+  expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+  await copy.click();
+  await expect(row.getByRole('status')).toHaveText('Copied.');
+  await page.getByRole('button', { name: 'Copy the message of 2 cases: took 1 ms' }).click();
+  const written = await page.evaluate(() => (window as unknown as { written: string[] }).written);
+  expect(written).toHaveLength(2);
+  expect(written[0]).toContain('a::1\ntook 1 ms');
+  expect(written[1]).toBe('took 1 ms\nTESTS/x_spec.lua:1\nTESTS/x_spec.lua:2');
+  await clean(page, seen);
+});
+
 test('the cost of the runs of the whole fleet, from the fleet document', async ({ page }) => {
   const seen = await watchPage(page);
   await fakePicker(page, exportFiles());
@@ -198,7 +238,7 @@ test('the cost of the runs of the whole fleet, from the fleet document', async (
   const section = page.getByRole('region', { name: 'Cost of the runs of the whole fleet on this machine' });
   await expect(section).toBeVisible();
   const fleet = JSON.parse(exportFiles()['fleet.json'] as string) as { metrics: { runs: number } };
-  await expect(section.getByRole('definition').first()).toHaveText(String(fleet.metrics.runs));
+  await expect(section).toContainText(`in ${fleet.metrics.runs} heavy runs in all`);
   await clean(page, seen);
 });
 

@@ -3,17 +3,21 @@
   // are the engine's (`history` of the repository's document); the page only shows them, on the hub and from a folder.
   // The list can be searched and cut to a period, and what it shows can be saved as CSV or JSON: a download of what the
   // page already holds, nothing is written anywhere else (docs/SECURITY.md).
-  import type { History, HistoryRun } from '../lib/contract';
+  import type { Case, History, HistoryRun } from '../lib/contract';
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
+  import { redRows } from '../lib/insight';
   import { filterRuns, firstWithCases, greenPercent, RUN_PERIODS, runsCsv, runsJson, runsWithCases, runTone, shown, skipRows, type RunPeriod, type Tone } from '../lib/model';
+  import CopyIcon from './CopyIcon.svelte';
+  import StatTile from './StatTile.svelte';
   import ToneView from './Tone.svelte';
 
   let {
     history,
     repo,
+    cases: red_cases = [],
     t,
-  }: { history: History; repo: string; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
+  }: { history: History; repo: string; cases?: Case[]; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
 
   const formats = getFormats();
 
@@ -25,6 +29,14 @@
   const rate = $derived(greenPercent(stats.green, stats.red));
   const before = $derived(greenPercent(stats.previous.green, stats.previous.red));
   const most = $derived(Math.max(1, ...stats.days.map((d) => d.n)));
+  const red = $derived(redRows(history, red_cases));
+  // more green is better: the one comparison here with a tone of its own
+  const change = $derived.by(() => {
+    if (rate === null || before === null) return null;
+    const by = rate - before;
+    if (by === 0) return { up: null, text: t('history.same_before'), tone: 'plain' as const };
+    return { up: by > 0, text: t(by > 0 ? 'history.more_before' : 'history.less_before', { n: Math.abs(by) }), tone: by > 0 ? ('good' as const) : ('bad' as const) };
+  });
   const runs = $derived(filterRuns(history.runs, { onlyRed, query, days: period }));
 
   // the slowest cases and the reasons of the skips, of one run at a time: the newest whole one until another is chosen;
@@ -75,28 +87,48 @@
     <p class="muted">{t('history.none')}</p>
   {:else}
     <dl class="tiles">
-      <div>
-        <dt>{t('history.rate', { days: stats.period_days })}</dt>
-        <dd>{rate === null ? '–' : formats().percent(rate)}</dd>
-        <dd class="small">{t('history.whole_runs', { n: stats.n })}</dd>
-      </div>
-      <div>
-        <dt>{t('history.before', { days: stats.period_days })}</dt>
-        <dd>{before === null ? '–' : formats().percent(before)}</dd>
-        <dd class="small">{t('history.whole_runs', { n: stats.previous.n })}</dd>
-      </div>
-      <div>
-        <dt>{t('history.median')}</dt>
-        <dd>{seconds(stats.ms_median)}</dd>
-        <dd class="small">{t('history.p90', { value: seconds(stats.ms_p90) })}</dd>
-      </div>
+      <StatTile
+        {t}
+        label={t('history.rate', { days: stats.period_days })}
+        value={rate === null ? '–' : formats().percent(rate)}
+        {change}
+        notes={[
+          t('history.whole_runs', { n: stats.n }),
+          t('history.before_note', { share: before === null ? '–' : formats().percent(before), n: stats.previous.n }),
+        ]}
+        explain={t('history.explain.rate')}
+      />
+      <StatTile
+        {t}
+        label={t('history.median')}
+        value={seconds(stats.ms_median)}
+        notes={[t('history.p90', { value: seconds(stats.ms_p90) })]}
+        explain={t('history.explain.median')}
+      />
       {#if stats.red_since}
-        <div>
-          <dt>{t('history.red_since')}</dt>
-          <dd class="when">{when(stats.red_since)}</dd>
-        </div>
+        <StatTile {t} label={t('history.red_since')} value={when(stats.red_since)} explain={t('history.explain.red_since')} />
       {/if}
     </dl>
+
+    {#if red.length > 0}
+      <h3>{t('history.red_top')}</h3>
+      <ul class="red-top">
+        {#each red as item, i (i)}
+          <li>
+            <span class="times">{item.n} ×</span>
+            <span class="what">
+              <span class="mono" translate="no">{shown(item.id)}</span>
+              <span class="small muted">
+                {#if item.flaky}<span class="tag">{t('detail.flaky')}</span>{/if}
+                {#if item.lastSeen}{t('history.last_red', { when: when(item.lastSeen) })}{/if}
+              </span>
+            </span>
+            <CopyIcon text={item.copy} label={t('copy.case', { what: shown(item.id) ?? '' })} {t} />
+          </li>
+        {/each}
+      </ul>
+      <p class="muted small">{t('history.red_top_note')}</p>
+    {/if}
 
     {#if stats.days.length > 0}
       <h3>{t('history.per_day')}</h3>
@@ -118,6 +150,14 @@
           </li>
         {/each}
       </ol>
+      <details>
+        <summary>{t('stat.day_numbers')}</summary>
+        <ul>
+          {#each [...stats.days].reverse() as day (day.day)}
+            <li>{t('history.day', { day: day.day, n: day.n, green: day.green, red: day.red })}</li>
+          {/each}
+        </ul>
+      </details>
     {/if}
 
     {#if stats.flaky.length > 0}
@@ -128,15 +168,6 @@
         {/each}
       </ul>
     {/if}
-    {#if stats.red_top.length > 0}
-      <h3>{t('history.red_top')}</h3>
-      <ul class="ids">
-        {#each stats.red_top as item, i (i)}
-          <li><span class="count">{item.n} ×</span> <span class="mono" translate="no">{shown(item.id)}</span></li>
-        {/each}
-      </ul>
-    {/if}
-
     {#if cases}
       <div class="runs-head">
         <h3>{t('history.cases')}</h3>
@@ -252,33 +283,46 @@
     overflow-wrap: anywhere;
   }
   .tiles {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+    align-items: start;
     gap: 0.75rem;
     margin: 0;
   }
-  .tiles > div {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.5rem 0.75rem;
-    min-width: 9rem;
-    background: var(--surface);
-  }
-  dt {
-    color: var(--muted);
-    font-size: 0.85em;
-  }
-  dd {
+  .red-top {
+    list-style: none;
     margin: 0;
-    font-size: 1.25rem;
-    font-weight: 600;
+    padding: 0;
   }
-  dd.small {
-    font-size: 0.85em;
-    font-weight: 400;
+  .red-top li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--line);
   }
-  dd.when {
-    font-size: 1rem;
+  .times {
+    flex: none;
+    min-width: 2.5rem;
+    font-weight: 700;
+  }
+  .what {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  .tag {
+    border: 1px solid var(--chart-4);
+    border-radius: 1rem;
+    padding: 0 0.4rem;
+    margin-inline-end: 0.4rem;
+    color: var(--text);
+  }
+  summary {
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+    cursor: pointer;
   }
   .legend {
     display: flex;
@@ -301,8 +345,9 @@
   .green {
     background: var(--ok);
   }
+  /* stripes besides the colour: red is told apart from green without it, and it sits above it */
   .red {
-    background: var(--bad);
+    background: repeating-linear-gradient(45deg, transparent 0 3px, var(--surface) 3px 5px) var(--bad);
   }
   .other {
     background: var(--muted);

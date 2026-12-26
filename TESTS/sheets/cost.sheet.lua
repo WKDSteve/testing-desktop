@@ -7,17 +7,17 @@
 -- language.
 --   testing sheets step testing-desktop.cost --headed
 
--- the first tile (the runs) of the cost section `id`
-local function runs_of(id)
-  return "document.querySelector('section[aria-labelledby=\"" .. id .. "\"] dl.tiles > div:first-child > dd')"
+-- the line under the first tile (the minutes) of the cost section `id`, which counts the runs
+local function total_of(id)
+  return "document.querySelector('section[aria-labelledby=\"" .. id .. "\"] dl.tiles > div:first-child')"
 end
 
--- the runs of the table per kind of the cost section `id`, added up
+-- the runs of the list per kind of the cost section `id`, added up
 local function kinds_of(id)
   return "[...document.querySelectorAll('section[aria-labelledby=\""
     .. id
-    .. "\"] table tbody tr')]"
-    .. ".reduce((n, r) => n + parseInt(r.querySelector('td.number').textContent, 10), 0)"
+    .. "\"] ul.kinds > li')]"
+    .. ".reduce((n, li) => n + Number(li.dataset.runs), 0)"
 end
 
 local FLEET_ROWS = "document.querySelectorAll('section[aria-labelledby=\"fleet-heading\"] > .scroll tbody tr')"
@@ -43,10 +43,10 @@ return {
       note = "the cost of the whole fleet",
     },
     {
-      expect = runs_of("fleet-metrics-heading") .. ".textContent.trim() === '2'",
+      expect = total_of("fleet-metrics-heading") .. ".textContent.includes('in 2 heavy runs')",
       note = "the two runs of the fixture",
     },
-    { expect = kinds_of("fleet-metrics-heading") .. " === 2", note = "the table per kind adds up to the same" },
+    { expect = kinds_of("fleet-metrics-heading") .. " === 2", note = "the list per kind adds up to the same" },
     {
       expect = "document.querySelectorAll('section[aria-labelledby=\"fleet-metrics-heading\"] ol.bars li').length >= 1",
       note = "a bar per day",
@@ -58,7 +58,7 @@ return {
     { shot = "fleet-cost-dark" },
     { scheme = "light" },
     {
-      ask = "Do the tiles say plainly what the runs of this machine cost (runs, machine minutes, cache, queue)?",
+      ask = "Do the tiles say plainly what the runs of this machine cost (machine minutes, runs, queue, how they ended)?",
     },
 
     -- one repository: its own run
@@ -67,7 +67,7 @@ return {
       note = "alpha.nvim",
     },
     { wait = "document.getElementById('metrics-heading') !== null", timeout = 30000, note = "the cost of alpha.nvim" },
-    { expect = runs_of("metrics-heading") .. ".textContent.trim() === '1'", note = "its one run" },
+    { expect = total_of("metrics-heading") .. ".textContent.includes('in 1 heavy runs')", note = "its one run" },
     { expect = kinds_of("metrics-heading") .. " === 1" },
     { expect = "(document.getElementById('metrics-heading').scrollIntoView(), true)" },
     { shot = "repository-cost" },

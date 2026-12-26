@@ -118,3 +118,9 @@ describe('the cases red most often', () => {
     expect(redRows(history, [skipped])[0]?.copy).toBe('x\ncommit ccc');
   });
 });
+
+describe('messages with nothing to compare', () => {
+  it('does not group messages that are only a path or a number', () => {
+    expect(messageGroups([redCase('a', '/tmp/one.lua'), redCase('b', 'C:\\other\\two.lua'), redCase('c', '12: 34'), redCase('d', '56: 78')])).toEqual([]);
+  });
+});

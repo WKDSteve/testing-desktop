@@ -141,7 +141,8 @@ export function messageGroups(cases: readonly Case[]): MessageGroup[] {
   for (const c of cases) {
     if (c.message === null) continue;
     const key = messageKey(c.message);
-    if (key === '') continue;
+    // only paths, numbers and punctuation left: two such messages have nothing in common that could be seen
+    if (/^[\s\p{P}\p{S}N]*$/u.test(key)) continue;
     const list = groups.get(key);
     if (list) list.push(c);
     else groups.set(key, [c]);

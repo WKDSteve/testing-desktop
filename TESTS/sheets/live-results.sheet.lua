@@ -9,8 +9,10 @@
 
 local FLEET = 'section[aria-labelledby="fleet-heading"] > .scroll tbody'
 local ROWS = "document.querySelectorAll('" .. FLEET .. " tr')"
--- the first tile of the cost of the fleet: the heavy runs
-local RUNS = "document.querySelector('section[aria-labelledby=\"fleet-metrics-heading\"] dl.tiles > div > dd')"
+-- the heavy runs of the cost of the fleet: the last number of the line under the minutes of the first tile ("… min in
+-- 2 heavy runs", the words in the browser's language)
+local RUNS = "document.querySelector('section[aria-labelledby=\"fleet-metrics-heading\"] dl.tiles > div > dd.small:not(.change)')"
+  .. "?.textContent.match(/\\d+(?=\\D*$)/)?.[0]"
 
 -- the row of a repository by its name
 local function row(name)
@@ -30,7 +32,7 @@ return {
     { scheme = "light" },
     { open = "${link}", note = "the pairing link the hub printed" },
     { wait = ROWS .. ".length === 2", timeout = 30000, note = "paired: the two repositories of the fixture" },
-    { wait = RUNS .. "?.textContent.trim() === '2'", timeout = 30000, note = "the two runs of the fixture" },
+    { wait = RUNS .. " === '2'", timeout = 30000, note = "the two runs of the fixture" },
     { expect = row("alpha.nvim") .. ".classList.contains('red')", note = "alpha.nvim is red" },
     { shot = "before" },
 
@@ -50,7 +52,7 @@ return {
     },
     { click = "button.back", note = "back to the overview" },
     -- the hub reads the whole fleet anew after a run: over 10 s on a full machine
-    { wait = RUNS .. "?.textContent.trim() === '3'", timeout = 60000, note = "the page's run is counted" },
+    { wait = RUNS .. " === '3'", timeout = 60000, note = "the page's run is counted" },
     { expect = row("alpha.nvim") .. ".classList.contains('red')", note = "alpha.nvim is still red" },
     { expect = "(window.__liveMark = 'not loaded again', true)", note = "a mark in the page" },
 
@@ -60,7 +62,7 @@ return {
       timeout = 60000,
       note = "alpha.nvim green, by the hub's stream",
     },
-    { wait = RUNS .. "?.textContent.trim() === '4'", timeout = 10000, note = "the run from outside is counted" },
+    { wait = RUNS .. " === '4'", timeout = 10000, note = "the run from outside is counted" },
     { expect = "window.__liveMark === 'not loaded again'", note = "the page was not loaded again" },
     { expect = "document.querySelectorAll('[role=alert]').length === 0", note = "nothing went wrong" },
     { shot = "after-light" },

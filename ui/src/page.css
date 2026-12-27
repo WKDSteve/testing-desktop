@@ -10,7 +10,8 @@ a.tone,
 input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']) {
   min-block-size: 1.5rem;
 }
-button {
+button,
+a.tone {
   min-inline-size: 1.5rem;
 }
 /* The box and its words are one area: a click on the words ticks the box. */
@@ -30,7 +31,8 @@ label:has(> input[type='checkbox']) {
   label:has(> input[type='checkbox']) {
     min-block-size: 2.75rem;
   }
-  button {
+  button,
+  a.tone {
     min-inline-size: 2.75rem;
   }
   button,

@@ -30,6 +30,10 @@ The notable changes of testing-desktop, newest first. The notes of a release are
 - Hand a finding to tasks-desktop, open a rule in rules-desktop.
 - `completions`, commands on your `PATH` (`install --no-path` to leave it alone), a start-with-login switch.
 
-## 0.1.0
+### Fixed
+
+- CI runs of any GitHub owner are links, not only of one.
+
+## 0.1.0 - 2026-11-06
 
 First tagged release.

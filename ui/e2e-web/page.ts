@@ -215,8 +215,9 @@ export async function fakeWritablePicker(page: Page, files: Record<string, strin
             yield [head, rest.includes('/') ? dir(`${prefix}${head}/`, head) : fileHandle(path, head)];
           }
         },
-        getDirectoryHandle: (sub: string) =>
-          [...disk.keys()].some((p) => p.startsWith(`${prefix}${sub}/`)) ? Promise.resolve(dir(`${prefix}${sub}/`, sub)) : Promise.reject(notFound()),
+        // a folder is there once a file lies below it; `create` hands out one that is not yet
+        getDirectoryHandle: (sub: string, options?: { create?: boolean }) =>
+          options?.create || [...disk.keys()].some((p) => p.startsWith(`${prefix}${sub}/`)) ? Promise.resolve(dir(`${prefix}${sub}/`, sub)) : Promise.reject(notFound()),
         getFileHandle: (fileName: string, options?: { create?: boolean }) => {
           const path = `${prefix}${fileName}`;
           if (!disk.has(path) && !options?.create) return Promise.reject(notFound());

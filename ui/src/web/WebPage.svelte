@@ -17,7 +17,7 @@
   import Detail from '../views/Detail.svelte';
   import EditorView from '../views/Editor.svelte';
   import { inputFolderSupport, pickFolderByInput } from 'appkit-web/folder-input';
-  import { casesDirOf, downloadFolder, FolderCasesSource, handleFolder, type CaseFolder } from './cases-source';
+  import { caseFolderOf, downloadFolder, FolderCasesSource, type CaseFolder } from './cases-source';
   import { embeddedCore } from './core';
   import Frame from '../views/Frame.svelte';
   import Overview from '../views/Overview.svelte';
@@ -96,7 +96,7 @@
       casesNote = t('web.cases.failed', { message: messageOf(error) });
       return;
     }
-    await startCases(root.name, async () => handleFolder(await casesDirOf(root)), false);
+    await startCases(root.name, () => caseFolderOf(root), false);
   }
 
   function closeCases(): void {

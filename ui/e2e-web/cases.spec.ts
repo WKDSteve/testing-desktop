@@ -78,3 +78,32 @@ test('back from the editor is the way in again', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Open an export folder' })).toBeVisible();
   await clean(page, seen);
 });
+
+// Where the first case of a folder goes: what a CI runs is TESTS/cases, never the root of a repository.
+for (const { chosen, holds, first } of [
+  { chosen: 'my-repo', holds: ['README.md'], first: 'TESTS/cases/first.case.json' },
+  { chosen: 'my-repo', holds: ['TESTS/sheets_spec.lua'], first: 'TESTS/cases/first.case.json' },
+  { chosen: 'TESTS', holds: ['sheets_spec.lua'], first: 'cases/first.case.json' },
+  { chosen: 'cases', holds: ['README.md'], first: 'first.case.json' },
+  { chosen: 'flows', holds: ['other.case.json'], first: 'first.case.json' },
+]) {
+  test(`the first case of ${chosen} holding ${holds.join()} is saved as ${first}`, async ({ page }) => {
+    const seen = await watchPage(page);
+    const files = Object.fromEntries(holds.map((name) => [name, name.endsWith('.json') ? caseFiles()['TESTS/cases/sign-in.case.json']!.replace('"sign-in"', '"other"') : 'x']));
+    await fakeWritablePicker(page, files, chosen);
+    await page.goto(pageUrl());
+    await page.getByRole('button', { name: 'Choose a folder of test cases' }).click();
+    await expect(page.getByRole('button', { name: 'New test case' })).toBeVisible();
+    const paths = () => page.evaluate(() => (window as unknown as { __cases: { paths(): string[] } }).__cases.paths());
+    // looking at a folder writes nothing into it
+    expect(await paths()).toEqual(holds);
+
+    await page.getByRole('button', { name: 'New test case' }).click();
+    await page.getByRole('textbox', { name: /^Id/ }).fill('first');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(said(page)).toContainText('first.case.json created.');
+    expect(await paths()).toEqual([...holds, first].sort());
+    await expect(item(page, /^first/).first()).toBeVisible();
+    await clean(page, seen);
+  });
+}

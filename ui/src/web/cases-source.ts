@@ -116,15 +116,55 @@ export const CASE_ONLY = 'a rename that changes only upper and lower case is not
 /** Why a folder read through an input takes no rename and no delete. */
 export const READ_ONLY = 'this browser cannot write to the folder: a save is a download, a rename or a delete is not possible';
 
-/** The folder of the cases in the folder the person chose: its `TESTS/cases` when it has one (a repository), else the
- * folder itself. */
-export async function casesDirOf(root: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle> {
+const isMissing = (error: unknown): boolean => error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'TypeMismatchError');
+
+/** The folder at `path` below `root`, or null when a part of it is not there. */
+async function below(root: FileSystemDirectoryHandle, path: readonly string[]): Promise<FileSystemDirectoryHandle | null> {
+  let dir = root;
   try {
-    return await (await root.getDirectoryHandle('TESTS')).getDirectoryHandle('cases');
+    for (const name of path) dir = await dir.getDirectoryHandle(name);
   } catch (error) {
-    if (error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'TypeMismatchError')) return root;
+    if (isMissing(error)) return null;
     throw error;
   }
+  return dir;
+}
+
+/** A folder that is made with the first file written into it: looking at a repository writes nothing into it. */
+function laterFolder(root: FileSystemDirectoryHandle, path: readonly string[]): CaseFolder {
+  let made: CaseFolder | null = null;
+  // another program may have made it since: looked for again until it is there
+  const there = async (): Promise<CaseFolder | null> => {
+    if (made) return made;
+    const dir = await below(root, path);
+    return dir && (made = handleFolder(dir));
+  };
+  return {
+    names: async () => (await (await there())?.names()) ?? [],
+    read: async (name, fresh) => (await (await there())?.read(name, fresh)) ?? null,
+    async write(name, text) {
+      let dir = root;
+      for (const part of path) dir = await dir.getDirectoryHandle(part, { create: true });
+      made ??= handleFolder(dir);
+      await made.write(name, text);
+    },
+    async remove(name) {
+      await (await there())?.remove(name);
+    },
+  };
+}
+
+/**
+ * The folder of the cases in the folder the person chose. Its `TESTS/cases` when it has one; itself when it is a folder
+ * of cases (it holds a file of the schema, or is named `cases`); else the `TESTS/cases` it will get with the first case,
+ * where a CI of the repository runs it.
+ */
+export async function caseFolderOf(root: FileSystemDirectoryHandle): Promise<CaseFolder> {
+  const existing = await below(root, ['TESTS', 'cases']);
+  if (existing) return handleFolder(existing);
+  const itself = handleFolder(root);
+  if (root.name === 'cases' || (await itself.names()).some((name) => kindOf(name) !== null)) return itself;
+  return laterFolder(root, root.name === 'TESTS' ? ['cases'] : ['TESTS', 'cases']);
 }
 
 /** The digest of a text, as the hub gives one: SHA-256 of its UTF-8 bytes, in hex. */

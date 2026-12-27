@@ -36,10 +36,11 @@ describe('the tones', () => {
 });
 
 describe('a link to the CI', () => {
-  it('is built for a run or a job of a repository of the maintainer only', () => {
+  it('is built for a run or a job of a repository on GitHub only', () => {
     for (const ok of [
       'https://github.com/WKDSteve/alpha.nvim/actions/runs/123',
       'https://github.com/WKDSteve/alpha.nvim/actions/runs/123/job/456',
+      'https://github.com/some-other-owner/alpha.nvim/actions/runs/1',
     ]) {
       expect(runLink(ok)).toBe(ok);
     }
@@ -50,7 +51,9 @@ describe('a link to the CI', () => {
       'javascript:alert(1)',
       'http://github.com/WKDSteve/alpha.nvim/actions/runs/1',
       'https://github.com.evil.example/WKDSteve/a/actions/runs/1',
-      'https://github.com/Other/alpha.nvim/actions/runs/1',
+      'https://github.com/-owner/alpha.nvim/actions/runs/1',
+      'https://github.com/a_b/alpha.nvim/actions/runs/1',
+      `https://github.com/${'a'.repeat(40)}/alpha.nvim/actions/runs/1`,
       'https://github.com/WKDSteve/alpha.nvim/actions/runs/1?x=1',
       'https://github.com/WKDSteve/alpha.nvim/actions/runs/1#x',
       'https://github.com/WKDSteve/../x/actions/runs/1',

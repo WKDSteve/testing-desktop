@@ -66,8 +66,9 @@ export function verdictTone(verdict: string | null | undefined): Tone {
   return 'unknown';
 }
 
-// A run or a job of a repository of the maintainer, and nothing else: owner fixed, repository a plain name, numbers.
-const RUN_LINK = /^https:\/\/github\.com\/WKDSteve\/[A-Za-z0-9._-]{1,100}\/actions\/runs\/[0-9]{1,20}(?:\/job\/[0-9]{1,20})?$/;
+// A run or a job of a repository on GitHub, and nothing else: the host and the form of the path are fixed, owner and
+// repository are plain names, the rest is numbers.
+const RUN_LINK = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}\/actions\/runs\/[0-9]{1,20}(?:\/job\/[0-9]{1,20})?$/;
 
 /** The address of a CI run, when it is one; anything else is shown as text, never as a link. */
 export function runLink(url: string | null | undefined): string | null {

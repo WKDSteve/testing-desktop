@@ -43,9 +43,10 @@ describe('the dictionaries of a build', () => {
       expect(packed.en[key], `en ${key}`).toBe(DICTIONARIES.en[key]);
       expect(packed.de[key], `de ${key}`).toBe(DICTIONARIES.de[key]);
     }
-    // the point of the step: a key is in the build once, not once per language
-    expect(count(code, 'phase.needs_pairing')).toBe(1);
-    expect(count(code, 'machines.status.unsupported')).toBe(1);
+    // the point of the step: no key is written out, only what it does not share with the one before it
+    expect(count(code, 'phase.needs_pairing')).toBeLessThanOrEqual(1);
+    expect(count(code, 'machines.status.unsupported')).toBeLessThanOrEqual(1);
+    expect(code.length).toBeLessThan(JSON.stringify(DICTIONARIES).length - Object.keys(DICTIONARIES.en).join('').length);
   }, 60_000);
 
   it('hold them for the dictionary of the editor too', async () => {
@@ -56,7 +57,7 @@ describe('the dictionaries of a build', () => {
       expect(packed.en[key], `en ${key}`).toBe(EDITOR_DICTIONARIES.en[key]);
       expect(packed.de[key], `de ${key}`).toBe(EDITOR_DICTIONARIES.de[key]);
     }
-    expect(count(code, 'editor.field.bad.json')).toBe(1);
+    expect(count(code, 'editor.field.bad.json')).toBeLessThanOrEqual(1);
   }, 60_000);
 
   it('fails when a dictionary file is not part of the build', async () => {
@@ -91,6 +92,22 @@ describe('packWords', () => {
   it('writes the keys of the second language no second time', () => {
     const code = pack(`const en = { 'only.once': 'A' };\nconst de = { 'only.once': 'B' };`);
     expect(count(code, 'only.once')).toBe(1);
+  });
+
+  it('writes of a key only what it does not share with the one before it, and gives the keys back whole', () => {
+    const code =
+      `const en = { 'view.run.title': 'A', 'view.run.tip': 'B', 'view.run': 'C', 'other': '' };\n` +
+      `const de = { 'view.run.title': 'D', 'view.run.tip': 'E', 'view.run': 'F', 'other': 'G' };`;
+    expect(pack(code)).not.toContain('view.run.tip');
+    expect(run(code).en).toEqual({ 'view.run.title': 'A', 'view.run.tip': 'B', 'view.run': 'C', other: '' });
+    expect(run(code).de).toEqual({ 'view.run.title': 'D', 'view.run.tip': 'E', 'view.run': 'F', other: 'G' });
+  });
+
+  it('joins the texts with a character none of them holds, and fails when there is none left', () => {
+    const tables = run(`const en = { 'a': 'x~y', 'b': 'p|q' };\nconst de = { 'a': '~', 'b': '|' };`);
+    expect(tables.en).toEqual({ a: 'x~y', b: 'p|q' });
+    expect(tables.de).toEqual({ a: '~', b: '|' });
+    expect(() => pack(`const en = { 'a': '~|^\`#' };\nconst de = { 'a': 'A' };`)).toThrow(/every separator/);
   });
 
   it.each([

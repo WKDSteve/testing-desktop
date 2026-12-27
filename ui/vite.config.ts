@@ -21,7 +21,7 @@ const test = {
 // `web/pack.mjs` turns that into the single `testing.html`. Nothing in it may fetch: no preload, no split chunk, no file
 // next to the page, so an icon is a data: URL.
 const web = defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-web.ts'], parseAst)],
   base: './',
   define: {
     __WEB_BUILD__: JSON.stringify(process.env['WEB_BUILD'] ?? null),
@@ -43,8 +43,8 @@ const web = defineConfig({
 });
 
 // The page is served by the hub on a fixed origin. Nothing is inlined: no
-// data: URL, no inline script (the CSP of the shell allows 'self' only). The dictionaries are packed (build/packWords.ts):
-// the keys of the second language are in the build once; a build only, the tests and `vite dev` read the source.
+// data: URL, no inline script (the CSP of the shell allows 'self' only). The dictionaries of all three builds are packed
+// (build/packWords.ts): keys are in a build once and shortened; a build only, the tests and `vite dev` read the source.
 const hub = defineConfig({
   plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-commits.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts'], parseAst)],
   base: './',
@@ -61,7 +61,7 @@ const hub = defineConfig({
 // `vite build --mode mobile` builds the page of testing mobil into `dist-mobile/`, which the Tauri shell (mobile/)
 // bundles: files of its own origin only, no inline script, as under the policy of the shell's WebView.
 const mobile = defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-mobile.ts'], parseAst)],
   base: './',
   build: {
     outDir: 'dist-mobile',

@@ -1,9 +1,10 @@
-// A build step for the dictionaries of the page: the keys of the second language are not shipped a second time.
+// A build step for the dictionaries of the pages: keys are shipped once and as short as they can be.
 //
 // A dictionary file (src/lib/i18n.ts, i18n-editor.ts) holds `const en = { 'key': 'text', ... }` and a `const de` with
 // exactly the same keys. Shipped as written, every key is in the bundle twice (9 kB for the start of the page). This
-// step rewrites `de` in the built code into the list of its texts in the order of the keys of `en`, and builds the
-// object from the keys of `en` when the module loads. The source stays as it is, and so does what `de` holds.
+// step rewrites both in the built code: `en` into one string of its keys (each written as what it does not share with
+// the key before it) and one of its texts, `de` into one string of its texts in the order of those keys; the objects
+// are built again when the module loads. The source stays as it is, and so does what `en` and `de` hold.
 //
 // It never guesses: when a file does not have the expected form (no `en` or `de`, an entry that is not a plain
 // `'key': 'text'`), when a key is there twice, or when the two languages do not have exactly the same keys, the build
@@ -33,6 +34,30 @@ interface Table {
 const fail = (file: string, what: string): never => {
   throw new Error(`packWords: ${file}: ${what}`);
 };
+
+/** The characters a list may be joined with: the first one that no entry holds. */
+const SEPARATORS = ['~', '|', '^', '`', '#'];
+
+/** How many leading characters of the key before it a packed key may take over: written as one character from `0`. */
+const MAX_SHARED = 40;
+
+/** `list` as the code of one string that is split again where it runs: two bytes an entry less than a list. */
+function joined(file: string, list: string[]): string {
+  const sep = SEPARATORS.find((one) => list.every((entry) => !entry.includes(one)));
+  if (sep === undefined) return fail(file, `every separator (${SEPARATORS.join(' ')}) is part of some entry`);
+  return `${JSON.stringify(list.join(sep))}.split(${JSON.stringify(sep)})`;
+}
+
+/** Each key as the number of characters it shares with the one before it (one character), then the rest of it. */
+function shortened(keys: readonly string[]): string[] {
+  let before = '';
+  return keys.map((key) => {
+    let shared = 0;
+    while (shared < MAX_SHARED && shared < before.length && before[shared] === key[shared]) shared += 1;
+    before = key;
+    return String.fromCharCode(48 + shared) + key.slice(shared);
+  });
+}
 
 /** The object a top-level `const <name> = { ... }` holds, or nothing. */
 function declared(program: Node, name: string): Node | null {
@@ -93,9 +118,14 @@ export function packWords(code: string, file: string, parse: Parse): string {
   if (extra.length > 0) return fail(file, `\`de\` holds ${extra.length} key(s) \`en\` does not have: ${extra.slice(0, 5).join(', ')}`);
   if (de.node.start < en.node.end) return fail(file, '`de` is written before `en`');
   // JSON.stringify writes a JavaScript string literal of exactly this text.
-  const list = en.keys.map((key) => JSON.stringify(de.texts.get(key))).join(',');
-  const packed = `Object.fromEntries(((t)=>Object.keys(en).map((k,i)=>[k,t[i]]))([${list}]))`;
-  return code.slice(0, de.node.start) + packed + code.slice(de.node.end);
+  const texts = (table: Table): string => joined(file, en.keys.map((key) => table.texts.get(key) ?? ''));
+  const first =
+    `((k,t)=>{let p='';return Object.fromEntries(k.map((w,i)=>[(p=p.slice(0,w.charCodeAt(0)-48)+w.slice(1)),t[i]]))})` +
+    `(${joined(file, shortened(en.keys))},${texts(en)})`;
+  const second = `Object.fromEntries(((t)=>Object.keys(en).map((k,i)=>[k,t[i]]))(${texts(de)}))`;
+  return (
+    code.slice(0, en.node.start) + first + code.slice(en.node.end, de.node.start) + second + code.slice(de.node.end)
+  );
 }
 
 /**

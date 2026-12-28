@@ -1,7 +1,7 @@
 //! The commands of testing-desktop (the program `testing-hub`; `install` makes it the command `testing-desktop`):
 //! those every hub app shares (`appkit_hub::cli`: `start`, `stop`/`quit`, `restart`, `status`, `open`, `link`, `logs`,
 //! `paths`, `version`, `help`) and its own (`serve`, `autostart`, `install`, `uninstall`, `phone`, `open --run`,
-//! `open --commits`).
+//! `open --commits`, `open --machine`).
 //! Without an argument (a double click) it starts the hub in the background and opens the browser.
 //!
 //! Exit codes: 0 done, 1 failed (`status`: the hub does not run), 2 wrong arguments.
@@ -13,7 +13,7 @@
 
 use appkit_core::console::{self, Console};
 use appkit_hub::cli::{self, Parsed, Verb};
-use testing_hub::app::{self, PageAsk, RunAsk, ServeOptions};
+use testing_hub::app::{self, MachineAsk, PageAsk, RunAsk, ServeOptions};
 use testing_hub::background::{self, Autostart, InstallOptions, UninstallOptions};
 use testing_hub::commits::CommitsAsk;
 
@@ -79,6 +79,12 @@ const OPEN_COMMITS_USAGE: &str = "  testing-desktop open --commits <repo>@<sha>[
                                               run of each of these commits ended (the field `commits`
                                               of a task; at most 20)\n";
 
+/// `open` at one machine of the pool (tasks-desktop); in the help like `OPEN_RUN_USAGE`.
+const OPEN_MACHINE_USAGE: &str = "  testing-desktop open --machine <name>
+                                              open the page as `open` does at this machine: what runs
+                                              and ran on it (its id or name in `testing machines`;
+                                              `this` for this computer)\n";
+
 /// The own commands of the app, for the tab completion (`usage` explains `areas`).
 fn own_words() -> Vec<&'static str> {
     OWN_USAGE
@@ -96,6 +102,7 @@ fn usage() -> String {
     }
     out.push_str(OPEN_RUN_USAGE);
     out.push_str(OPEN_COMMITS_USAGE);
+    out.push_str(OPEN_MACHINE_USAGE);
     out.push_str(
         "\nThe hub in the background has no window (its log: testing-desktop logs). It ends itself when no page has
 been open for ten minutes (TESTING_DESKTOP_ALONE_SECS, 1 to 86400 seconds, sets another time), unless keep_running
@@ -228,7 +235,8 @@ fn print_only() -> bool {
 }
 
 /// The hub in the background, then its page in the browser (`start --open`, `open`, `restart --open`); with `ask`,
-/// the page offers that run (`open --run`) or shows those commits (`open --commits`).
+/// the page offers that run (`open --run`), shows those commits (`open --commits`) or that machine
+/// (`open --machine`).
 async fn start_and_open(ask: Option<PageAsk>) -> Result<(), String> {
     let started = background::start().await?;
     print!("{started}");
@@ -315,6 +323,13 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
             };
             let commits = CommitsAsk::new(list).map_err(Failed::usage)?;
             Box::pin(start_and_open(Some(PageAsk::Commits(commits)))).await?;
+        }
+        Some("open") if args.get(1).map(String::as_str) == Some("--machine") => {
+            let [_, _, name] = args else {
+                return Err(Failed::usage(format!("usage:{}{OPEN_MACHINE_USAGE}", '\n')));
+            };
+            let machine = MachineAsk::new(name).map_err(Failed::usage)?;
+            Box::pin(start_and_open(Some(PageAsk::Machine(machine)))).await?;
         }
         Some("serve") => {
             let port = parse_port(&args[1..])?;

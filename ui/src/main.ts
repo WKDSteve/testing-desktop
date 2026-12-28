@@ -14,7 +14,7 @@ import App from './App.svelte';
 import { App as AppState } from './lib/app.svelte';
 import { langOf, textsOf } from './lib/i18n';
 import { whenVisible } from './lib/visible';
-import { readCommitsLink, readRunLink } from './lib/runlink';
+import { readCommitsLink, readMachineLink, readRunLink } from './lib/runlink';
 import { HubSource } from './lib/source';
 
 const target = document.getElementById('app');
@@ -24,6 +24,7 @@ if (target === null) throw new Error('#app is missing');
 // anything else happens.
 const offer = readRunLink(window.location.hash);
 const commits = readCommitsLink(window.location.hash);
+const machine = readMachineLink(window.location.hash);
 const code = takePairingCode(window.location, window.history);
 
 const fetchFn: typeof fetch = (input, init) => window.fetch(input, init);
@@ -35,18 +36,23 @@ const state = new AppState({
 });
 state.offerRun(offer);
 state.showCommits(commits);
+state.followMachine(machine);
 installTooltips(document, window, { regionLabel: () => textsOf(langOf(navigator.languages))('hint.region') });
 mount(App, { target, props: { app: state, code, languages: navigator.languages } });
 
 // A link of `testing-desktop link` pasted into a tab that is already open changes only the fragment: no reload. The
 // page starts again with the new code; what ran before is stopped first.
-// A link that asks for a run (`testing-desktop open --run`) offers it here too, one that names commits shows them.
+// A link that asks for a run (`testing-desktop open --run`) offers it here too, one that names commits or a machine
+// shows them.
 window.addEventListener('hashchange', () => {
   state.offerRun(readRunLink(window.location.hash));
   state.showCommits(readCommitsLink(window.location.hash));
+  const named = readMachineLink(window.location.hash);
   const later = takePairingCode(window.location, window.history);
   if (later) {
     state.stop();
     void state.start(later);
   }
+  // after the new start: the machine waits until the page is ready again
+  state.followMachine(named);
 });

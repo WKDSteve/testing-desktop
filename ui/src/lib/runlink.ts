@@ -82,3 +82,12 @@ export function readCommitsLink(hash: string): CommitName[] | null {
   }
   return [...found.values()];
 }
+
+/**
+ * The machine another app asks to show (`testing-desktop open --machine`, from tasks-desktop), or null: its id or its name
+ * in the list of testing.nvim, a plain name as the hub takes it (`app::MachineAsk`).
+ */
+export function readMachineLink(hash: string): string | null {
+  const name = readRoute(hash).machine;
+  return name !== undefined && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(name) ? name : null;
+}

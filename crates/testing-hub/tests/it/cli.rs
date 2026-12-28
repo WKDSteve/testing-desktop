@@ -92,6 +92,11 @@ fn an_unknown_verb_or_a_bad_port_is_refused_with_the_usage() {
         &["open", "--commits", "abc1234"],
         &["open", "--commits", "lib.nvim@xyz"],
         &["open", "--commits", "lib.nvim@abc1234", "x@abc1234"],
+        // `open --machine`: one plain name
+        &["open", "--machine"],
+        &["open", "--machine", "--json"],
+        &["open", "--machine", "a b"],
+        &["open", "--machine", "box1", "box2"],
         // `open --run`: a key and a file part the route takes, in one order; checked before a hub starts
         &["open", "--run"],
         &["open", "--run", "alpha.nvim"],
@@ -187,7 +192,9 @@ fn help_of_one_command_is_its_own_text() {
     assert!(said(&["help", "install"]).contains("make the"));
     let open = said(&["help", "open"]);
     assert!(
-        open.contains("open --run <key>") && open.contains("open --commits <repo>@<sha>"),
+        open.contains("open --run <key>")
+            && open.contains("open --commits <repo>@<sha>")
+            && open.contains("open --machine <name>"),
         "{open}"
     );
 }

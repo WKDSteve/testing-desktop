@@ -3,7 +3,7 @@ import { expect, test, type Page } from './fixture';
 import { isMachineFault } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { origin } from './hub';
+import { origin, pairingLink } from './hub';
 import { chooseView } from './menu';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
@@ -374,4 +374,23 @@ test('a machine without a run and one that left the list each say so in a senten
   await page.getByRole('button', { name: 'All machines' }).click();
   await page.getByRole('button', { name: 'cellar' }).click();
   await expect(page.getByText('This machine is no longer in the list.')).toBeVisible();
+});
+
+test('a link of another app opens the page of the machine it names, and says when there is none', async ({ page }) => {
+  const seen = await watch(page);
+  await pool(page);
+  const { config } = JSON.parse(readFileSync(STATE, 'utf8')) as { config: string };
+  await page.goto(`${pairingLink(config)}&machine=BENCH`);
+  await expect(page.getByRole('heading', { level: 1, name: 'bench' })).toBeVisible(ENGINE);
+  expect(new URL(page.url()).hash, 'the code and the name leave the address').toBe('');
+  // a link pasted into the open tab changes only the fragment
+  await page.evaluate(() => (location.hash = 'machine=attic'));
+  const missing = page.getByRole('alert').filter({ hasText: 'A link asks for the machine attic.' });
+  await expect(missing).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Machines' })).toBeVisible();
+  await everyWay(page, 'machine-missing');
+  await page.getByRole('button', { name: 'cellar' }).click();
+  await expect(missing).toHaveCount(0);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });

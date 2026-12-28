@@ -638,11 +638,53 @@ impl RunAsk {
     }
 }
 
-/// What another app asks the page for with a link: a run to be offered, or the CI state of commits to be shown.
+/// A machine another app asks to show (`open --machine <name>`, from tasks-desktop): the id or the name it has in the
+/// list of testing.nvim, `this` for the one the hub runs on. The page finds it there, or says that it does not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MachineAsk(String);
+
+impl MachineAsk {
+    /// The longest name.
+    const MAX: usize = 80;
+
+    /// From a plain name, as computers have it: letters, digits, `_ - .`.
+    ///
+    /// # Errors
+    ///
+    /// It is no plain name: a text for the person at the terminal.
+    pub fn new(name: &str) -> Result<Self, String> {
+        let plain = (1..=Self::MAX).contains(&name.len())
+            && name.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+        if plain {
+            Ok(Self(name.to_owned()))
+        } else {
+            Err(format!(
+                "--machine must be the name of a machine (letters, digits, _ - ., at most {}), not {name:?}",
+                Self::MAX
+            ))
+        }
+    }
+
+    /// The part of the fragment that names it, `&machine=<name>`: nothing in it needs an escape.
+    #[must_use]
+    pub fn fragment(&self) -> String {
+        format!("&machine={}", self.0)
+    }
+
+    fn read(tail: &str) -> Option<Self> {
+        Self::new(tail.strip_prefix("machine=")?).ok()
+    }
+}
+
+/// What another app asks the page for with a link: a run to be offered, the CI state of commits or a machine to be shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageAsk {
     Run(RunAsk),
     Commits(CommitsAsk),
+    Machine(MachineAsk),
 }
 
 impl PageAsk {
@@ -652,6 +694,7 @@ impl PageAsk {
         match self {
             Self::Run(run) => run.fragment(),
             Self::Commits(commits) => commits.fragment(),
+            Self::Machine(machine) => machine.fragment(),
         }
     }
 
@@ -659,10 +702,12 @@ impl PageAsk {
         RunAsk::read(tail)
             .map(Self::Run)
             .or_else(|| CommitsAsk::read(tail).map(Self::Commits))
+            .or_else(|| MachineAsk::read(tail).map(Self::Machine))
     }
 }
 
-/// The link of `open` with what another app asks for: a run is offered and starts only on a click, commits are shown.
+/// The link of `open` with what another app asks for: a run is offered and starts only on a click, commits and a
+/// machine are shown.
 ///
 /// # Errors
 ///
@@ -779,6 +824,30 @@ mod tests {
             "http://127.0.0.1:17618/#pair=ab&commits=lib.nvim:abc1234&run=alpha-356bf237c7fc",
         ] {
             assert!(!is_own_link(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_machine_another_app_asks_for_is_a_plain_name_in_a_link_the_browser_is_handed() {
+        const LINK: &str = "http://127.0.0.1:17618/#pair=00ff00ff00ff00ff00ff00ff00ff00ff";
+        for name in ["this", "BOX-1.local", &"a".repeat(80)] {
+            let link = ask_link(LINK, &PageAsk::Machine(MachineAsk::new(name).unwrap())).unwrap();
+            assert_eq!(link, format!("{LINK}&machine={name}"));
+            assert!(is_own_link(&link), "{link}");
+            assert!(appkit_hub::browser::is_allowed(&link, &[17618]), "{link}");
+        }
+        for bad in [
+            "",
+            "--json",
+            "..",
+            "a b",
+            "a&run=x",
+            "a%20b",
+            "b\u{f6}x",
+            &"a".repeat(81),
+        ] {
+            assert!(MachineAsk::new(bad).is_err(), "{bad:?}");
+            assert!(!is_own_link(&format!("{LINK}&machine={bad}")), "{bad:?}");
         }
     }
 

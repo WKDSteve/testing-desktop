@@ -7,7 +7,7 @@ import type { PaletteItem } from 'appkit-ui/palette';
 import type { Fleet, RepoDoc } from './contract';
 import type { Guards, Released } from './guard';
 import { DEFAULT_PERIOD, type Period } from './machineHistory';
-import { machinesFrom, type MachinesView } from './machines';
+import { machineNamed, machinesFrom, type MachinesView } from './machines';
 import { RunList } from './runList.svelte';
 import { findingsOf, type Finding } from './model';
 import { ApiError, type About, type TestingSource } from './source';
@@ -65,6 +65,10 @@ export class Reader {
   machinesAsked = $state(0);
   /** The machine whose page is open, by its id; `null`: the overview of all. */
   machineOpen = $state<string | null>(null);
+  /** The machine a link names, until the list was read and its page is open; it stays when the list has none like it. */
+  machineAsked = $state<string | null>(null);
+  /** The name of a link that came before the page was ready. */
+  private machineLink: string | null = null;
 
   /** The runner guard of the repositories (the page on the hub only); `null`: nothing to show, the views leave it out. */
   guards = $state<Guards | null>(null);
@@ -99,6 +103,7 @@ export class Reader {
   showMachines(): void {
     this.machinesView = true;
     this.machineOpen = null;
+    this.machineAsked = null;
     this.stepView = false;
     this.releaseView = false;
     this.paletteOpen = false;
@@ -109,12 +114,41 @@ export class Reader {
   hideMachines(): void {
     this.machinesView = false;
     this.machineOpen = null;
+    this.machineAsked = null;
+  }
+
+  /** Show the machine another app names (`readMachineLink`), as soon as the page is ready and the list is read. */
+  followMachine(name: string | null): void {
+    if (name === null) return;
+    if (this.phase !== 'ready') {
+      this.machineLink = name;
+      return;
+    }
+    if (!this.hasMachines) return;
+    this.showMachines();
+    this.machineAsked = name;
+  }
+
+  /** The name of a link the list that was read has no machine for. */
+  get machineMissing(): string | null {
+    const [name, view] = [this.machineAsked, this.machines];
+    return name !== null && view?.status === 'ok' && machineNamed(view, name) === null ? name : null;
+  }
+
+  private openAsked(): void {
+    if (this.machineAsked === null || this.machines?.status !== 'ok') return;
+    const machine = machineNamed(this.machines, this.machineAsked);
+    if (machine === null) return;
+    // without a history there is no page of one machine: the list shows it
+    if (machine.history !== null) this.machineOpen = machine.id;
+    this.machineAsked = null;
   }
 
   /** The page of one machine, from the overview or from a repository. */
   showMachine(id: string): void {
     if (!this.machinesView) this.showMachines();
     this.machineOpen = id;
+    this.machineAsked = null;
   }
 
   /** The figures over another period. */
@@ -153,6 +187,7 @@ export class Reader {
       this.machines = lost ? { ...held, status: next.status, stale: true } : next;
       if (refresh && next.status === 'ok') this.machinesAsked += 1;
       this.machinesFailure = null;
+      this.openAsked();
     } catch (error) {
       if (abort.signal.aborted || !this.live) return;
       this.machinesFailure = messageOf(error);
@@ -266,6 +301,9 @@ export class Reader {
       }
       this.failure = null;
       this.phase = 'ready';
+      const link = this.machineLink;
+      this.machineLink = null;
+      this.followMachine(link);
     } catch (error) {
       if (!this.live) return;
       this.failure = messageOf(error);

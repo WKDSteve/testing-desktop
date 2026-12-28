@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import fleetJson from '../../../crates/testing-hub/tests/fixtures/golden/fleet.json';
 import { App, TOKEN_KEY, type StorageLike } from './app.svelte';
+import { readMachineLink } from './runlink';
 import { HubSource } from './source';
 
 class Memory implements StorageLike {
@@ -30,7 +31,7 @@ const good = {
 };
 
 /** A page on a hub whose `machines` answers are taken from `answers`, one per ask; the paths asked are kept. */
-async function started(answers: (() => Response)[]): Promise<{ app: App; asked: string[] }> {
+async function started(answers: (() => Response)[], link: string | null = null): Promise<{ app: App; asked: string[] }> {
   const asked: string[] = [];
   const fetchFn = (async (input: RequestInfo | URL) => {
     const path = String(input);
@@ -45,9 +46,60 @@ async function started(answers: (() => Response)[]): Promise<{ app: App; asked: 
     return json({ error: { code: 'nope', message: 'nope' } }, 404);
   }) as typeof fetch;
   const app = new App({ hub: new HubSource(fetchFn), session: new Memory(), sleep: () => Promise.resolve() });
+  app.followMachine(link);
   await app.start(null);
   return { app, asked };
 }
+
+const history = { totals: { runs: 1, busy_s: 60, verdicts: {} }, days: [], repos: [], sources: [], gaps: [] };
+const kept = { ...good, days: 30, machines: [{ id: 'this', label: 'BENCH', state: 'online', history }], former: [{ id: 'cellar', label: 'cellar', history }] };
+
+describe('a machine another app names', () => {
+  it('is read from the link, in the form the hub writes', () => {
+    expect(readMachineLink('#pair=00ff&machine=BOX-1.local')).toBe('BOX-1.local');
+    for (const bad of ['#pair=00ff', '#machine=', '#machine=--json', '#machine=..', '#machine=a%20b', `#machine=${'a'.repeat(81)}`]) {
+      expect(readMachineLink(bad), bad).toBeNull();
+    }
+  });
+
+  it('is shown once the page is ready, by its id or its name in any case', async () => {
+    for (const [name, id] of [['bench', 'this'], ['THIS', 'this'], ['Cellar', 'cellar']] as const) {
+      const { app, asked } = await started([() => json(kept)], name);
+      await vi.waitFor(() => expect(app.machineOpen).toBe(id));
+      expect(app.machinesView).toBe(true);
+      expect(app.machineMissing).toBeNull();
+      expect(asked).toHaveLength(1);
+      app.stop();
+    }
+  });
+
+  it('that no list has is said, until the person goes elsewhere', async () => {
+    const { app } = await started([() => json(kept), () => json(kept)]);
+    app.followMachine('attic');
+    expect(app.machineMissing).toBeNull();
+    await vi.waitFor(() => expect(app.machineMissing).toBe('attic'));
+    expect(app.machineOpen).toBeNull();
+    app.showMachine('cellar');
+    expect(app.machineMissing).toBeNull();
+    app.stop();
+  });
+
+  it('without a history is found in the list, which has no page for it', async () => {
+    const { app } = await started([() => json(good)], 'box1');
+    await vi.waitFor(() => expect(app.machines).not.toBeNull());
+    expect([app.machinesView, app.machineOpen, app.machineMissing]).toEqual([true, null, null]);
+    app.stop();
+  });
+
+  it('is not shown again when the page is read anew', async () => {
+    const { app } = await started([() => json(kept)], 'bench');
+    await vi.waitFor(() => expect(app.machineOpen).toBe('this'));
+    app.hideMachines();
+    await app.refresh();
+    expect(app.machinesView).toBe(false);
+    app.stop();
+  });
+});
 
 describe('the machines on the page', () => {
   it('reads the machines when the tab opens and shows what the hub said', async () => {

@@ -135,6 +135,13 @@ export function labelOf(view: MachinesView | null, id: string): string {
   return [...(view?.machines ?? []), ...(view?.former ?? [])].find((m) => m.id === id)?.label ?? id;
 }
 
+/** The machine another app names, by its id or else by the name the list shows, in any case; `null`: none of them. */
+export function machineNamed(view: MachinesView, name: string): Machine | null {
+  const all = [...view.machines, ...view.former];
+  const is = (text: string): boolean => text.toLowerCase() === name.toLowerCase();
+  return all.find((m) => is(m.id)) ?? all.find((m) => is(m.label)) ?? null;
+}
+
 /** The share of the runs of the seven days that ended green, in whole percent; `null` without a run or a count. */
 export function greenPercent(m: Machine): number | null {
   const s = m.stats;

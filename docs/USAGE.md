@@ -220,6 +220,20 @@ any other part. The run and the pairing code leave the address at once. A link t
 open tab (pasted, or a second one) asks again; a later question replaces one that was not answered. **Do not start**
 has the focus, and Esc drops the question too.
 
+### A machine another app names (a link)
+
+tasks-desktop shows which tasks were done on which computer; what testing.nvim ran there stands here. It opens the page of
+one machine with a command:
+
+```
+testing-desktop open --machine <name>
+```
+
+`<name>` is the id or the name of the machine in `testing machines`, in any case, `this` for the computer the hub runs on
+(letters, digits, `_ - .`, at most 80; any other form is refused with exit code 2). The page opens at
+[Machines](#the-machines-of-the-pool) with the page of that machine (`#pair=<code>&machine=<name>`); when the list has no
+such machine it says so above the overview.
+
 ### The CI state of commits another app names (a link)
 
 tasks-desktop knows which commits a task has, not how their CI runs ended. It asks for that the same way, with a

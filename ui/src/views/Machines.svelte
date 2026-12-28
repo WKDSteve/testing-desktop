@@ -42,6 +42,9 @@
   const statusKey = (word: string): Key => `machines.status.${word}` as Key;
 </script>
 
+{#if app.machineMissing !== null}
+  <p class="problem" role="alert">{t('machines.missing', { name: app.machineMissing })}</p>
+{/if}
 {#if view && hasHistory(view)}
   <!-- a chunk of its own: loaded when there is a history to show, not parsed at every start -->
   {#await import('./MachineBoard.svelte')}

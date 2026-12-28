@@ -496,6 +496,9 @@ runs. For a large repository that takes some seconds, on a busy machine up to a 
 - Choose a function to see its parameters, where it stands (a link to GitHub when the commit checked out is the one
   GitHub has) and the specs that name it with their last result on this machine. **no spec** and **red spec** stand in
   the tree already.
+- **New test case for this function** asks for an id and makes a case with one step that calls the function in a child
+  Neovim. The arguments are placeholders of the annotated types: fill them in, and set `returns` to what must come back
+  (without it the step only fails when the function raises). A method or an internal function has no such button.
 - A class says why it is one, which function makes it and what it extends.
 - **Show classes as** tables puts their functions among those of the module. That changes the view only. To change it for
   good, write `-- docmap: class` or `-- docmap: table` above the table in the source.

@@ -8,6 +8,7 @@
   import { contextTarget, ContextRegistry, type ContextEntry } from 'appkit-ui/contextmenu';
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
+  import type { CaseStart } from '../lib/code';
   import { diffLines, docLines, fileName, isId, kindOf, treeKey, treeOf, visibleNodes, type FileKind, type TreeNode } from '../lib/editor';
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
@@ -59,7 +60,8 @@
   // The form above the tree: a new file or a rename. It hands the focus back when it closes. A delete is asked in a box
   // of its own (Confirm.svelte), where Enter keeps the file.
   type Pending =
-    | { kind: 'create'; holds: FileKind }
+    // `from`: a case of a function (Code.svelte), which only a child editor can call; its steps are given
+    | { kind: 'create'; holds: FileKind; from?: CaseStart }
     | { kind: 'rename'; file: string }
     | { kind: 'delete'; file: string };
   let pending = $state<Pending | null>(null);
@@ -68,6 +70,8 @@
   let formEngine = $state<string>('browser');
   let formTried = $state(false);
   let back: string | null = null;
+  /** The button outside the tree that asked; it gets the focus back when the form is given up. */
+  let asker: HTMLElement | null = null;
   let formEl: HTMLFormElement | undefined = $state();
   let busy = $state(false);
   /** What was asked for between the closing of the delete box and its answer. */
@@ -85,9 +89,11 @@
     back = current;
     pending = next;
     formTried = false;
-    formId = next.kind === 'rename' ? (kindOf(next.file)?.id ?? '') : '';
-    formTitle = '';
-    formEngine = 'browser';
+    const from = next.kind === 'create' ? next.from : undefined;
+    asker = from && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    formId = next.kind === 'rename' ? (kindOf(next.file)?.id ?? '') : (from?.id ?? '');
+    formTitle = from?.title ?? '';
+    formEngine = from ? 'rpc' : 'browser';
     // the engines a case can have are the catalog's: read once, the list offers them as soon as it is there
     if (next.kind === 'create') void editor.catalogFor(formEngine);
     await tick();
@@ -97,9 +103,11 @@
   async function endAsk(focus?: string): Promise<void> {
     pending = null;
     const to = focus ?? back;
-    if (to) await focusNode(to);
+    if (focus === undefined && asker?.isConnected) asker.focus();
+    else if (to) await focusNode(to);
   }
 
+  const caseIds = $derived((editor.rows ?? []).flatMap((r) => (kindOf(r.file)?.kind === 'case' ? [kindOf(r.file)!.id] : [])));
   const idProblem = $derived.by((): Key | null => {
     if (!pending || pending.kind === 'delete') return null;
     if (!isId(formId)) return 'editor.form.id_bad';
@@ -122,7 +130,7 @@
     try {
       if (asked.kind === 'create') {
         const kind = asked.holds;
-        const ok = await editor.create(kind, id, formTitle.trim() || id, kind === 'list' ? '' : formEngine);
+        const ok = await editor.create(kind, id, formTitle.trim() || id, kind === 'list' ? '' : formEngine, asked.from?.steps);
         await endAsk(ok ? `file:${fileName(kind, id)}` : undefined);
       } else {
         const kind = kindOf(asked.file)?.kind ?? 'case';
@@ -371,6 +379,7 @@
       <p class="label">
         {pending.kind === 'create' ? t(`editor.new.${pending.holds}` as Key) : t('editor.rename.of', { name: pending.file })}
       </p>
+      {#if pending.kind === 'create' && pending.from}<p class="muted">{t('editor.form.from')}</p>{/if}
       <div class="fields">
         <label data-hint={t('hint.form.editor.id')}>
           {t('editor.form.id')}
@@ -388,7 +397,7 @@
             {t('editor.form.title')}
             <input bind:value={formTitle} autocomplete="off" />
           </label>
-          {#if pending.holds !== 'list'}
+          {#if pending.holds !== 'list' && !pending.from}
             <label data-hint={t('hint.form.editor.engine')}>
               {t('editor.form.engine')}
               <select bind:value={formEngine}>
@@ -507,7 +516,7 @@
     {@const key = editor.key}
     <!-- Only the hub can ask the engine; the web variant has no such section. A chunk of its own. -->
     {#await import('./Code.svelte') then view}
-      {#key key}<view.default {app} {key} {t} />{/key}
+      {#key key}<view.default {app} {key} {t} taken={caseIds} onnew={(from) => void ask({ kind: 'create', holds: 'case', from })} />{/key}
     {/await}
   {/if}
   <ContextMenu {registry} label={t('editor.ctx')} />

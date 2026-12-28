@@ -545,11 +545,11 @@ export class Editor {
     }
   }
 
-  /** A new file of a kind; it opens. */
-  create(kind: FileKind, id: string, title: string, engine: string): Promise<boolean> {
+  /** A new file of a kind, a case with its first steps; it opens. */
+  create(kind: FileKind, id: string, title: string, engine: string, steps: readonly Record<string, unknown>[] = []): Promise<boolean> {
     const file = fileName(kind, id);
     return this.change('created', file, async () => {
-      await this.source.caseWrite(this.key, file, null, newDoc(kind, id, title, engine));
+      await this.source.caseWrite(this.key, file, null, newDoc(kind, id, title, engine, steps));
       return file;
     });
   }

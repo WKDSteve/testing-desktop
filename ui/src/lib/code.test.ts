@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import example from '../../../crates/testing-hub/tests/fixtures/targets/example.json';
-import { codeFrom, codeTree, countNodes, signature, specState, type CodeList, type CodeNode, type CodeView } from './code';
+import { caseOf, codeFrom, codeTree, countNodes, signature, specState, type CodeList, type CodeNode, type CodeView } from './code';
 import { treeKey, visibleNodes } from './editor';
 
 // The document of the engine as the hub passes it on (src/targets.rs): the last result of a spec stands beside its file.
@@ -73,5 +73,24 @@ describe('the code of a repository', () => {
     expect(codeFrom(null)).toBe('failed');
     const twice = codeFrom({ ...answer, targets: [answer.targets[0], answer.targets[0], { id: 'x' }] }) as CodeList;
     expect(twice.targets).toHaveLength(1);
+  });
+
+  it('starts a test case that calls a function, with placeholders for what the annotations name', () => {
+    const at = (id: string, over: object = {}): CodeNode => {
+      const target = { ...targets.find((t) => t.id === id)!, ...over };
+      return { key: id, kind: target.kind, label: target.name, target, children: [] };
+    };
+    expect(caseOf(at('app.math#M.add'), [])).toEqual({
+      id: 'app-math-add',
+      title: 'app.math: add',
+      steps: [{ call: { require: 'app.math', fn: 'add' }, args: [0], note: 'M.add(a: number, b?: number)' }],
+    });
+    expect(caseOf(at('app.math#M.add'), ['App-Math-Add', 'app-math-add-2'])?.id).toBe('app-math-add-3');
+    const typed = (...params: [string, string | null][]) => caseOf(at('app.math#M.add', { params: params.map(([name, type]) => ({ name, type, optional: false })) }), [])!.steps[0]!['args'];
+    expect(typed(['a', 'string'], ['b', 'table'], ['c', null], ['d', 'number'])).toEqual(['', {}]);
+    expect(typed(['a', 'constructor'])).toBeUndefined();
+    expect(caseOf(at('app.math#M.add', { name: 'M.sub.add' }), [])?.steps[0]!['call']).toEqual({ require: 'app.math', fn: 'sub.add' });
+    // what a case cannot call: a method, an internal function, a class, a function of an object that is no target
+    expect([at('app.stack#Stack:pop'), at('app.math#helper'), at('app.stack#App.Stack')].map((n) => caseOf(n, []))).toEqual([null, null, null]);
   });
 });

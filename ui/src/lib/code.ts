@@ -171,3 +171,40 @@ export function specState(target: CodeTarget): 'red' | 'none' | 'named' {
   if (target.specs.length === 0) return 'none';
   return target.specs.some((s) => s.status === 'fail') ? 'red' : 'named';
 }
+
+/** What a new test case of a function starts with. */
+export interface CaseStart {
+  id: string;
+  title: string;
+  steps: Record<string, unknown>[];
+}
+
+const PLACEHOLDERS: ReadonlyMap<string, unknown> = new Map<string, unknown>([['string', ''], ['number', 0], ['integer', 0], ['boolean', false], ['table', {}]]);
+
+/**
+ * A test case with one step that calls the function, or `null` for what a case cannot call: a class, a method (it needs
+ * its object), an internal function. The name a case calls is what follows the table the module returns, as in the
+ * engine (`prompt_cases.fn_of`). The arguments are placeholders of the types the annotations give, up to the first
+ * parameter that is optional or has no such type; the note of the step names them all.
+ */
+export function caseOf(node: CodeNode, taken: readonly string[]): CaseStart | null {
+  const target = node.target;
+  if (!target || target.kind !== 'function' || !target.public) return null;
+  const fn = target.name.replace(/^\w+\./, '');
+  if (!/^[A-Za-z_][\w.]*$/.test(fn) || !/^[A-Za-z_][\w.-]*$/.test(target.module)) return null;
+  const args: unknown[] = [];
+  for (const p of target.params) {
+    const value = p.optional || p.type === null ? undefined : PLACEHOLDERS.get(p.type);
+    if (value === undefined) break;
+    args.push(value);
+  }
+  const base = `${target.module}.${fn}`.replaceAll('.', '-');
+  const used = new Set(taken.map((id) => id.toLowerCase()));
+  let id = base;
+  for (let n = 2; used.has(id.toLowerCase()); n += 1) id = `${base}-${n}`;
+  return {
+    id,
+    title: `${target.module}: ${fn}`,
+    steps: [{ call: { require: target.module, fn }, ...(args.length > 0 ? { args } : {}), note: signature(node) }],
+  };
+}

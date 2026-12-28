@@ -1,18 +1,31 @@
 <script lang="ts">
   // The functions and classes of the repository, below the files of the editor: a tree with a filter, and beside it what
-  // the engine says of the chosen one. Read only. The sources are read when the section is opened, not before: for a
+  // the engine says of the chosen one. It writes nothing; a new test case of a function is the editor's to make. The sources are read when the section is opened, not before: for a
   // large repository that takes the engine many seconds.
   import '../lib/i18n-code';
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { codeFrom, codeTree, countNodes, signature, specState, type CodeList, type CodeNode, type CodeStatus, type CodeView } from '../lib/code';
+  import { caseOf, codeFrom, codeTree, countNodes, signature, specState, type CaseStart, type CodeList, type CodeNode, type CodeStatus, type CodeView } from '../lib/code';
   import { treeKey, visibleNodes } from '../lib/editor';
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
   import { shown } from '../lib/model';
   import { sourceLink } from '../lib/usage';
 
-  let { app, key, t }: { app: App; key: string; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
+  // `taken`: the ids of the test cases there are. `onnew`: the person wants a test case of the chosen function.
+  let {
+    app,
+    key,
+    t,
+    taken,
+    onnew,
+  }: {
+    app: App;
+    key: string;
+    t: (key: Key, params?: Record<string, string | number>) => string;
+    taken: readonly string[];
+    onnew: (from: CaseStart) => void;
+  } = $props();
 
   /** With so few matches the tree opens them all: the person looks for one name. */
   const OPEN_ALL = 200;
@@ -200,6 +213,12 @@
               </dd>
             {/if}
           </dl>
+          {@const from = caseOf(node, taken)}
+          {#if from}
+            <p><button type="button" onclick={() => onnew(from)}>{t('code.new_case')}</button></p>
+          {:else if node.kind !== 'class'}
+            <p class="muted">{t(node.kind === 'method' ? 'code.no_case.method' : 'code.no_case.internal')}</p>
+          {/if}
         {:else}
           <p class="muted">{t('code.pick')}</p>
         {/if}

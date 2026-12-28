@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, isMachineFault, type Page } from './fixture';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
@@ -36,8 +37,8 @@ const word = (status: string) => ({ schema: 1, kind: 'hub.targets', status, targ
 const tree = (page: Page) => page.getByRole('tree', { name: 'Modules, classes and functions' });
 const labels = (page: Page) => tree(page).getByRole('treeitem').locator('.mono').allTextContents();
 
-/** The editor of beta.nvim; the hub answers `targets` with these, one after the other, the last one for ever. */
-async function open(page: Page, ...answers: unknown[]): Promise<{ asked: () => number; errors: string[] }> {
+/** The editor of a repository; the hub answers `targets` with these, one after the other, the last one for ever. */
+async function open(page: Page, repo: string, ...answers: unknown[]): Promise<{ asked: () => number; errors: string[] }> {
   let asked = 0;
   const errors: string[] = [];
   page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())));
@@ -46,16 +47,16 @@ async function open(page: Page, ...answers: unknown[]): Promise<{ asked: () => n
   await watchViolations(page);
   await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
   await page.goto('/');
-  await page.getByRole('button', { name: 'beta.nvim' }).click(ENGINE);
+  await page.getByRole('button', { name: repo }).click(ENGINE);
   await page.getByRole('button', { name: 'Edit test cases' }).click(ENGINE);
-  await expect(page.getByRole('heading', { name: 'Test cases of beta.nvim' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Test cases of ${repo}` })).toBeVisible();
   return { asked: () => asked, errors };
 }
 
 const section = (page: Page) => page.getByRole('heading', { name: 'Functions and classes of the repository' });
 
 test('the tree of the code is read when it is opened, waits for the engine, and is walked with the keys', async ({ page }) => {
-  const seen = await open(page, word('reading'), ok);
+  const seen = await open(page, 'beta.nvim', word('reading'), ok);
   await expect(section(page)).toBeVisible(ENGINE);
   expect(seen.asked()).toBe(0);
   await section(page).click();
@@ -101,7 +102,7 @@ test('the tree of the code is read when it is opened, waits for the engine, and 
 });
 
 test('a filter opens what it finds, classes can be shown as tables, and internal functions on request', async ({ page }) => {
-  await open(page, ok);
+  await open(page, 'beta.nvim', ok);
   await section(page).click();
   await page.getByRole('searchbox', { name: 'Filter' }).fill('stack');
   await expect.poll(() => labels(page)).toEqual(['app.stack', 'App.Stack', 'Stack.new', 'Stack:pop']);
@@ -118,10 +119,66 @@ test('a filter opens what it finds, classes can be shown as tables, and internal
 });
 
 test('without a list the page says why, and asks again on request', async ({ page }) => {
-  const seen = await open(page, word('no_code'), ok);
+  const seen = await open(page, 'beta.nvim', word('no_code'), ok);
   await section(page).click();
   await expect(page.getByText('There is nothing to read: the repository has no lua folder')).toBeVisible();
   expect(seen.asked()).toBe(1);
   await page.getByRole('button', { name: 'Read again' }).click();
   await expect(tree(page)).toBeVisible();
+});
+
+test('a function becomes a test case that calls it: it runs green, and red when it returns something else', async ({ page }) => {
+  const root = (JSON.parse(readFileSync(STATE, 'utf8')) as { root: string }).root;
+  const file = join(root, 'repos', 'alpha.nvim', 'TESTS', 'cases', 'vim-fs-basename.case.json');
+  // a module every Neovim has: the repositories of the tests have no Lua of their own
+  const basename = of('vim.fs#M.basename', 'lua/vim/fs.lua', 1, 'function', { params: [{ name: 'file', type: 'string', optional: false }] });
+  const hidden = of('vim.fs#helper', 'lua/vim/fs.lua', 9, 'function', { public: false });
+  const seen = await open(page, 'alpha.nvim', { ...ok, targets: [basename, hidden] });
+  try {
+    await section(page).click();
+    await page.getByRole('checkbox', { name: 'Also internal functions' }).check();
+    await page.getByRole('searchbox', { name: 'Filter' }).fill('vim.fs');
+    await tree(page).getByRole('treeitem', { name: 'helper' }).click();
+    const make = page.getByRole('button', { name: 'New test case for this function' });
+    await expect(page.locator('.what')).toContainText('A test case cannot call it');
+    await expect(make).toHaveCount(0);
+    await tree(page).getByRole('treeitem', { name: 'M.basename' }).click();
+
+    // given up: the button has the focus back
+    await make.click();
+    const id = page.getByRole('textbox', { name: /^Id/ });
+    await expect(id).toBeFocused();
+    await expect(id).toHaveValue('vim-fs-basename');
+    await expectAccessible(page, 'the form for a test case of a function');
+    await page.keyboard.press('Escape');
+    await expect(make).toBeFocused();
+
+    await make.click();
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(page.getByRole('heading', { name: /vim-fs-basename\.case\.json/ })).toBeVisible(ENGINE);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+      engine: 'rpc',
+      steps: [{ call: { require: 'vim.fs', fn: 'basename' }, args: [''], note: 'M.basename(file: string)' }],
+    });
+
+    const run = page.getByRole('button', { name: 'Run', exact: true });
+    const line = page.getByRole('group', { name: 'Run the test case' }).getByRole('status');
+    const field = (name: string) => page.getByRole('textbox', { name: `${name} of step 1` });
+    const save = async () => {
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(run).toBeEnabled(ENGINE);
+      await run.click();
+    };
+    await field('args').fill('["a/b.lua"]');
+    await field('returns').fill('"b.lua"');
+    await save();
+    await expect(line).toContainText('finished: pass', ENGINE);
+    await field('returns').fill('"c.lua"');
+    await save();
+    await expect(line).toContainText('step 1 failed', ENGINE);
+    await expect(page.locator('.run-failure')).toContainText('b.lua');
+  } finally {
+    rmSync(file, { force: true });
+  }
+  expect(seen.errors.filter((l) => !isMachineFault(l))).toEqual([]);
 });

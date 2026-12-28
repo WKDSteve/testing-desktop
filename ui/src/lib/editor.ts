@@ -180,9 +180,9 @@ export function casesOf(doc: Record<string, unknown> | null): string[] {
 }
 
 /** A new file: the head the schema asks for, and an empty body of its kind. */
-export function newDoc(kind: FileKind, id: string, title: string, engine: string): Record<string, unknown> {
+export function newDoc(kind: FileKind, id: string, title: string, engine: string, steps: readonly Record<string, unknown>[] = []): Record<string, unknown> {
   const head: Record<string, unknown> = { schema: 'testing-case/1', kind, id, title };
-  if (kind === 'case') return { ...head, engine, steps: [] };
+  if (kind === 'case') return { ...head, engine, steps: [...steps] };
   if (kind === 'module') return { ...head, engine, targets: {} };
   return { ...head, cases: [] };
 }

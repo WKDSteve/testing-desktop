@@ -17,6 +17,7 @@ repository = "https://github.com/WKDSteve/testing-desktop"
 # (`[patch."https://github.com/WKDSteve/appkit"]`, see the README of appkit).
 [workspace.dependencies]
 appkit-core = { git = "https://github.com/WKDSteve/appkit", tag = "v0.125.0" }
+appkit-embed = { git = "https://github.com/WKDSteve/appkit", tag = "v0.125.0" }
 appkit-hub = { git = "https://github.com/WKDSteve/appkit", tag = "v0.125.0" }
 appkit-testkit = { git = "https://github.com/WKDSteve/appkit", tag = "v0.125.0" }
 appkit-scratch = { git = "https://github.com/WKDSteve/appkit", tag = "v0.125.0" }

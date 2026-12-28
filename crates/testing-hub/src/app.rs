@@ -377,10 +377,10 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
                     "note: the interface in {} cannot be used: {e}",
                     dir.display()
                 );
-                UiFiles::embedded()
+                crate::ui::embedded()
             }
         },
-        None => UiFiles::embedded(),
+        None => crate::ui::embedded(),
     };
 
     // A variable with a path that is not whole stops the start, as config.json does.

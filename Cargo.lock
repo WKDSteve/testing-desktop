@@ -1664,6 +1664,7 @@ name = "testing-hub"
 version = "0.2.0"
 dependencies = [
  "appkit-core",
+ "appkit-embed",
  "appkit-hub",
  "appkit-scratch",
  "appkit-testkit",

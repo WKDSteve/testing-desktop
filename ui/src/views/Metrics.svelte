@@ -80,7 +80,7 @@
       {t}
       label={t('metrics.wait')}
       value={number(sum.waitMinutes)}
-      notes={[t('metrics.waited', { n: sum.waited })]}
+      notes={[t(sum.waited === 1 ? 'metrics.waited_one' : 'metrics.waited', { n: sum.waited })]}
       explain={t('metrics.explain.wait')}
     />
   </dl>

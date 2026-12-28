@@ -211,7 +211,8 @@
     cursor: pointer;
     font: inherit;
     text-align: start;
-    overflow-wrap: anywhere;
+    /* not `anywhere`: that lets the table squeeze the column and break a name in the middle of a word */
+    overflow-wrap: break-word;
     text-decoration: underline;
   }
   .empty {

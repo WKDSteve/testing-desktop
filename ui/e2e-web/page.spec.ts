@@ -422,3 +422,23 @@ test('the export of the view is a download made in the page and a copy, under it
   expect(copied[0]?.split('\r\n')[0]).toBe('file,line,status,describe,name,flaky,duration_ms,message,expected,actual');
   await clean(page, seen);
 });
+
+test('at the width of a phone no name of a repository breaks in the middle, and one run is one run', async ({ page }) => {
+  const seen = await watchPage(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await fakePicker(page, exportFiles());
+  await openExport(page);
+  const names = page.getByRole('rowheader').getByRole('button');
+  await expect(names.first()).toBeVisible();
+  // one line each: a range over the text has one rect per line (the button itself always has one)
+  const lines = await names.evaluateAll((all) =>
+    all.map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    }),
+  );
+  expect(lines).toEqual(lines.map(() => 1));
+  await expect(page.getByText('1 run waited')).toBeVisible();
+  await clean(page, seen);
+});

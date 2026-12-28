@@ -7,6 +7,7 @@
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
   import { shown } from '../lib/model';
+  import { rovingToolbar } from 'appkit-ui/rovingToolbar';
   import { EXPLAIN_KINDS, NOTE_MAX_BYTES, noteProblem, oneLine, sheetTitle, statusText as statusTextOf } from '../lib/step';
   import CopyText from './CopyText.svelte';
   import StepView from './StepView.svelte';
@@ -21,6 +22,8 @@
   const paused = $derived(run.running && run.paused !== null && !run.question);
   // The run reads a question about a step while it waits: paused, or for an answer.
   const canExplain = $derived(run.running && (run.paused !== null || run.question !== null));
+
+  const canBreak = $derived(app.stepChosen !== null && run.running);
 
   let answer = $state('');
   let note = $state('');
@@ -135,12 +138,14 @@
   {/if}
 
   {#if doc}
-    <div class="controls" role="toolbar" aria-label={t('step.controls')}>
-      <button type="button" onclick={() => void app.stepNext()} disabled={!paused}>{t('step.next')}</button>
-      <button type="button" onclick={() => void app.stepContinue()} disabled={!paused}>{t('step.continue')}</button>
-      <button type="button" onclick={() => void app.stepUntil()} disabled={!canUntil}>{t('step.until')}</button>
-      <button type="button" onclick={() => void app.stepToggleBreak()} disabled={app.stepChosen === null || !run.running}>{t('step.break')}</button>
-      <button type="button" onclick={() => void app.stepAbort()} disabled={!run.running}>{t('step.abort')}</button>
+    <!-- One stop for Tab; Left, Right, Home and End walk the buttons. What cannot be pressed now is `aria-disabled`, not
+         `disabled`: Next is off while its step runs, and the focus must still be on it when the run stands again. -->
+    <div class="controls" role="toolbar" aria-label={t('step.controls')} use:rovingToolbar>
+      <button type="button" aria-disabled={!paused} onclick={() => paused && void app.stepNext()}>{t('step.next')}</button>
+      <button type="button" aria-disabled={!paused} onclick={() => paused && void app.stepContinue()}>{t('step.continue')}</button>
+      <button type="button" aria-disabled={!canUntil} onclick={() => canUntil && void app.stepUntil()}>{t('step.until')}</button>
+      <button type="button" aria-disabled={!canBreak} onclick={() => canBreak && void app.stepToggleBreak()}>{t('step.break')}</button>
+      <button type="button" aria-disabled={!run.running} onclick={() => run.running && void app.stepAbort()}>{t('step.abort')}</button>
       <span class="muted keys">{t('step.keys')}</span>
     </div>
 
@@ -268,10 +273,10 @@
     font: inherit;
     cursor: pointer;
   }
-  .controls button:hover:not(:disabled) {
+  .controls button:hover:not(:disabled, [aria-disabled='true']) {
     border-color: var(--accent);
   }
-  .controls button:disabled {
+  .controls button:is(:disabled, [aria-disabled='true']) {
     color: var(--muted);
     cursor: default;
   }

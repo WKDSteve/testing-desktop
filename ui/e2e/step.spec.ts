@@ -125,9 +125,16 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   await expect(page.getByRole('heading', { name: 'Step 2, expect' })).toBeVisible();
   await expect(page.getByLabel('Note on the step where the run stands')).toHaveValue('');
 
-  // On to the end: green, and the run counts.
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  // On to the end by keyboard, from the one stop of the toolbar: green, and the run counts. The button that was pressed
+  // is off now and keeps the focus.
+  const bar = page.getByRole('toolbar');
+  await expect(bar.locator('button:not([tabindex="-1"])')).toHaveCount(1);
+  await bar.getByRole('button', { name: 'Next', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('finished: pass', ENGINE);
+  await expect(bar.getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
   await expect(steps.nth(1)).toContainText('pass');
   await expect(page.getByText('This run counts as a verdict.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();

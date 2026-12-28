@@ -58,7 +58,8 @@ choose it with **Choose folder**: a folder with `events.jsonl` and no export in 
 
 It opens at the end of the run, with the view of the hub's "Step by step" page: the steps with their state, and the
 tile of a step with what it did, its notes, the reason of a failure, the screen of the child editor as text or the
-picture of the target. **To the start**, **Step back**, **Step forward** and **To the end** (`s`, `p`, `n`, `e`) walk
+picture of the target. **To the start**, **Step back**, **Step forward** and **To the end** (`s`, `p`, `n`, `e`; Tab
+reaches the row of buttons once, Left, Right, Home and End move in it, as in the row of the hub's stepped run) walk
 through it: the page shows the run as it stood after that many steps. Nothing runs and nothing is sent: there is no
 live view in the web variant, a run is followed live on the hub's page. The recording names no folder of the machine
 it was made on. `notes.json` in the same folder does (the root of the repository), and the page does not read it: to

@@ -112,6 +112,26 @@ test('the recording is walked with the buttons and the keys, and a click on a st
   await page.keyboard.press('Enter');
   await expect(page.getByText('2 of 3 steps played')).toBeVisible();
 
+  // One stop for Tab, the arrows walk the buttons and go round, Home and End go to the ends.
+  await expect(page.locator('.controls button:not([tabindex="-1"])')).toHaveCount(1);
+  await page.keyboard.press('ArrowRight');
+  await expect(button('To the end')).toBeFocused();
+  // At the end the button is off and the focus is still on it; pressing it again changes nothing.
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/^finished: fail/)).toBeVisible();
+  await expect(button('To the end')).toBeDisabled();
+  await expect(button('To the end')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
+  await expect(button('To the start')).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Home');
+  await expect(button('To the start')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('2 of 3 steps played')).toBeVisible();
+
   // A click on a step that ran shows what it did then.
   await steps.nth(0).getByRole('button').click();
   await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible();

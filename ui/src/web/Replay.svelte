@@ -2,6 +2,7 @@
   // A recorded stepped run, played back: the same view as the hub's "Step by step" page (StepView.svelte) on the lines
   // of a recording, with a position a person moves. Nothing runs and nothing is asked of anyone: the events and the
   // pictures come from the folder that was chosen.
+  import { rovingToolbar } from 'appkit-ui/rovingToolbar';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
   import { hasEnd, lastPosition, stateAt } from '../lib/replay';
@@ -74,11 +75,13 @@
     <p class="warn" role="status">{t('replay.cut')}</p>
   {/if}
 
-  <div class="controls" role="toolbar" aria-label={t('replay.controls')}>
-    <button type="button" onclick={() => go(0)} disabled={position === 0}>{t('replay.first')}</button>
-    <button type="button" onclick={() => go(position - 1)} disabled={position === 0}>{t('replay.back')}</button>
-    <button type="button" onclick={() => go(position + 1)} disabled={position === last}>{t('replay.forward')}</button>
-    <button type="button" onclick={() => go(last)} disabled={position === last}>{t('replay.last')}</button>
+  <!-- One stop for Tab; Left, Right, Home and End walk the buttons. At an end of the recording a button is
+       `aria-disabled`, not `disabled`: the focus stays where it is. -->
+  <div class="controls" role="toolbar" aria-label={t('replay.controls')} use:rovingToolbar>
+    <button type="button" aria-disabled={position === 0} onclick={() => position > 0 && go(0)}>{t('replay.first')}</button>
+    <button type="button" aria-disabled={position === 0} onclick={() => position > 0 && go(position - 1)}>{t('replay.back')}</button>
+    <button type="button" aria-disabled={position === last} onclick={() => position < last && go(position + 1)}>{t('replay.forward')}</button>
+    <button type="button" aria-disabled={position === last} onclick={() => position < last && go(last)}>{t('replay.last')}</button>
     <span class="muted keys">{t('replay.keys')}</span>
     <button type="button" class="other" onclick={onOther}>{t('web.other_folder')}</button>
   </div>
@@ -115,10 +118,10 @@
     font: inherit;
     cursor: pointer;
   }
-  .controls button:hover:not(:disabled) {
+  .controls button:hover:not([aria-disabled='true']) {
     border-color: var(--accent);
   }
-  .controls button:disabled {
+  .controls button[aria-disabled='true'] {
     color: var(--muted);
     cursor: default;
   }

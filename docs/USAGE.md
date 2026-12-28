@@ -149,7 +149,10 @@ the submenu **Runs and release** with **Step by step** and **Release a commit fo
 neither, so it shows the overview alone); the menu's name says which view is shown ("View, current: All
 repositories"), and so does a submenu. **Options** holds **Appearance** (**Only red**), **Behavior** (**Start with the
 login**, on the PC only; it was in **Help** before) and **Page** (**Read again**). **Help** names the keys, the engine and
-what the hub reads. The keys stay as they were: Ctrl+K opens the palette, and the addresses of the page did not change.
+what the hub reads, and opens **Versions**: the version, commit and release of this app, the kit and the engine it was
+built and tested with, and the engine that answers (in the web variant: the one that wrote the export), with a word when
+the two differ; **Copy as text** takes all of it for a report, without a path of the machine. On the phone it is in the
+settings. The keys stay as they were: Ctrl+K opens the palette, and the addresses of the page did not change.
 On the overview and on a repository's page **View** also has the submenu **Export** for the view shown, as it shows it
 (filter and search applied): **Save** as CSV or JSON (a download), **Copy** as CSV or JSON (when the browser refuses
 the clipboard, the text shows to be selected) and **Print** (the print rules hide the bar).

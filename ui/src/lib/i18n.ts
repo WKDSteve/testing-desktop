@@ -7,6 +7,7 @@ import type { EditorKey } from './i18n-editor';
 import type { MachinesKey } from './i18n-machines';
 import type { MobileKey } from './i18n-mobile';
 import type { UsageKey } from './i18n-usage';
+import type { VersionsKey } from './i18n-versions';
 import type { WebKey } from './i18n-web';
 
 const en = {
@@ -376,6 +377,8 @@ const en = {
   'menu.label': 'Menu',
   'menu.view': 'View',
   'menu.help': 'Help',
+  'menu.versions': 'Versions',
+  'menu.versions_failed': 'The versions could not be loaded.',
   'menu.overview': 'All repositories',
   'menu.reload': 'Read again',
   'menu.autostart': 'Start with the login',
@@ -549,7 +552,7 @@ const en = {
 /** The keys of the start of the page (`DICTIONARIES`). */
 export type PageKey = keyof typeof en;
 /** Every key: those of the page and those of the words that come with a chunk (`addWords`, i18n-editor.ts). */
-export type Key = PageKey | CommitsKey | EditorKey | MachinesKey | MobileKey | UsageKey | WebKey;
+export type Key = PageKey | CommitsKey | EditorKey | MachinesKey | MobileKey | UsageKey | VersionsKey | WebKey;
 
 const de: Record<PageKey, string> = {
   'app.title': 'Testing',
@@ -918,6 +921,8 @@ const de: Record<PageKey, string> = {
   'menu.label': 'Menü',
   'menu.view': 'Ansicht',
   'menu.help': 'Hilfe',
+  'menu.versions': 'Versionen',
+  'menu.versions_failed': 'Die Versionen konnten nicht geladen werden.',
   'menu.overview': 'Alle Repositories',
   'menu.reload': 'Neu lesen',
   'menu.autostart': 'Mit der Anmeldung starten',

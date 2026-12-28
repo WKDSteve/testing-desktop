@@ -255,8 +255,10 @@ jobs:
       # test case editor make 431.8 kB, +1.9 kB). The new number is the measured size plus about a tenth.
       # 2026-12-25, 475 -> 530 kB, provisional until Stefan decides: 463.1 -> 513.6 kB with the dashboard of the
       # machines. Its views and words are chunks of their own, loaded when the tab opens (about 45 kB).
+      # 2026-12-28, 530 -> 550 kB, provisional as well: 524.7 -> 538.1 kB with the window "Versions" (the panel of the
+      # kit and its words). It is a chunk of its own, loaded when it is opened (12.4 kB); the start grew by 1 kB.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 530
+        run: python3 ../tools/check-dist-size.py dist --budget 550
       - id: mobile_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm mobile:build

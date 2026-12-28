@@ -1,10 +1,22 @@
 // The Vite and Vitest setup of the page: one config per build mode (hub page, web variant, mobile page) and the unit
 // tests they share.
 
+import { readFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { parseAst } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { packWordsPlugin } from './build/packWords.ts';
+import { buildInfo } from './src/lib/buildInfo.ts';
+
+// What this build is made of, for the window "Versions": the pins from the lock files, the commit and the release from
+// the workflow that builds. The day of a build that names its commit is now; one on a developer's machine has none.
+const text = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+const built = process.env['APP_COMMIT'] ? { APP_DATE: new Date().toISOString() } : {};
+const build = buildInfo(
+  { ...built, ...process.env },
+  { engineLock: text('../engine.lock'), packageJson: text('./package.json'), pnpmLock: text('./pnpm-lock.yaml') },
+);
+const define = { __BUILD__: JSON.stringify(build) };
 
 const test = {
   environment: 'node' as const,
@@ -21,9 +33,10 @@ const test = {
 // `web/pack.mjs` turns that into the single `testing.html`. Nothing in it may fetch: no preload, no split chunk, no file
 // next to the page, so an icon is a data: URL.
 const web = defineConfig({
-  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-web.ts'], parseAst)],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-versions.ts', 'src/lib/i18n-web.ts'], parseAst)],
   base: './',
   define: {
+    ...define,
     __WEB_BUILD__: JSON.stringify(process.env['WEB_BUILD'] ?? null),
   },
   build: {
@@ -46,8 +59,9 @@ const web = defineConfig({
 // data: URL, no inline script (the CSP of the shell allows 'self' only). The dictionaries of all three builds are packed
 // (build/packWords.ts): keys are in a build once and shortened; a build only, the tests and `vite dev` read the source.
 const hub = defineConfig({
-  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-commits.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts'], parseAst)],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-commits.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-versions.ts'], parseAst)],
   base: './',
+  define,
   build: {
     outDir: 'dist',
     target: 'es2022',
@@ -61,8 +75,9 @@ const hub = defineConfig({
 // `vite build --mode mobile` builds the page of testing mobil into `dist-mobile/`, which the Tauri shell (mobile/)
 // bundles: files of its own origin only, no inline script, as under the policy of the shell's WebView.
 const mobile = defineConfig({
-  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-mobile.ts'], parseAst)],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-versions.ts', 'src/lib/i18n-mobile.ts'], parseAst)],
   base: './',
+  define,
   build: {
     outDir: 'dist-mobile',
     target: 'es2022',

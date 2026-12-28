@@ -12,6 +12,7 @@
   import { langOf, textsOf, type Key } from '../lib/i18n';
   import '../lib/i18n-web';
   import { ageOf, shown } from '../lib/model';
+  import { askedOfExport } from '../lib/versionsAsked';
   import { messageOf } from '../lib/reader.svelte';
   import { Editor as CasesEditor } from '../lib/editor.svelte';
   import Detail from '../views/Detail.svelte';
@@ -196,7 +197,7 @@
 </script>
 
 {#if reader}
-  <Frame app={reader} {t} {logo} {help}>
+  <Frame app={reader} {t} {logo} {help} versions={async () => askedOfExport(reader?.fleet?.engine ?? null, 'web')}>
     <p class="export" role="status">
       {ageWord(reader.generatedAt)
         ? t('web.exported', { time: timeWord(reader.generatedAt), ago: ageWord(reader.generatedAt) })

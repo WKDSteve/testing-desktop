@@ -11,6 +11,7 @@
   import { waitsFor } from '../lib/guard';
   import { rowsOf, type View } from '../lib/model';
   import type { Reader } from '../lib/reader.svelte';
+  import type { VersionsAsked } from '../lib/versionsAsked';
   import { viewMenu, viewMenuItems, type ViewRadio } from 'appkit-ui/viewTabMenu';
   import { shownView, VIEW_GROUPS, type ViewId } from '../lib/viewTabMenu';
   import Palette from './Palette.svelte';
@@ -20,6 +21,7 @@
     t,
     logo,
     help,
+    versions,
     behavior = [],
     signOut,
     children,
@@ -28,6 +30,8 @@
     t: (key: Key, params?: Record<string, string | number>) => string;
     logo: string;
     help: MenuItem[];
+    /** What the window "Versions" shows, asked when it opens. */
+    versions: () => Promise<VersionsAsked>;
     /** What the hub does by itself (the start with the login): a section of the tab Options; none in the web variant. */
     behavior?: MenuItem[];
     /** Only a page with a session of a hub has one: the button that ends it. */
@@ -109,6 +113,18 @@
     { kind: 'action', label: t('menu.print_view'), onselect: () => window.print() },
   ];
 
+  // The window "Versions" (Help): it and its words come with the first opening.
+  let versionsShown = $state.raw<{ Window: typeof import('./Versions.svelte').default; asked: VersionsAsked } | null>(null);
+  async function openVersions(): Promise<void> {
+    try {
+      const [view, asked] = await Promise.all([import('./Versions.svelte'), versions()]);
+      said = '';
+      versionsShown = { Window: view.default, asked };
+    } catch {
+      say(t('menu.versions_failed'));
+    }
+  }
+
   // The tab Options (no tab of its own for the display, decision D1 of the concept): what the overview shows, what the
   // hub does by itself (the start with the login, where there is one), and reading the page again.
   const menus = $derived<Menu[]>([
@@ -132,7 +148,16 @@
         { kind: 'action', label: t('menu.reload'), onselect: () => void app.reload() },
       ],
     },
-    { id: 'help', label: t('menu.help'), items: [{ kind: 'info', label: t('help.keys') }, ...help] },
+    {
+      id: 'help',
+      label: t('menu.help'),
+      items: [
+        { kind: 'info', label: t('help.keys') },
+        ...help,
+        { kind: 'separator' },
+        { kind: 'action', label: t('menu.versions'), onselect: () => void openVersions() },
+      ],
+    },
   ]);
 
   // The keyboard: Ctrl or Cmd and K open the palette, also from a field (the kit's map says so); no other key is used.
@@ -173,6 +198,9 @@
 
 {#if app.phase === 'ready'}
   <Palette {app} {t} />
+{/if}
+{#if versionsShown}
+  <versionsShown.Window asked={versionsShown.asked} {t} onclose={() => (versionsShown = null)} />
 {/if}
 {#if fallback}
   {#await import('./ExportText.svelte') then { default: ExportText }}

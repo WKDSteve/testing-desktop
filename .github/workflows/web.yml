@@ -146,8 +146,8 @@ jobs:
       - name: Build the page
         working-directory: ui
         # The build the page names (Help): the ref, its commit and the day it was built. GITHUB_SHA of a workflow_run is the
-        # tip of main when the run started, not the commit built: name HEAD.
-        run: WEB_BUILD="$GITHUB_REF_NAME@$(git rev-parse --short=7 HEAD) $(date -u +%Y-%m-%d)" pnpm web:build
+        # tip of main when the run started, not the commit built: name HEAD. APP_COMMIT: the same for the window "Versions".
+        run: APP_COMMIT="$(git rev-parse HEAD)" APP_BUILD_NUMBER="$GITHUB_RUN_NUMBER" WEB_BUILD="$GITHUB_REF_NAME@$(git rev-parse --short=7 HEAD) $(date -u +%Y-%m-%d)" pnpm web:build
       # Firefox and WebKit are Playwright's own builds (the folder input and the engine in the page run there,
       # ui/playwright.web.config.ts), in the tool cache of the runner.
       - name: Firefox and WebKit for the web page

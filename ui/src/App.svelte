@@ -8,6 +8,7 @@
   import { setFormats } from './lib/format';
   import { DICTIONARIES, langOf, textsOf, type Key } from './lib/i18n';
   import { shown } from './lib/model';
+  import { askedOfHub } from './lib/versionsAsked';
   import Detail from './views/Detail.svelte';
   import Frame from './views/Frame.svelte';
   import Machines from './views/Machines.svelte';
@@ -91,6 +92,7 @@
   {t}
   {logo}
   help={about}
+  versions={async () => askedOfHub(await app.askAbout(), 'desktop')}
   behavior={login}
   signOut={app.phase !== 'starting' && app.phase !== 'needs_pairing' ? () => app.signOut() : undefined}
 >

@@ -1,0 +1,91 @@
+// The words of the window "Versions" (views/Versions.svelte), in English and German: a dictionary of its own that comes
+// with its chunk. The `kit.versions.*` words are the kit's (`kitTexts`), copied: importing them would bring every word of
+// the kit into the page, and i18n-versions.test.ts holds the copy equal to the kit's.
+
+import { addWords } from './i18n';
+
+const en = {
+  'kit.versions.title': 'Versions',
+  'kit.versions.app': 'App',
+  'kit.versions.version': 'Version',
+  'kit.versions.commit': 'Commit',
+  'kit.versions.build_number': 'Build number',
+  'kit.versions.date': 'Built on',
+  'kit.versions.channel': 'Channel',
+  'kit.versions.release': 'Release',
+  'kit.versions.local_build': 'local build, from no release',
+  'kit.versions.no_release': 'from no release',
+  'kit.versions.built_with': 'Built with',
+  'kit.versions.engines': 'Engine',
+  'kit.versions.running': 'Running',
+  'kit.versions.pinned': 'Pinned',
+  'kit.versions.runtime': 'Runs in',
+  'kit.versions.not_running': 'no engine answers',
+  'kit.versions.same': 'The engine that answers is the one this build was tested with.',
+  'kit.versions.differs': 'The engine that answers is not the one this build was tested with.',
+  'kit.versions.environment': 'Environment',
+  'kit.versions.variant': 'Variant',
+  'kit.versions.desktop': 'Desktop app',
+  'kit.versions.web': 'Web page, without a program behind it',
+  'kit.versions.mobile': 'Phone app',
+  'kit.versions.system': 'System',
+  'kit.versions.unknown': 'unknown',
+  'kit.versions.copy': 'Copy as text',
+  'kit.versions.copied': 'Copied',
+  'kit.versions.copy_failed': 'Could not copy',
+  'versions.neovim': 'Neovim {version}',
+  'versions.no_commit': 'answers, but names no commit',
+  'versions.problem': 'does not answer ({word})',
+  'versions.no_hub': 'the hub does not answer',
+  'versions.wrote': 'Wrote the export',
+  'versions.wrote_same': 'The engine that wrote the export is the one this page was tested with.',
+  'versions.wrote_differs': 'The engine that wrote the export is not the one this page was tested with.',
+  'versions.wrote_unknown': 'the export names no commit',
+  'versions.close': 'Close',
+};
+
+export type VersionsKey = keyof typeof en;
+
+const de: Record<VersionsKey, string> = {
+  'kit.versions.title': 'Versionen',
+  'kit.versions.app': 'App',
+  'kit.versions.version': 'Version',
+  'kit.versions.commit': 'Commit',
+  'kit.versions.build_number': 'Build-Nummer',
+  'kit.versions.date': 'Gebaut am',
+  'kit.versions.channel': 'Kanal',
+  'kit.versions.release': 'Release',
+  'kit.versions.local_build': 'lokaler Build, aus keinem Release',
+  'kit.versions.no_release': 'aus keinem Release',
+  'kit.versions.built_with': 'Gebaut mit',
+  'kit.versions.engines': 'Engine',
+  'kit.versions.running': 'Läuft',
+  'kit.versions.pinned': 'Gepinnt',
+  'kit.versions.runtime': 'Läuft in',
+  'kit.versions.not_running': 'keine Engine antwortet',
+  'kit.versions.same': 'Die Engine, die antwortet, ist die, mit der dieser Build getestet wurde.',
+  'kit.versions.differs': 'Die Engine, die antwortet, ist nicht die, mit der dieser Build getestet wurde.',
+  'kit.versions.environment': 'Umgebung',
+  'kit.versions.variant': 'Variante',
+  'kit.versions.desktop': 'Desktop-App',
+  'kit.versions.web': 'Webseite, ohne Programm dahinter',
+  'kit.versions.mobile': 'Handy-App',
+  'kit.versions.system': 'System',
+  'kit.versions.unknown': 'unbekannt',
+  'kit.versions.copy': 'Als Text kopieren',
+  'kit.versions.copied': 'Kopiert',
+  'kit.versions.copy_failed': 'Kopieren ging nicht',
+  'versions.neovim': 'Neovim {version}',
+  'versions.no_commit': 'antwortet, nennt aber keinen Commit',
+  'versions.problem': 'antwortet nicht ({word})',
+  'versions.no_hub': 'der Hub antwortet nicht',
+  'versions.wrote': 'Schrieb den Export',
+  'versions.wrote_same': 'Die Engine, die den Export schrieb, ist die, mit der diese Seite getestet wurde.',
+  'versions.wrote_differs': 'Die Engine, die den Export schrieb, ist nicht die, mit der diese Seite getestet wurde.',
+  'versions.wrote_unknown': 'der Export nennt keinen Commit',
+  'versions.close': 'Schließen',
+};
+
+export const VERSIONS_DICTIONARIES = { en, de } as const;
+
+addWords(VERSIONS_DICTIONARIES);

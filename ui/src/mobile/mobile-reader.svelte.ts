@@ -4,6 +4,7 @@
 
 import type { LinkFailure } from 'appkit-ui/mobile';
 import { Reader } from '../lib/reader.svelte';
+import type { About } from '../lib/source';
 import type { PhoneSource } from './phone-source';
 
 export class MobileReader extends Reader {
@@ -14,6 +15,11 @@ export class MobileReader extends Reader {
 
   constructor(private readonly phone: PhoneSource) {
     super(phone);
+  }
+
+  /** What the hub says of itself and its engine; null: it did not answer. */
+  askAbout(): Promise<About | null> {
+    return this.phone.about().catch(() => null);
   }
 
   start(): Promise<void> {

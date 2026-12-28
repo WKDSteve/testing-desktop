@@ -6,7 +6,7 @@ import { StreamSession } from 'appkit-ui/session';
 import { signOut } from 'appkit-ui/signout';
 import type { SseMessage } from 'appkit-ui/sse';
 import { messageOf, Reader } from './reader.svelte';
-import { ApiError, type HubSource, type StepCommand, type StepCommandSent } from './source';
+import { ApiError, type About, type HubSource, type StepCommand, type StepCommandSent } from './source';
 import { handoverOf, isRuleId, isTaskId, type Handover, type Opened } from './handover';
 import { guardsFrom } from './guard';
 import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom, type Wizard } from './release';
@@ -256,11 +256,18 @@ export class App extends Reader {
 
   /** The words of the help menu. A hub that cannot say leaves the menu without them. */
   private async readAbout(): Promise<void> {
+    await this.askAbout();
+  }
+
+  /** What the hub says of itself now, for the window "Versions" (the menu takes it over too); null: it did not answer. */
+  async askAbout(): Promise<About | null> {
     try {
       const about = await this.env.hub.about();
       if (!this.stopped && this.env.hub.hasToken) this.about = about;
+      return about;
     } catch {
       // Nothing to show: the menu says what it knows.
+      return null;
     }
   }
 

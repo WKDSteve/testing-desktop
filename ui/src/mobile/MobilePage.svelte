@@ -8,6 +8,7 @@
   import { formatsOf, setFormats } from '../lib/format';
   import { langOf, textsOf, type Key } from '../lib/i18n';
   import '../lib/i18n-mobile';
+  import { askedOfExport, askedOfHub, type VersionsAsked } from '../lib/versionsAsked';
   import Confirm from '../views/Confirm.svelte';
   import Detail from '../views/Detail.svelte';
   import Machines from '../views/Machines.svelte';
@@ -65,6 +66,21 @@
   function later(): void {
     hideFound = true;
     settingsButton?.focus();
+  }
+
+  // The window "Versions": it and its words come with the first opening.
+  let versions = $state.raw<{ Window: typeof import('../views/Versions.svelte').default; asked: VersionsAsked } | null>(null);
+  async function openVersions(): Promise<void> {
+    notice = null;
+    try {
+      const engine =
+        reader instanceof MobileReader ? askedOfHub(await reader.askAbout(), 'mobile') : askedOfExport(reader?.fleet?.engine ?? null, 'mobile');
+      const view = await import('../views/Versions.svelte');
+      const build = update.info?.build ?? null;
+      versions = { Window: view.default, asked: { ...engine, version: update.info?.version || null, buildNumber: build === null ? null : String(build) } };
+    } catch {
+      notice = t('menu.versions_failed');
+    }
   }
 
   /** The words of a refusal of the shell or the hub, by its word; a word without words of its own says it failed. */
@@ -322,6 +338,7 @@
       <button type="button" class="big" onclick={pickVault}>{t('mobile.pair.vault_go')}</button>
       <!-- Also without a pairing: a hub that no longer takes this version refuses exactly that. -->
       <UpdatePanel {update} {t} lang={langOf(languages)} />
+      <button type="button" class="big" onclick={() => void openVersions()}>{t('menu.versions')}</button>
     </section>
   {:else}
     <header class="bar">
@@ -362,6 +379,7 @@
           <button type="button" class="big" onclick={vaultOff}>{t('mobile.vault.off')}</button>
         {/if}
         <UpdatePanel {update} {t} lang={langOf(languages)} bind:heading={aboutHeading} />
+        <button type="button" class="big" onclick={() => void openVersions()}>{t('menu.versions')}</button>
       </section>
     {/if}
 
@@ -429,6 +447,10 @@
       {/if}
       {/if}
     {/if}
+  {/if}
+
+  {#if versions}
+    <versions.Window asked={versions.asked} {t} onclose={() => (versions = null)} />
   {/if}
 
   {#if notice}

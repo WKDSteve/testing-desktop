@@ -87,7 +87,7 @@ async function fakeShell(page: Page): Promise<void> {
 async function pairedShell(page: Page, update?: Record<string, unknown>): Promise<void> {
   const doc = (name: string) => readFileSync(join(GOLDEN, `${name}.json`), 'utf8');
   await page.addInitScript(
-    (docs: { fleet: string; repo: string; findings: string; update: Record<string, unknown> | null }) => {
+    (docs: { fleet: string; repo: string; findings: string; about: string; update: Record<string, unknown> | null }) => {
       const nobody = { paired: false, way: null, hub: null, name: null, confirm: false, vault: false };
       const somebody = { paired: true, way: 'tunnel', hub: 'pc', name: 'Phone', confirm: true, vault: false };
       let state: Record<string, unknown> = somebody;
@@ -140,6 +140,7 @@ async function pairedShell(page: Page, update?: Record<string, unknown>): Promis
               return Promise.resolve({ status: 202, body: '{}' });
             case 'link_fetch':
               if (!state['paired']) return Promise.reject({ kind: 'unpaired' });
+              if (path.startsWith('/api/testing/about')) return Promise.resolve(answer(200, docs.about));
               if (path.startsWith('/api/testing/fleet')) return Promise.resolve(answer(200, fleet));
               if (path.startsWith('/api/testing/repo?')) return Promise.resolve(answer(200, docs.repo));
               if (path.startsWith('/api/testing/finding')) return Promise.resolve(answer(200, docs.findings));
@@ -150,7 +151,13 @@ async function pairedShell(page: Page, update?: Record<string, unknown>): Promis
         },
       };
     },
-    { fleet: doc('fleet'), repo: doc('repo'), findings: doc('findings'), update: update ?? null },
+    {
+      fleet: doc('fleet'),
+      repo: doc('repo'),
+      findings: doc('findings'),
+      about: JSON.stringify({ app: 'testing-desktop', version: '9.9.9', engine: { version: '0.9.0', git: '1234567', nvim: '0.12.2' }, engine_problem: null }),
+      update: update ?? null,
+    },
   );
 }
 
@@ -422,4 +429,24 @@ test('the fields of the page are 16 px and what a translator must not touch is m
     expect(flags.length, selector).toBeGreaterThan(0);
     expect(flags, selector).not.toContain(false);
   }
+});
+
+test('the settings open the versions: the app of the phone, and the engine of its hub', async ({ page }, testInfo) => {
+  await pairedShell(page, { ...APP, told: true });
+  await page.goto(`${origin}/`);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const button = page.getByRole('button', { name: 'Versions' });
+  await button.click();
+  const dialog = page.getByRole('dialog', { name: 'Versions' });
+  const app = dialog.locator('[data-group="app"]');
+  // the app on the phone, not the program on the computer
+  await expect(app.locator('[data-row="version"]')).toHaveText(/Version\s*0\.1\.0/);
+  await expect(app.locator('[data-row="build"]')).toContainText('100398');
+  await expect(dialog.locator('[data-group="engine-0"] [data-row="running"]')).toHaveText(/Running\s*1234567/);
+  await testInfo.attach('versions', { body: await page.screenshot(), contentType: 'image/png' });
+  for (const each of await dialog.getByRole('button').all()) expect((await each.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused();
 });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, isMachineFault, test } from './load-guard';
 import AxeBuilder from '@axe-core/playwright';
+import { expectAccessible } from '../e2e/a11y';
 import { changed, exportFiles, fakePicker, FILE, openExport, pageUrl, violations, watchPage, type Watch } from './page';
 
 // The single file, opened from disk, on an export folder: what it shows, and that it never does what it must not: a
@@ -71,6 +72,26 @@ test('the palette and the menus are those of the hub, and Help names the folder'
   await page.getByRole('menubar').getByRole('menuitem', { name: 'Help' }).click();
   await expect(page.getByRole('menu')).toContainText('Folder: testing-results');
   await page.keyboard.press('Escape');
+  await clean(page, seen);
+});
+
+test('Help opens the versions: the pins of the page and the engine that wrote the export', async ({ page }) => {
+  const seen = await watchPage(page);
+  const files = changed(exportFiles(), 'fleet.json', (doc) => {
+    doc['engine'] = { version: '0.9.0', git: '1234567', nvim: '0.12.2' };
+  });
+  await fakePicker(page, files);
+  await openExport(page);
+  await page.getByRole('menubar').getByRole('menuitem', { name: 'Help' }).click();
+  await page.getByRole('menuitem', { name: 'Versions', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Versions' });
+  const engine = dialog.locator('[data-group="engine-0"]');
+  await expect(engine.locator('[data-row="running"]')).toHaveText(/Wrote the export\s*1234567/);
+  await expect(engine).toContainText('is not the one this page was tested with');
+  await expect(dialog.locator('[data-group="env"]')).toContainText('Web page, without a program behind it');
+  await expectAccessible(page, 'the versions');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
   await clean(page, seen);
 });
 

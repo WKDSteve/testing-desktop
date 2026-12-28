@@ -326,6 +326,44 @@ test('the palette opens a repository by its name and filters the red ones', asyn
   expect(await violations(page)).toEqual([]);
 });
 
+test('Help opens the versions: the build, its pins and the engine that answers', async ({ page }, testInfo) => {
+  const seen = await watch(page);
+  await openPaired(page);
+  const help = page.getByRole('menubar').getByRole('menuitem', { name: 'Help' });
+  // a chunk that does not come is said, and asking again opens the window
+  await page.route(/\/assets\/Versions-.*\.js$/, (route) => route.abort());
+  await help.click();
+  await page.getByRole('menuitem', { name: 'Versions', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'The versions could not be loaded.' })).toBeVisible();
+  await page.unroute(/\/assets\/Versions-.*\.js$/);
+  seen.errors.length = 0;
+
+  await help.click();
+  await page.getByRole('menuitem', { name: 'Versions', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Versions' });
+  await expect(dialog).toBeVisible(ENGINE);
+  await expect(page.locator('.said')).toHaveText('', { timeout: 1_000 });
+  // the engine that answers is a real one here, and the pin is the one of engine.lock
+  const lock = readFileSync(new URL('../../engine.lock', import.meta.url), 'utf8');
+  const pin = /^commit\s*=\s*([0-9a-f]{40})$/m.exec(lock)![1]!;
+  const engine = dialog.locator('[data-group="engine-0"]');
+  await expect(engine.locator('[data-row="pinned"] a')).toHaveAttribute('href', `https://github.com/WKDSteve/testing.nvim/commit/${pin}`);
+  await expect(engine.locator('[data-row="runtime"]')).toContainText(/Neovim \d+\.\d+/);
+  await expect(dialog.locator('[data-group="app"] [data-row="version"]')).toContainText(/\d+\.\d+\.\d+/);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expect.poll(async () => (await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await testInfo.attach(`versions-${scheme}`, { body: await page.screenshot(), contentType: 'image/png' });
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // the keyboard is back at the menu it came from
+  await expect(help).toBeFocused();
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`the overview and a repository are accessible in ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });

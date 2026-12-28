@@ -393,6 +393,12 @@ dropdown offers the targets of the modules of the case's engine (`login › user
 `{"role":"button","name":"OK"}` or a name. **Add step** puts a step of the chosen action at the end, the buttons of a
 row move it or take it out, and the head of the case has its title and engine.
 
+**A value for later steps.** A step with the action `keep` reads a value (an expression, or in a page the text of a
+target) and keeps it under the name in its field `as`. Every step after it takes the value with `${name}` in any of
+its texts. The button **${ }** beside a field lists the names the steps before keep and puts the chosen one where the
+caret stands; it is there once a step before keeps a value. A name no step before keeps is marked at its field.
+`$${name}` writes the text itself.
+
 **Modules.** A module (`<id>.module.json`) names the targets of one engine: open it to give each target a name and how
 the engine finds it, and save. Drag a module from the tree onto the table of an open test case (or choose *Insert into*
 in the module's context menu) to use it: a **module step** starts, one step on its first target, and every other target

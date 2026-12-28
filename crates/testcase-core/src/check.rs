@@ -689,8 +689,10 @@ impl Checker<'_> {
         if engine != MANUAL && steps.is_empty() {
             self.problem(None, Some("steps"), format!("a {engine} case needs steps"));
         }
+        let mut kept = Kept::of(steps, doc.get("app").is_some_and(|v| !v.is_null()));
         for (i, step) in steps.iter().enumerate() {
-            self.step(step, i + 1, &engine, modules);
+            self.step(step, i + 1, &engine, modules, &kept);
+            kept.add(step);
         }
     }
 
@@ -995,7 +997,7 @@ impl Checker<'_> {
         }
     }
 
-    fn step(&mut self, step: &Value, n: usize, engine: &str, modules: &mut Modules) {
+    fn step(&mut self, step: &Value, n: usize, engine: &str, modules: &mut Modules, kept: &Kept) {
         let Some(step) = step.as_object() else {
             self.problem(Some(n), None, "a step is an object");
             return;
@@ -1056,11 +1058,15 @@ impl Checker<'_> {
                         .ok_or_else(|| format!("module {module} has no target {target}"))
                 });
                 match looked {
-                    Ok(v) => self.value(&v, field, engine, n),
+                    Ok(v) => {
+                        self.value(&v, field, engine, n);
+                        self.placeholders(&v, name, step, n, kept);
+                    }
                     Err(why) => self.problem(Some(n), Some(name), why),
                 }
             } else {
                 self.value(value, field, engine, n);
+                self.placeholders(value, name, step, n, kept);
             }
         }
         for field in kind.specs.iter().filter(|f| f.required) {
@@ -1070,11 +1076,119 @@ impl Checker<'_> {
         }
     }
 
+    /// The first `${name}` of a value that no step before has kept, as `testing.sheet.keep.check` refuses it. The
+    /// address of an `open` may name a value of the case's app, which only the running app knows.
+    fn placeholders(
+        &mut self,
+        v: &Value,
+        field: &str,
+        step: &Map<String, Value>,
+        n: usize,
+        kept: &Kept,
+    ) {
+        if !kept.used || NO_TEXTS.contains(&field) || (kept.app && step.contains_key("open")) {
+            return;
+        }
+        let mut unknown = None;
+        each_placeholder(v, &mut |name| {
+            if unknown.is_none() && !kept.names.iter().any(|k| k == name) {
+                unknown = Some(name.to_owned());
+            }
+        });
+        if let Some(name) = unknown {
+            let so_far = if kept.names.is_empty() {
+                "nothing is kept yet".to_owned()
+            } else {
+                format!("kept so far: {}", kept.names.join(", "))
+            };
+            self.problem(
+                Some(n),
+                Some(field),
+                format!(
+                    "no step before keeps ${{{name}}} ({so_far}); $${{{name}}} is the text itself"
+                ),
+            );
+        }
+    }
+
     /// A value of a field, of the type the catalog gives it in `engine`.
     fn value(&mut self, v: &Value, field: &Field, engine: &str, n: usize) {
         if let Some(why) = wrong(v, field, engine) {
             self.problem(Some(n), Some(&field.name), why);
         }
+    }
+}
+
+/// The fields of a step whose text is never filled in (`testing.sheet.keep`).
+const NO_TEXTS: [&str; 4] = ["note", "as", "on", "model"];
+
+/// The most letters of the name of a kept value (`testing.sheet.keep.MAX_NAME`).
+const MAX_KEPT_NAME: usize = 30;
+
+/// Letters, digits and `_`, from a letter: the name in a `${name}`.
+fn is_placeholder(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_alphabetic())
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The values the steps so far have kept.
+struct Kept {
+    /// A step of the case keeps a value: only then `${name}` means something.
+    used: bool,
+    /// The case runs an app, whose own values the address of an `open` may name.
+    app: bool,
+    names: Vec<String>,
+}
+
+impl Kept {
+    fn of(steps: &[Value], app: bool) -> Kept {
+        Kept {
+            used: steps
+                .iter()
+                .any(|s| s.get("as").is_some_and(|v| !v.is_null())),
+            app,
+            names: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, step: &Value) {
+        if let Some(name) = step.get("as").and_then(Value::as_str)
+            && !self.names.iter().any(|k| k == name)
+        {
+            self.names.push(name.to_owned());
+        }
+    }
+}
+
+/// Call `f` for each `${name}` in the texts of a value. An even number of dollars in front of `{name}` writes the text
+/// itself (`$${name}`), as `testing.sheet.keep` reads it.
+fn each_placeholder(v: &Value, f: &mut impl FnMut(&str)) {
+    match v {
+        Value::String(s) => {
+            let mut rest = s.as_str();
+            while let Some(at) = rest.find('$') {
+                let after = rest[at..].trim_start_matches('$');
+                let dollars = rest.len() - at - after.len();
+                rest = after;
+                if let Some((name, _)) = after.strip_prefix('{').and_then(|t| t.split_once('}'))
+                    && dollars % 2 == 1
+                    && is_placeholder(name)
+                {
+                    f(name);
+                }
+            }
+        }
+        Value::Array(list) => {
+            for x in list {
+                each_placeholder(x, f);
+            }
+        }
+        Value::Object(map) => {
+            for x in map.values() {
+                each_placeholder(x, f);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1090,6 +1204,9 @@ fn wrong(v: &Value, field: &Field, engine: &str) -> Option<String> {
                 && s.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
         }),
+        "var" => v
+            .as_str()
+            .is_some_and(|s| s.len() <= MAX_KEPT_NAME && is_placeholder(s)),
         "enum" => v
             .as_str()
             .is_some_and(|s| field.values.iter().any(|x| x == s)),
@@ -1111,6 +1228,9 @@ fn wrong(v: &Value, field: &Field, engine: &str) -> Option<String> {
             "true" => "true".to_owned(),
             "boolean" => "true or false".to_owned(),
             "name" => "letters, digits, '_' and '-'".to_owned(),
+            "var" => {
+                format!("letters, digits and '_', from a letter, at most {MAX_KEPT_NAME}")
+            }
             "selector_or_false" => "a CSS selector, or false".to_owned(),
             "target" | "js_or_target" | "want" => "a text or an object".to_owned(),
             "table" => "a table".to_owned(),

@@ -38,6 +38,7 @@ fn the_examples_of_testing_nvim_are_clean_and_canonical() {
     for name in [
         "sign-in.case.json",
         "float.case.json",
+        "order.case.json",
         "login.module.json",
         "smoke.list.json",
     ] {
@@ -137,6 +138,86 @@ fn a_step_is_named_by_its_number_and_field() {
     assert_eq!(one("browser", r#"{"blur":false}"#).2, "must be true");
     // a step is an object
     assert_eq!(one("rpc", r#""x""#).2, "a step is an object");
+}
+
+/// `keep` with `as` keeps a value; `${name}` in a later step takes it. The words are those of testing.nvim
+/// (`testing.sheet.keep`), the place is the field of the step.
+#[test]
+fn a_name_no_step_before_has_kept_is_named_at_its_field() {
+    let keep = r#"{"keep":"vim.g.n","as":"order"}"#;
+    let clean = |engine: &str, steps: &str| {
+        assert_eq!(problems_of(engine, steps), [], "{steps}");
+    };
+    let unknown = |engine: &str, steps: &str, at: (usize, &str), words: &str| {
+        assert_eq!(
+            one(engine, steps),
+            (Some(at.0), Some(at.1.to_owned()), words.to_owned()),
+            "{steps}"
+        );
+    };
+    clean(
+        "rpc",
+        &(keep.to_owned() + r#",{"expect":"'${order}' ~= ''"}"#),
+    );
+    unknown(
+        "rpc",
+        &(keep.to_owned() + r#",{"lua":"x()"},{"expect":"'${oder}' ~= ''"}"#),
+        (3, "expect"),
+        "no step before keeps ${oder} (kept so far: order); $${oder} is the text itself",
+    );
+    // kept only later, and a step does not read its own value
+    unknown(
+        "rpc",
+        &(r#"{"expect":"'${order}' ~= ''"},"#.to_owned() + keep),
+        (1, "expect"),
+        "no step before keeps ${order} (nothing is kept yet); $${order} is the text itself",
+    );
+    unknown(
+        "rpc",
+        r#"{"keep":"'${order}'","as":"order"}"#,
+        (1, "keep"),
+        "no step before keeps ${order} (nothing is kept yet); $${order} is the text itself",
+    );
+    // deep in a value: the field of the step is named
+    unknown(
+        "browser",
+        r#"{"keep":{"text":"4711"},"as":"n"},{"wait":{"text":"No ${m}"}}"#,
+        (2, "wait"),
+        "no step before keeps ${m} (kept so far: n); $${m} is the text itself",
+    );
+    // two dollars write the text, three a dollar and the value; other braces and the note hold no names
+    clean(
+        "rpc",
+        &(keep.to_owned()
+            + r#",{"lua":"x('$${oder} $$${order} ${a.b} ${} ${ $ ${'","note":"${why}"}"#),
+    );
+    unknown(
+        "rpc",
+        &(keep.to_owned() + r#",{"lua":"x('$$${oder}')"}"#),
+        (2, "lua"),
+        "no step before keeps ${oder} (kept so far: order); $${oder} is the text itself",
+    );
+    // a case that keeps nothing has no names
+    clean("rpc", r#"{"lua":"x('${free}')"}"#);
+    // the name itself
+    let bad = "must be letters, digits and '_', from a letter, at most 30";
+    unknown("rpc", r#"{"keep":"1","as":"1a"}"#, (1, "as"), bad);
+    unknown("rpc", r#"{"keep":"1","as":""}"#, (1, "as"), bad);
+    unknown("rpc", r#"{"keep":"1"}"#, (1, "as"), "missing");
+    // the address of an `open` may name a value of the app of the case
+    let steps = r#"{"keep":"location.hash","as":"n"},{"open":"${link}#${n}"}"#;
+    unknown(
+        "browser",
+        steps,
+        (2, "open"),
+        "no step before keeps ${link} (kept so far: n); $${link} is the text itself",
+    );
+    let text = r#"{"schema":"testing-case/1","kind":"case","id":"t","title":"T","engine":"browser","app":"shop","steps":["#
+        .to_owned()
+        + steps
+        + "]}";
+    let loaded = check::check_text(&text, "t.case.json", None, &Catalog::pinned()).unwrap();
+    assert_eq!(loaded.problems, []);
 }
 
 #[test]

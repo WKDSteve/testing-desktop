@@ -406,6 +406,80 @@ test('a module dragged into a case is a module step; its targets are rows with a
   expect(await violations(page)).toEqual([]);
 });
 
+test('a value a step keeps is put into a later step at the caret, and an unknown name is marked at its field', async ({ page }) => {
+  const seen = await watch(page);
+  const doc = {
+    schema: 'testing-case/1',
+    kind: 'case',
+    id: 'kept',
+    title: 'Keeps a number',
+    engine: 'rpc',
+    steps: [{ lua: 'vim.g.order = 4711' }, { keep: 'vim.g.order' }, { expect: "'No. ' == 'No. 4711'" }],
+  };
+  writeFileSync(join(casesDir(), 'kept.case.json'), JSON.stringify(doc));
+  await openEditor(page);
+  await item(page, /^kept/).click();
+  const insert = (what: string) => page.getByRole('button', { name: `Insert a kept value: ${what}` });
+  const third = page.getByRole('textbox', { name: 'Target of step 3' });
+  await expect(third).toBeVisible(ENGINE);
+  // no name yet: the core says so at the field, and no field offers a value
+  const as = page.getByRole('textbox', { name: 'as of step 2' });
+  await expect(as).toHaveAttribute('aria-invalid', 'true');
+  await expect(insert('Target of step 3')).toHaveCount(0);
+  await as.fill('order');
+  await expect(as).toHaveAttribute('aria-invalid', 'false', ENGINE);
+  // the steps after it offer the value, the step itself and those before do not, and a note takes none
+  await expect(insert('Target of step 3')).toBeVisible();
+  await expect(insert('Target of step 2')).toHaveCount(0);
+  await expect(insert('Target of step 1')).toHaveCount(0);
+  await expect(insert('Note of step 3')).toHaveCount(0);
+
+  // at the caret, with the keyboard alone; the focus comes back to the text, the caret behind the value
+  await third.focus();
+  await third.evaluate((el: HTMLInputElement) => el.setSelectionRange(5, 5));
+  await page.keyboard.press('Tab');
+  await expect(insert('Target of step 3')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const names = page.getByRole('group', { name: 'Values kept by the steps before' });
+  await expect(names).toBeVisible();
+  await expectAccessible(page, 'the values to insert');
+  await page.keyboard.press('Escape');
+  await expect(names).toBeHidden();
+  await expect(insert('Target of step 3')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(names.getByRole('button', { name: '${order}' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(names).toBeHidden();
+  await expect(third).toHaveValue("'No. ${order}' == 'No. 4711'");
+  await expect(third).toBeFocused();
+  expect(await third.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(5 + '${order}'.length);
+
+  // a name nothing keeps is marked at its field, in the words of the engine
+  await third.fill("'No. ${oder}' == 'No. 4711'");
+  await expect(page.getByText('no step before keeps ${oder} (kept so far: order); $${oder} is the text itself')).toBeVisible(ENGINE);
+  await expect(third).toHaveAttribute('aria-invalid', 'true');
+  await third.fill("'No. ${order}' == 'No. 4711'");
+  await expect(third).toHaveAttribute('aria-invalid', 'false', ENGINE);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('kept.case.json saved.', ENGINE);
+  expect(read('kept.case.json')['steps']).toEqual([{ lua: 'vim.g.order = 4711' }, { keep: 'vim.g.order', as: 'order' }, { expect: "'No. ${order}' == 'No. 4711'" }]);
+  // and the engine runs it
+  const beta = join(state().root, 'repos', 'beta.nvim');
+  // beta.nvim has no init for the child editor (another test needs it so): there for this run only
+  const init = join(beta, 'TESTS', 'minimal_init.lua');
+  writeFileSync(init, '-- the child editor of this sheet\n');
+  try {
+    const run = runSheet(beta, 'kept');
+    expect(run.status, run.output).toBe(0);
+  } finally {
+    rmSync(init);
+  }
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('a file the hub names as not committed is marked in the tree (the answer of the engine, stood in for)', async ({ page }) => {
   const seen = await watch(page);
   // beta.nvim is no repository of git, so the engine (`testing call cases`) says no file differs (the test after this
@@ -1025,7 +1099,7 @@ test('a case names a feature of the catalog, and is written once as a hand-writt
     // the sheet is of the file, so the draft is saved first
     await expect(write).toBeDisabled();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(write).toBeEnabled();
+    await expect(write).toBeEnabled(ENGINE);
     expect(read('handed.case.json')['feature']).toBe('sum');
     await write.click();
     await expect(page.getByText('Written as TESTS/sheets/handed.sheet.lua.')).toBeVisible(ENGINE);

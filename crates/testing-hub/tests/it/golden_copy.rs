@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Each copy (relative to this repository) and the file of testing.nvim it is a copy of.
-const COPIES: [(&str, &str); 24] = [
+const COPIES: [(&str, &str); 25] = [
     (
         "crates/testing-hub/tests/fixtures/golden/findings.json",
         "TESTS/golden/testing-export-1-findings/findings.json",
@@ -98,6 +98,10 @@ const COPIES: [(&str, &str); 24] = [
     (
         "crates/testcase-core/tests/fixtures/float.case.json",
         "schemas/testing-case/1/examples/float.case.json",
+    ),
+    (
+        "crates/testcase-core/tests/fixtures/order.case.json",
+        "schemas/testing-case/1/examples/order.case.json",
     ),
     (
         "crates/testcase-core/tests/fixtures/in-tmux.case.json",

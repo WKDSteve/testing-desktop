@@ -19,6 +19,7 @@ fn the_examples_of_testing_nvim_are_written_back_byte_for_byte() {
             include_str!("fixtures/sign-in.case.json"),
         ),
         ("float.case.json", include_str!("fixtures/float.case.json")),
+        ("order.case.json", include_str!("fixtures/order.case.json")),
         (
             "in-tmux.case.json",
             include_str!("fixtures/in-tmux.case.json"),

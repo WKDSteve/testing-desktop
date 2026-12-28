@@ -5,7 +5,7 @@
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
-  import { actionOf, moreFields, newStep, problemsAt, specOf, targetsOf, withAction, withField, type FieldSpec, type Use } from '../lib/steps';
+  import { actionOf, keptBefore, moreFields, newStep, problemsAt, specOf, targetsOf, withAction, withField, type FieldSpec, type Use } from '../lib/steps';
   import { moduleActions, stepForSlot, tableRows, type TableRow } from '../lib/modules';
   import type { StepStatus } from '../lib/step';
   import { caseEngines, HEAD_FIELDS, problemsOfField } from '../lib/head';
@@ -178,6 +178,7 @@
           {@const i = row.index}
           {@const step = steps[i] as Record<string, unknown>}
           {@const n = i + 1}
+          {@const kept = keptBefore(steps, i)}
           {@const action = actionOf(step, catalog)}
           {@const spec = specOf(catalog, action)}
           {@const main = spec?.fields.find((f) => f.name === action)}
@@ -220,6 +221,7 @@
                   label={t('editor.cell.target', { n })}
                   problems={messages(n, action)}
                   {uses}
+                  {kept}
                   onchange={(v) => setField(i, step, action, v)}
                   {t}
                 />
@@ -229,7 +231,7 @@
             </td>
             <td>
               {#if val}
-                <FieldInput field={val} value={step['value']} label={t('editor.cell.value', { n })} problems={messages(n, 'value')} onchange={(v) => setField(i, step, 'value', v)} {t} />
+                <FieldInput field={val} value={step['value']} label={t('editor.cell.value', { n })} problems={messages(n, 'value')} {kept} onchange={(v) => setField(i, step, 'value', v)} {t} />
               {:else}
                 <span class="muted" aria-hidden="true">—</span>
               {/if}
@@ -241,7 +243,7 @@
                   {#each more as f (f.name)}
                     <div class="more">
                       <span class="name" translate="no">{f.name}{f.required ? ' *' : ''}</span>
-                      <FieldInput field={f} value={step[f.name]} label={t('editor.cell.field', { field: f.name, n })} problems={messages(n, f.name)} onchange={(v) => setField(i, step, f.name, v)} {t} />
+                      <FieldInput field={f} value={step[f.name]} label={t('editor.cell.field', { field: f.name, n })} problems={messages(n, f.name)} {kept} onchange={(v) => setField(i, step, f.name, v)} {t} />
                     </div>
                   {/each}
                 </details>

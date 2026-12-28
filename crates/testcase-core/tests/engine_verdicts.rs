@@ -567,11 +567,98 @@ const ARGS_9_PRE: &str = r#""args":["--cmd","1","--cmd","2","--cmd","3","--cmd",
 const FAKES_LONG: &str = r#""fakes":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"#;
 const FAKES_40: &str = r#""fakes":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"#;
 
+/// Cases whose steps keep a value and use it: an id, the engine, further fields of the head and the steps.
+const KEPT: &[(&str, &str, &str, &str)] = &[
+    (
+        "kept-used",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"n"},{"lua":"x('${n}')"}"#,
+    ),
+    (
+        "kept-unknown",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"n"},{"lua":"x('${m}')"}"#,
+    ),
+    (
+        "kept-later",
+        "rpc",
+        "",
+        r#"{"lua":"x('${n}')"},{"keep":"1","as":"n"}"#,
+    ),
+    ("kept-own", "rpc", "", r#"{"keep":"'${n}'","as":"n"}"#),
+    ("kept-never", "rpc", "", r#"{"lua":"x('${m}')"}"#),
+    (
+        "kept-two-dollars",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"n"},{"lua":"x('$${m}')"}"#,
+    ),
+    (
+        "kept-three-dollars",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"n"},{"lua":"x('$$${m}')"}"#,
+    ),
+    (
+        "kept-other-braces",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"n"},{"lua":"x('${} ${1a} ${a.b} ${a-b} ${ä} ${ ${')"}"#,
+    ),
+    (
+        "kept-braces-in-braces",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"n"},{"lua":"x('${ ${m}')"}"#,
+    ),
+    (
+        "kept-in-note",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"n"},{"lua":"x()","note":"${m}"}"#,
+    ),
+    (
+        "kept-deep",
+        "browser",
+        "",
+        r#"{"keep":{"text":"1"},"as":"n"},{"click":{"role":"button","name":"${m}"}}"#,
+    ),
+    ("kept-no-name", "rpc", "", r#"{"keep":"1"}"#),
+    ("kept-name-digit", "rpc", "", r#"{"keep":"1","as":"1n"}"#),
+    ("kept-name-dash", "rpc", "", r#"{"keep":"1","as":"a-b"}"#),
+    (
+        "kept-name-30",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#,
+    ),
+    (
+        "kept-name-31",
+        "rpc",
+        "",
+        r#"{"keep":"1","as":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#,
+    ),
+    (
+        "kept-link-no-app",
+        "browser",
+        "",
+        r#"{"keep":"1","as":"n"},{"open":"${link}"}"#,
+    ),
+    (
+        "kept-link-app",
+        "browser",
+        r#""app":"shop","#,
+        r#"{"keep":"1","as":"n"},{"open":"${link}"}"#,
+    ),
+];
+
 /// The verdict of the core on each example, and the problems behind an invalid one.
-fn core_verdicts(dir: &Path) -> BTreeMap<String, Result<(), String>> {
+fn core_verdicts(dir: &Path, ids: &[&str]) -> BTreeMap<String, Result<(), String>> {
     let catalog = Catalog::pinned();
     let mut out = BTreeMap::new();
-    for (id, _, _) in EXAMPLES {
+    for id in ids {
         let name = format!("{id}.case.json");
         let text = std::fs::read_to_string(dir.join(&name)).unwrap();
         let loaded = check::check_text(&text, &name, Some(dir), &catalog)
@@ -631,6 +718,30 @@ impl Drop for Folder {
 
 #[test]
 fn the_core_and_the_pinned_engine_give_each_head_the_same_verdict() {
+    let cases: Vec<(&str, String)> = EXAMPLES
+        .iter()
+        .map(|(id, engine, fields)| (*id, case(id, engine, fields, r#"{"ask":"ok?"}"#)))
+        .collect();
+    same_verdicts("heads", &cases);
+}
+
+#[test]
+fn the_core_and_the_pinned_engine_give_each_kept_value_the_same_verdict() {
+    let cases: Vec<(&str, String)> = KEPT
+        .iter()
+        .map(|(id, engine, fields, steps)| (*id, case(id, engine, fields, steps)))
+        .collect();
+    same_verdicts("kept", &cases);
+}
+
+fn case(id: &str, engine: &str, fields: &str, steps: &str) -> String {
+    format!(
+        r#"{{"schema":"testing-case/1","kind":"case","id":"{id}","title":"T","engine":"{engine}",{fields}"steps":[{steps}]}}"#
+    )
+}
+
+/// Each case (an id and its text) is valid in the core and in the engine, or invalid in both.
+fn same_verdicts(what: &str, cases: &[(&str, String)]) {
     let engine = match pinned_checkout() {
         Ok(dir) => dir,
         Err(why) => {
@@ -639,18 +750,18 @@ fn the_core_and_the_pinned_engine_give_each_head_the_same_verdict() {
             return;
         }
     };
-    let folder =
-        Folder(std::env::temp_dir().join(format!("testcase-core-verdicts-{}", std::process::id())));
+    let folder = Folder(std::env::temp_dir().join(format!(
+        "testcase-core-verdicts-{what}-{}",
+        std::process::id()
+    )));
     let dir = &folder.0;
     let _ = std::fs::remove_dir_all(dir);
     std::fs::create_dir_all(dir).unwrap();
-    for (id, engine, fields) in EXAMPLES {
-        let text = format!(
-            r#"{{"schema":"testing-case/1","kind":"case","id":"{id}","title":"T","engine":"{engine}",{fields}"steps":[{{"ask":"ok?"}}]}}"#
-        );
+    for (id, text) in cases {
         std::fs::write(dir.join(format!("{id}.case.json")), text).unwrap();
     }
-    let ours = core_verdicts(dir);
+    let ids: Vec<&str> = cases.iter().map(|(id, _)| *id).collect();
+    let ours = core_verdicts(dir, &ids);
     let theirs = engine_verdicts(&engine, dir);
     assert_eq!(
         ours.keys().collect::<Vec<_>>(),
@@ -674,10 +785,10 @@ fn the_core_and_the_pinned_engine_give_each_head_the_same_verdict() {
         .collect();
     assert!(
         differ.is_empty(),
-        "the core and testing.nvim {} judge a head differently:\n{}",
+        "the core and testing.nvim {} judge a case differently:\n{}",
         pinned(),
         differ.join("\n")
     );
-    // both sides judge: the examples hold valid and invalid heads alike
+    // both sides judge: the examples hold valid and invalid cases alike
     assert!(ours.values().any(Result::is_ok) && ours.values().any(Result::is_err));
 }

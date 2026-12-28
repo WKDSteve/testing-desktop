@@ -203,6 +203,31 @@ export function withField(step: Record<string, unknown>, name: string, value: un
   return out;
 }
 
+/** The fields of a step whose text the engine never fills in. */
+const NO_TEXTS = new Set(['note', 'as', 'on', 'model']);
+
+/** Whether a field takes `${name}`: it is typed as text (JSON holds texts too) and the engine fills its texts in. */
+export function takesKept(field: FieldSpec): boolean {
+  const kind = inputOf(field);
+  return !NO_TEXTS.has(field.name) && (kind === 'text' || kind === 'target' || kind === 'json');
+}
+
+/** The names under which the steps before step `index` (from 0) keep a value (`as`), each once, in the order of the steps. */
+export function keptBefore(steps: readonly unknown[], index: number): string[] {
+  const names = new Set<string>();
+  for (const step of steps.slice(0, index)) {
+    const name = isObject(step) ? step['as'] : undefined;
+    if (typeof name === 'string' && name !== '') names.add(name);
+  }
+  return [...names];
+}
+
+/** `text` with `${name}` in place of what is selected from `from` to `to`, and where the caret stands after it. */
+export function insertKept(text: string, from: number, to: number, name: string): { text: string; caret: number } {
+  const put = '${' + name + '}';
+  return { text: text.slice(0, from) + put + text.slice(to), caret: from + put.length };
+}
+
 /** The problems of the core for one cell: the step (from 1) and the field; `null` field: the step as a whole. */
 export function problemsAt<P extends { step: number | null; field: string | null }>(problems: readonly P[], step: number, field: string | null): P[] {
   return problems.filter((p) => p.step === step && (field === null ? p.field === null : p.field === field));

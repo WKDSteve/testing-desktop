@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionOf, catalogFrom, inputOf, moreFields, newStep, parseText, problemsAt, specOf, takesModule, targetsOf, textOf, useOf, withAction, withField, type FieldSpec } from './steps';
+import { actionOf, catalogFrom, inputOf, insertKept, keptBefore, moreFields, newStep, parseText, problemsAt, specOf, takesKept, takesModule, targetsOf, textOf, useOf, withAction, withField, type FieldSpec } from './steps';
 
 const f = (name: string, type: string, extra: Partial<FieldSpec> = {}): FieldSpec => ({ name, type, summary: null, required: false, min: null, max: null, values: [], ...extra });
 
@@ -45,6 +45,27 @@ describe('the catalog of an engine', () => {
     expect(takesModule(f('wait', 'js_or_target'))).toBe(true);
     expect(takesModule(f('frame', 'selector_or_false'))).toBe(false);
     expect(takesModule(f('expect', 'js'))).toBe(false);
+  });
+});
+
+describe('a value a step keeps', () => {
+  const steps = [{ keep: 'x', as: 'order' }, { click: '#go' }, 'no step', { keep: 'y', as: 'total' }, { keep: 'z', as: 'order' }, { keep: 'w', as: '' }];
+
+  it('is offered to the steps after it, each name once', () => {
+    expect(keptBefore(steps, 0)).toEqual([]);
+    expect(keptBefore(steps, 1)).toEqual(['order']);
+    expect(keptBefore(steps, 6)).toEqual(['order', 'total']);
+  });
+
+  it('goes into the fields the engine fills in: no note, no name, no number, no choice', () => {
+    for (const field of [f('click', 'target'), f('expect', 'js'), f('value', 'string'), f('drag', 'table')]) expect(takesKept(field)).toBe(true);
+    for (const field of [f('note', 'string'), f('as', 'var'), f('model', 'string'), f('timeout', 'ms'), f('scheme', 'enum'), f('blur', 'true')]) expect(takesKept(field)).toBe(false);
+  });
+
+  it('is put at the caret, over what is selected', () => {
+    expect(insertKept('No. !', 4, 4, 'n')).toEqual({ text: 'No. ${n}!', caret: 8 });
+    expect(insertKept('No. 4711', 4, 8, 'n')).toEqual({ text: 'No. ${n}', caret: 8 });
+    expect(insertKept('', 0, 0, 'n')).toEqual({ text: '${n}', caret: 4 });
   });
 });
 

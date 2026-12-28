@@ -365,3 +365,13 @@ test('runs that cannot be read are said in a sentence, and the figures stay', as
   await expect(page.getByRole('alert')).toContainText('The runs did not come in time.');
   await expect(page.getByRole('heading', { name: 'Day by day' })).toBeVisible();
 });
+
+test('a machine without a run and one that left the list each say so in a sentence', async ({ page }) => {
+  await pool(page, (asked) => (asked.startsWith('/runs') ? { kind: 'hub.machine-runs', status: 'ok', runs: [], next: null } : undefined));
+  await open(page);
+  await page.getByRole('button', { name: 'Small Pi' }).click();
+  await expect(page.getByText('No run on this machine is known yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'All machines' }).click();
+  await page.getByRole('button', { name: 'cellar' }).click();
+  await expect(page.getByText('This machine is no longer in the list.')).toBeVisible();
+});

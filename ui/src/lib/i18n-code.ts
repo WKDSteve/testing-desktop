@@ -52,6 +52,8 @@ const en = {
   'code.no_case.internal': 'A test case cannot call it: the module does not return it.',
   'code.mark.red': 'red spec',
   'code.mark.none': 'no spec',
+  'hint.form.code.filter': 'A part of the name of a module, a class or a function, in upper or lower case.',
+  'hint.form.code.internal': 'Functions their module keeps to itself. A test reaches them only through another function.',
   'hint.form.code.as': 'Changes only this view. A comment “-- docmap: class” or “-- docmap: table” above the table in the source changes it for every app.',
 };
 
@@ -106,6 +108,8 @@ const de: Record<CodeKey, string> = {
   'code.no_case.internal': 'Ein Testfall kann sie nicht aufrufen: Das Modul gibt sie nicht zurück.',
   'code.mark.red': 'Spec rot',
   'code.mark.none': 'kein Spec',
+  'hint.form.code.filter': 'Ein Teil des Namens eines Moduls, einer Klasse oder einer Funktion, groß oder klein geschrieben.',
+  'hint.form.code.internal': 'Funktionen, die ihr Modul für sich behält. Ein Test erreicht sie nur über eine andere Funktion.',
   'hint.form.code.as': 'Ändert nur diese Ansicht. Ein Kommentar „-- docmap: class“ oder „-- docmap: table“ über der Tabelle im Quelltext ändert es für jede App.',
 };
 

@@ -127,13 +127,13 @@
     <button type="button" onclick={() => (round += 1)}>{t('code.again')}</button>
   {:else}
     <div class="tools">
-      <label>{t('code.filter')} <input type="search" bind:value={filter} autocomplete="off" spellcheck="false" /></label>
+      <label data-hint={t('hint.form.code.filter')}>{t('code.filter')} <input type="search" bind:value={filter} autocomplete="off" spellcheck="false" /></label>
       <fieldset data-hint={t('hint.form.code.as')}>
         <legend>{t('code.as')}</legend>
         <label><input type="radio" name="{id}-as" value="classes" bind:group={as} /> {t('code.as.classes')}</label>
         <label><input type="radio" name="{id}-as" value="tables" bind:group={as} /> {t('code.as.tables')}</label>
       </fieldset>
-      <label><input type="checkbox" bind:checked={internal} /> {t('code.internal')}</label>
+      <label data-hint={t('hint.form.code.internal')}><input type="checkbox" bind:checked={internal} /> {t('code.internal')}</label>
       <button type="button" onclick={() => (round += 1)}>{t('code.again')}</button>
       <span class="muted" role="status">{found > 0 ? t('code.found', { n: formats().number(found) }) : t('code.none')}</span>
     </div>

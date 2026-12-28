@@ -3,7 +3,7 @@
 "use strict";
 export const validate = validate20;
 export default validate20;
-const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://github.com/WKDSteve/testing.nvim/schemas/testing-export/1/testing-export.schema.json","oneOf":[{"$ref":"#/$defs/fleet"},{"$ref":"#/$defs/repo_doc"},{"$ref":"#/$defs/manifest"},{"$ref":"#/$defs/hello"},{"$ref":"#/$defs/findings_doc"},{"$ref":"#/$defs/cases_doc"},{"$ref":"#/$defs/links_doc"}],"$defs":{"schema":{"const":"testing-export/1"},"plugin":{"const":"testing.nvim"},"form":{"enum":["local","export"]},"time":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},"time_or_null":{"anyOf":[{"$ref":"#/$defs/time"},{"type":"null"}]},"engine":{"type":"object","required":["version","git","nvim"],"properties":{"version":{"type":"string"},"git":{"type":"string"},"nvim":{"type":"string"}}},"rev":{"type":"string","pattern":"^rev:[0-9a-f]{6}$"},"digest":{"type":"string","pattern":"^sha256:[0-9a-f]{16}$"},"capabilities":{"type":"array","items":{"type":"string","pattern":"^[a-z_]+$"}},"root":{"type":"string","minLength":1},"count":{"type":"integer","minimum":0},"local_read":{"type":"boolean"},"text_or_null":{"type":["string","null"]},"key":{"type":"string","pattern":"^[A-Za-z0-9_.-]+-[0-9a-f]{12}$"},"status":{"enum":["pass","fail","error","skip","xfail","xpass","timeout","crash"]},"summary":{"type":"object","required":["pass","fail","error","skip","xfail","xpass","timeout","crash"],"properties":{"pass":{"$ref":"#/$defs/count"},"fail":{"$ref":"#/$defs/count"},"error":{"$ref":"#/$defs/count"},"skip":{"$ref":"#/$defs/count"},"xfail":{"$ref":"#/$defs/count"},"xpass":{"$ref":"#/$defs/count"},"timeout":{"$ref":"#/$defs/count"},"crash":{"$ref":"#/$defs/count"}}},"head":{"anyOf":[{"type":"null"},{"type":"object","required":["sha","branch","dirty"],"properties":{"sha":{"type":["string","null"],"pattern":"^[0-9a-f]{40,64}$"},"branch":{"$ref":"#/$defs/text_or_null"},"dirty":{"type":["boolean","null"]}}}]},"local":{"anyOf":[{"type":"null"},{"type":"object","required":["run_id","ts","verdict","summary","cases","files","partial","stale","commit"],"properties":{"run_id":{"$ref":"#/$defs/text_or_null"},"ts":{"$ref":"#/$defs/time_or_null"},"verdict":{"enum":["green","green-partial","red"]},"summary":{"$ref":"#/$defs/summary"},"cases":{"$ref":"#/$defs/count"},"files":{"$ref":"#/$defs/count"},"partial":{"type":"boolean"},"stale":{"$ref":"#/$defs/count"},"commit":{"$ref":"#/$defs/text_or_null"}}}]},"last_green":{"anyOf":[{"type":"null"},{"type":"object","required":["run_id","ts","sha"],"properties":{"run_id":{"type":"string"},"ts":{"$ref":"#/$defs/time"},"sha":{"$ref":"#/$defs/text_or_null"}}}]},"ci_local":{"anyOf":[{"type":"null"},{"type":"object","required":["verdict","profile","partial","commit","tree","dirty","first_red","time"],"properties":{"verdict":{"enum":["green","green-partial","red","error","infra"]},"profile":{"$ref":"#/$defs/text_or_null"},"partial":{"type":["boolean","null"]},"commit":{"$ref":"#/$defs/text_or_null"},"tree":{"$ref":"#/$defs/text_or_null"},"dirty":{"type":["boolean","null"]},"first_red":{"$ref":"#/$defs/text_or_null"},"time":{"$ref":"#/$defs/time_or_null"}}}]},"ci_origin":{"enum":["snapshot","wsl"]},"ci_system":{"anyOf":[{"enum":["windows","linux","macos"]},{"type":"null"}]},"ci_commit":{"anyOf":[{"type":"null"},{"type":"object","required":["verdict","sha","base","quick","profile","origin","system","time"],"properties":{"verdict":{"enum":["clean","flaky","known-red","regression","unclassified","docs-only","empty","nothing-affected"]},"sha":{"type":"string","pattern":"^[0-9a-f]+$"},"base":{"$ref":"#/$defs/text_or_null"},"quick":{"type":"boolean"},"profile":{"$ref":"#/$defs/text_or_null"},"origin":{"$ref":"#/$defs/ci_origin"},"system":{"$ref":"#/$defs/ci_system"},"time":{"$ref":"#/$defs/time_or_null"}}}]},"ci_proof":{"anyOf":[{"type":"null"},{"type":"object","required":["tree","commit","profile","origin","system","time"],"properties":{"tree":{"type":"string","pattern":"^[0-9a-f]+$"},"commit":{"$ref":"#/$defs/text_or_null"},"profile":{"$ref":"#/$defs/text_or_null"},"origin":{"$ref":"#/$defs/ci_origin"},"system":{"$ref":"#/$defs/ci_system"},"time":{"$ref":"#/$defs/time_or_null"}}}]},"github_url":{"type":["string","null"],"pattern":"^https://github\\.com/"},"remote_state":{"enum":["failure","rejected","cancelled","no_runner","unknown","waiting_runner","queued","running","success","skipped","no_run","no_github"]},"cell":{"anyOf":[{"type":"null"},{"type":"object","required":["state","url","job"],"properties":{"state":{"$ref":"#/$defs/remote_state"},"url":{"$ref":"#/$defs/github_url"},"job":{"$ref":"#/$defs/text_or_null"}}}]},"ci_remote":{"anyOf":[{"type":"null"},{"type":"object","required":["state","repo","sha","branch","workflow","os","run","note"],"properties":{"state":{"$ref":"#/$defs/remote_state"},"repo":{"$ref":"#/$defs/text_or_null"},"sha":{"$ref":"#/$defs/text_or_null"},"branch":{"$ref":"#/$defs/text_or_null"},"workflow":{"$ref":"#/$defs/text_or_null"},"os":{"type":"object","required":["ubuntu","windows","macos"],"properties":{"ubuntu":{"$ref":"#/$defs/cell"},"windows":{"$ref":"#/$defs/cell"},"macos":{"$ref":"#/$defs/cell"}}},"run":{"anyOf":[{"type":"null"},{"type":"object","required":["id","url","status","conclusion","created_at","updated_at","event","attempt"],"properties":{"id":{"type":["integer","null"]},"url":{"$ref":"#/$defs/github_url"},"status":{"$ref":"#/$defs/text_or_null"},"conclusion":{"$ref":"#/$defs/text_or_null"},"created_at":{"$ref":"#/$defs/text_or_null"},"updated_at":{"$ref":"#/$defs/text_or_null"},"event":{"$ref":"#/$defs/text_or_null"},"attempt":{"type":["integer","null"]}}}]},"note":{"$ref":"#/$defs/text_or_null"},"guard":{"enum":["refused"]},"guard_why":{"enum":["no_facts","pull_request","event","actor","unreviewed","no_answer","other","unknown"]}}}]},"counts":{"anyOf":[{"type":"null"},{"type":"object","required":["fail","flaky"],"properties":{"fail":{"$ref":"#/$defs/count"},"flaky":{"$ref":"#/$defs/count"}}}]},"row":{"type":"object","required":["key","name","head","local","last_green","ci_local","ci_remote","counts"],"properties":{"key":{"$ref":"#/$defs/key"},"name":{"type":"string","minLength":1},"root":{"$ref":"#/$defs/root"},"head":{"$ref":"#/$defs/head"},"local":{"$ref":"#/$defs/local"},"last_green":{"$ref":"#/$defs/last_green"},"ci_local":{"$ref":"#/$defs/ci_local"},"ci_commit":{"$ref":"#/$defs/ci_commit"},"ci_proof":{"$ref":"#/$defs/ci_proof"},"ci_remote":{"$ref":"#/$defs/ci_remote"},"counts":{"$ref":"#/$defs/counts"}}},"remote_info":{"type":"object","required":["asked","error"],"properties":{"asked":{"type":"boolean"},"error":{"$ref":"#/$defs/text_or_null"}}},"no_root":{"type":"object","properties":{"root":false}},"classes_checked":{"type":"object","required":["classes"],"properties":{"classes":{"type":"object","required":["checked"],"properties":{"checked":{"const":true}}}}},"fleet":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repos","excluded","remote"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"fleet"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repos":{"type":"array","items":{"$ref":"#/$defs/row"}},"excluded":{"$ref":"#/$defs/count"},"excluded_by":{"type":"object","required":["selection","private","unclassified"],"properties":{"selection":{"$ref":"#/$defs/count"},"private":{"type":["integer","null"],"minimum":0},"unclassified":{"type":["integer","null"],"minimum":0}}},"classes":{"type":"object","required":["checked","problem"],"properties":{"checked":{"type":"boolean"},"problem":{"$ref":"#/$defs/text_or_null"}}},"metrics":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repos":{"type":"array","items":{"$ref":"#/$defs/no_root"}}}},{"$ref":"#/$defs/classes_checked"}]}},"fail":{"type":"object","required":["line","msg"],"properties":{"line":{"type":["integer","null"],"minimum":1},"msg":{"$ref":"#/$defs/text_or_null"}}},"spec_file":{"type":"object","required":["file","status","stale","ts"],"properties":{"file":{"type":"string"},"status":{"$ref":"#/$defs/status"},"stale":{"type":"boolean"},"ts":{"$ref":"#/$defs/time_or_null"}}},"case":{"type":"object","required":["id","file","line","status","name","describe","duration_ms","flaky","message","expected","actual","fails","fails_total"],"properties":{"id":{"type":"string"},"file":{"type":"string"},"line":{"type":["integer","null"],"minimum":1},"status":{"$ref":"#/$defs/status"},"name":{"$ref":"#/$defs/text_or_null"},"describe":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"number","minimum":0},"flaky":{"type":"boolean"},"message":{"$ref":"#/$defs/text_or_null"},"expected":{"$ref":"#/$defs/text_or_null"},"actual":{"$ref":"#/$defs/text_or_null"},"fails":{"type":"array","items":{"$ref":"#/$defs/fail"}},"fails_total":{"type":["integer","null"],"minimum":0}}},"history":{"type":"object","required":["runs","runs_omitted","stats"],"properties":{"runs":{"type":"array","maxItems":100,"items":{"$ref":"#/$defs/history_run"}},"runs_omitted":{"$ref":"#/$defs/count"},"stats":{"$ref":"#/$defs/history_stats"}}},"history_run":{"type":"object","required":["ts","run","kind","scope","verdict","ms","sha","dirty","profile","red","red_more"],"properties":{"ts":{"$ref":"#/$defs/time"},"run":{"type":"string"},"kind":{"enum":["run","ci"]},"scope":{"enum":["full","partial"]},"verdict":{"type":"string"},"ms":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"sha":{"$ref":"#/$defs/text_or_null"},"dirty":{"oneOf":[{"type":"null"},{"type":"boolean"}]},"profile":{"$ref":"#/$defs/text_or_null"},"red":{"type":"array","items":{"type":"string"}},"red_more":{"$ref":"#/$defs/count"},"slowest":{"type":"array","items":{"$ref":"#/$defs/history_slow"}},"skips":{"type":"object","additionalProperties":{"type":"integer","minimum":1}}}},"history_slow":{"type":"object","required":["id","ms"],"properties":{"id":{"type":"string"},"ms":{"type":"number","minimum":0}}},"history_stats":{"type":"object","required":["period_days","n","green","red","previous","ms_median","ms_p90","days","flaky","red_top","red_since"],"properties":{"period_days":{"$ref":"#/$defs/count"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"previous":{"type":"object","required":["n","green","red"],"properties":{"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}}},"ms_median":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"ms_p90":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"days":{"type":"array","items":{"type":"object","required":["day","n","green","red"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}}}},"flaky":{"type":"array","items":{"type":"string"}},"red_top":{"type":"array","items":{"type":"object","required":["id","n"],"properties":{"id":{"type":"string"},"n":{"$ref":"#/$defs/count"}}}},"red_since":{"$ref":"#/$defs/time_or_null"}}},"metrics":{"type":"object","required":["runs","minutes","first","last","backfilled","kinds","days","cache","pushes","runs_per_push"],"properties":{"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"first":{"$ref":"#/$defs/time"},"last":{"$ref":"#/$defs/time"},"backfilled":{"$ref":"#/$defs/count"},"kinds":{"type":"array","items":{"$ref":"#/$defs/metrics_kind"}},"days":{"type":"array","items":{"type":"object","required":["day","runs","minutes"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}}}},"cache":{"type":"object","required":["selected","cached","ran","hit_rate"],"properties":{"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"},"hit_rate":{"oneOf":[{"type":"null"},{"type":"number","minimum":0,"maximum":100}]}}},"pushes":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]},"runs_per_push":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]}}},"metrics_kind":{"type":"object","required":["kind","runs","minutes","median_s","wait_minutes","waited","verdicts"],"properties":{"kind":{"enum":["suite","suite-partial","ci","ci-commit","ci-commit-quick","land","other"]},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"median_s":{"type":"number","minimum":0},"wait_minutes":{"type":"number","minimum":0},"waited":{"$ref":"#/$defs/count"},"verdicts":{"type":"array","items":{"type":"object","required":["verdict","n"],"properties":{"verdict":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,31}$"},"n":{"$ref":"#/$defs/count"}}}}}},"repo_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","cases","cases_red","cases_omitted","notes","remote","history"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"repo"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repo":{"$ref":"#/$defs/row"},"cases":{"type":"array","items":{"$ref":"#/$defs/case"}},"cases_red":{"$ref":"#/$defs/count"},"cases_omitted":{"$ref":"#/$defs/count"},"spec_files":{"type":"array","items":{"$ref":"#/$defs/spec_file"}},"spec_files_omitted":{"$ref":"#/$defs/count"},"history":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/history"}]},"metrics":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"findings":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/findings_here"}]},"notes":{"type":"array","items":{"type":"string"}},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repo":{"$ref":"#/$defs/no_root"}}}]}},"file":{"type":"object","required":["path","sha256","bytes"],"properties":{"path":{"type":"string","pattern":"^(fleet|links|repos/[A-Za-z0-9_.-]+|findings/[0-9a-f]{16})\\.json$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bytes":{"$ref":"#/$defs/count"}}},"manifest":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"manifest"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"files":{"type":"array","items":{"$ref":"#/$defs/file"}}}},"hello":{"type":"object","required":["schema","plugin","kind","generated_at","engine","schemas","capabilities"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"hello"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"schemas":{"type":"array","minItems":1,"items":{"type":"integer","minimum":1}},"capabilities":{"$ref":"#/$defs/capabilities"}}},"fp":{"type":"string","pattern":"^[0-9a-f]{16}$"},"findings_here":{"type":"object","required":["fps","omitted"],"properties":{"fps":{"type":"array","items":{"$ref":"#/$defs/fp"}},"omitted":{"$ref":"#/$defs/count"}}},"links_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","answer","links"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"links"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"answer":{"enum":["vault","not_asked","nothing","no_vault","timeout","failed"]},"links":{"type":"array","items":{"type":"object","required":["fp","tasks","private"],"properties":{"fp":{"$ref":"#/$defs/fp"},"tasks":{"type":"array","items":{"type":"object","required":["id","status","location"],"properties":{"id":{"type":"string","pattern":"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},"status":{"type":"string","pattern":"^[a-z_-]+$"},"location":{"enum":["open","done"]}}}},"private":{"$ref":"#/$defs/count"}}}}}},"findings_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","findings"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"findings"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"findings":{"type":"array","items":{"type":"object","required":["schema","fp","kind"],"properties":{"schema":{"const":"testing-finding/1"},"fp":{"type":"string"},"kind":{"type":"string"}}}}}},"cases_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"cases"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"files":{"type":"array","items":{"type":"object","required":["file","state"],"properties":{"file":{"type":"string","minLength":1},"state":{"enum":["modified","new","deleted"]}}}},"results":{"type":"array","items":{"type":"object","required":["file","id","status","ts","duration_ms"],"properties":{"file":{"type":"string","minLength":1},"id":{"type":"string","minLength":1},"status":{"enum":["pass","fail","skip"]},"ts":{"$ref":"#/$defs/time"},"message":{"type":"string"},"duration_ms":{"type":"integer","minimum":0}}}}}}}};
+const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://github.com/WKDSteve/testing.nvim/schemas/testing-export/1/testing-export.schema.json","oneOf":[{"$ref":"#/$defs/fleet"},{"$ref":"#/$defs/repo_doc"},{"$ref":"#/$defs/manifest"},{"$ref":"#/$defs/hello"},{"$ref":"#/$defs/findings_doc"},{"$ref":"#/$defs/cases_doc"},{"$ref":"#/$defs/links_doc"}],"$defs":{"schema":{"const":"testing-export/1"},"plugin":{"const":"testing.nvim"},"form":{"enum":["local","export"]},"time":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},"time_or_null":{"anyOf":[{"$ref":"#/$defs/time"},{"type":"null"}]},"engine":{"type":"object","required":["version","git","nvim"],"properties":{"version":{"type":"string"},"git":{"type":"string"},"nvim":{"type":"string"}}},"rev":{"type":"string","pattern":"^rev:[0-9a-f]{6}$"},"digest":{"type":"string","pattern":"^sha256:[0-9a-f]{16}$"},"capabilities":{"type":"array","items":{"type":"string","pattern":"^[a-z_]+$"}},"root":{"type":"string","minLength":1},"count":{"type":"integer","minimum":0},"local_read":{"type":"boolean"},"text_or_null":{"type":["string","null"]},"key":{"type":"string","pattern":"^[A-Za-z0-9_.-]+-[0-9a-f]{12}$"},"status":{"enum":["pass","fail","error","skip","xfail","xpass","timeout","crash"]},"summary":{"type":"object","required":["pass","fail","error","skip","xfail","xpass","timeout","crash"],"properties":{"pass":{"$ref":"#/$defs/count"},"fail":{"$ref":"#/$defs/count"},"error":{"$ref":"#/$defs/count"},"skip":{"$ref":"#/$defs/count"},"xfail":{"$ref":"#/$defs/count"},"xpass":{"$ref":"#/$defs/count"},"timeout":{"$ref":"#/$defs/count"},"crash":{"$ref":"#/$defs/count"}}},"head":{"anyOf":[{"type":"null"},{"type":"object","required":["sha","branch","dirty"],"properties":{"sha":{"type":["string","null"],"pattern":"^[0-9a-f]{40,64}$"},"branch":{"$ref":"#/$defs/text_or_null"},"dirty":{"type":["boolean","null"]}}}]},"local":{"anyOf":[{"type":"null"},{"type":"object","required":["run_id","ts","verdict","summary","cases","files","partial","stale","commit"],"properties":{"run_id":{"$ref":"#/$defs/text_or_null"},"ts":{"$ref":"#/$defs/time_or_null"},"verdict":{"enum":["green","green-partial","red"]},"summary":{"$ref":"#/$defs/summary"},"cases":{"$ref":"#/$defs/count"},"files":{"$ref":"#/$defs/count"},"partial":{"type":"boolean"},"stale":{"$ref":"#/$defs/count"},"commit":{"$ref":"#/$defs/text_or_null"}}}]},"last_green":{"anyOf":[{"type":"null"},{"type":"object","required":["run_id","ts","sha"],"properties":{"run_id":{"type":"string"},"ts":{"$ref":"#/$defs/time"},"sha":{"$ref":"#/$defs/text_or_null"}}}]},"ci_local":{"anyOf":[{"type":"null"},{"type":"object","required":["verdict","profile","partial","commit","tree","dirty","first_red","time"],"properties":{"verdict":{"enum":["green","green-partial","red","error","infra"]},"profile":{"$ref":"#/$defs/text_or_null"},"partial":{"type":["boolean","null"]},"commit":{"$ref":"#/$defs/text_or_null"},"tree":{"$ref":"#/$defs/text_or_null"},"dirty":{"type":["boolean","null"]},"first_red":{"$ref":"#/$defs/text_or_null"},"time":{"$ref":"#/$defs/time_or_null"}}}]},"ci_origin":{"enum":["snapshot","wsl"]},"ci_system":{"anyOf":[{"enum":["windows","linux","macos"]},{"type":"null"}]},"ci_commit":{"anyOf":[{"type":"null"},{"type":"object","required":["verdict","sha","base","quick","profile","origin","system","time"],"properties":{"verdict":{"enum":["clean","flaky","known-red","regression","unclassified","docs-only","empty","nothing-affected"]},"sha":{"type":"string","pattern":"^[0-9a-f]+$"},"base":{"$ref":"#/$defs/text_or_null"},"quick":{"type":"boolean"},"profile":{"$ref":"#/$defs/text_or_null"},"origin":{"$ref":"#/$defs/ci_origin"},"system":{"$ref":"#/$defs/ci_system"},"time":{"$ref":"#/$defs/time_or_null"}}}]},"ci_proof":{"anyOf":[{"type":"null"},{"type":"object","required":["tree","commit","profile","origin","system","time"],"properties":{"tree":{"type":"string","pattern":"^[0-9a-f]+$"},"commit":{"$ref":"#/$defs/text_or_null"},"profile":{"$ref":"#/$defs/text_or_null"},"origin":{"$ref":"#/$defs/ci_origin"},"system":{"$ref":"#/$defs/ci_system"},"time":{"$ref":"#/$defs/time_or_null"}}}]},"github_url":{"type":["string","null"],"pattern":"^https://github\\.com/"},"remote_state":{"enum":["failure","rejected","cancelled","no_runner","unknown","waiting_runner","queued","running","success","skipped","no_run","no_github"]},"cell":{"anyOf":[{"type":"null"},{"type":"object","required":["state","url","job"],"properties":{"state":{"$ref":"#/$defs/remote_state"},"url":{"$ref":"#/$defs/github_url"},"job":{"$ref":"#/$defs/text_or_null"}}}]},"ci_remote":{"anyOf":[{"type":"null"},{"type":"object","required":["state","repo","sha","branch","workflow","os","run","note"],"properties":{"state":{"$ref":"#/$defs/remote_state"},"repo":{"$ref":"#/$defs/text_or_null"},"sha":{"$ref":"#/$defs/text_or_null"},"branch":{"$ref":"#/$defs/text_or_null"},"workflow":{"$ref":"#/$defs/text_or_null"},"os":{"type":"object","required":["ubuntu","windows","macos"],"properties":{"ubuntu":{"$ref":"#/$defs/cell"},"windows":{"$ref":"#/$defs/cell"},"macos":{"$ref":"#/$defs/cell"}}},"run":{"anyOf":[{"type":"null"},{"type":"object","required":["id","url","status","conclusion","created_at","updated_at","event","attempt"],"properties":{"id":{"type":["integer","null"]},"url":{"$ref":"#/$defs/github_url"},"status":{"$ref":"#/$defs/text_or_null"},"conclusion":{"$ref":"#/$defs/text_or_null"},"created_at":{"$ref":"#/$defs/text_or_null"},"updated_at":{"$ref":"#/$defs/text_or_null"},"event":{"$ref":"#/$defs/text_or_null"},"attempt":{"type":["integer","null"]}}}]},"note":{"$ref":"#/$defs/text_or_null"},"guard":{"enum":["refused"]},"guard_why":{"enum":["no_facts","pull_request","event","actor","unreviewed","no_answer","other","unknown"]}}}]},"counts":{"anyOf":[{"type":"null"},{"type":"object","required":["fail","flaky"],"properties":{"fail":{"$ref":"#/$defs/count"},"flaky":{"$ref":"#/$defs/count"}}}]},"row":{"type":"object","required":["key","name","head","local","last_green","ci_local","ci_remote","counts"],"properties":{"key":{"$ref":"#/$defs/key"},"name":{"type":"string","minLength":1},"root":{"$ref":"#/$defs/root"},"head":{"$ref":"#/$defs/head"},"local":{"$ref":"#/$defs/local"},"last_green":{"$ref":"#/$defs/last_green"},"ci_local":{"$ref":"#/$defs/ci_local"},"ci_commit":{"$ref":"#/$defs/ci_commit"},"ci_proof":{"$ref":"#/$defs/ci_proof"},"ci_remote":{"$ref":"#/$defs/ci_remote"},"counts":{"$ref":"#/$defs/counts"}}},"remote_info":{"type":"object","required":["asked","error"],"properties":{"asked":{"type":"boolean"},"error":{"$ref":"#/$defs/text_or_null"}}},"no_root":{"type":"object","properties":{"root":false}},"classes_checked":{"type":"object","required":["classes"],"properties":{"classes":{"type":"object","required":["checked"],"properties":{"checked":{"const":true}}}}},"fleet":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repos","excluded","remote"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"fleet"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repos":{"type":"array","items":{"$ref":"#/$defs/row"}},"excluded":{"$ref":"#/$defs/count"},"excluded_by":{"type":"object","required":["selection","private","unclassified"],"properties":{"selection":{"$ref":"#/$defs/count"},"private":{"type":["integer","null"],"minimum":0},"unclassified":{"type":["integer","null"],"minimum":0}}},"classes":{"type":"object","required":["checked","problem"],"properties":{"checked":{"type":"boolean"},"problem":{"$ref":"#/$defs/text_or_null"}}},"metrics":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repos":{"type":"array","items":{"$ref":"#/$defs/no_root"}}}},{"$ref":"#/$defs/classes_checked"}]}},"fail":{"type":"object","required":["line","msg"],"properties":{"line":{"type":["integer","null"],"minimum":1},"msg":{"$ref":"#/$defs/text_or_null"}}},"spec_file":{"type":"object","required":["file","status","stale","ts"],"properties":{"file":{"type":"string"},"status":{"$ref":"#/$defs/status"},"stale":{"type":"boolean"},"ts":{"$ref":"#/$defs/time_or_null"}}},"case":{"type":"object","required":["id","file","line","status","name","describe","duration_ms","flaky","message","expected","actual","fails","fails_total"],"properties":{"id":{"type":"string"},"file":{"type":"string"},"line":{"type":["integer","null"],"minimum":1},"status":{"$ref":"#/$defs/status"},"name":{"$ref":"#/$defs/text_or_null"},"describe":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"number","minimum":0},"flaky":{"type":"boolean"},"message":{"$ref":"#/$defs/text_or_null"},"expected":{"$ref":"#/$defs/text_or_null"},"actual":{"$ref":"#/$defs/text_or_null"},"fails":{"type":"array","items":{"$ref":"#/$defs/fail"}},"fails_total":{"type":["integer","null"],"minimum":0}}},"history":{"type":"object","required":["runs","runs_omitted","stats"],"properties":{"runs":{"type":"array","maxItems":100,"items":{"$ref":"#/$defs/history_run"}},"runs_omitted":{"$ref":"#/$defs/count"},"stats":{"$ref":"#/$defs/history_stats"}}},"history_run":{"type":"object","required":["ts","run","kind","scope","verdict","ms","sha","dirty","profile","red","red_more"],"properties":{"ts":{"$ref":"#/$defs/time"},"run":{"type":"string"},"kind":{"enum":["run","ci"]},"scope":{"enum":["full","partial"]},"verdict":{"type":"string"},"ms":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"sha":{"$ref":"#/$defs/text_or_null"},"dirty":{"oneOf":[{"type":"null"},{"type":"boolean"}]},"profile":{"$ref":"#/$defs/text_or_null"},"red":{"type":"array","items":{"type":"string"}},"red_more":{"$ref":"#/$defs/count"},"slowest":{"type":"array","items":{"$ref":"#/$defs/history_slow"}},"skips":{"type":"object","additionalProperties":{"type":"integer","minimum":1}}}},"history_slow":{"type":"object","required":["id","ms"],"properties":{"id":{"type":"string"},"ms":{"type":"number","minimum":0}}},"history_stats":{"type":"object","required":["period_days","n","green","red","previous","ms_median","ms_p90","days","flaky","red_top","red_since"],"properties":{"period_days":{"$ref":"#/$defs/count"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"previous":{"type":"object","required":["n","green","red"],"properties":{"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}}},"ms_median":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"ms_p90":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"days":{"type":"array","items":{"type":"object","required":["day","n","green","red"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"full_n":{"$ref":"#/$defs/count"},"full_green":{"$ref":"#/$defs/count"},"full_red":{"$ref":"#/$defs/count"}}}},"flaky":{"type":"array","items":{"type":"string"}},"red_top":{"type":"array","items":{"type":"object","required":["id","n"],"properties":{"id":{"type":"string"},"n":{"$ref":"#/$defs/count"},"n_full":{"$ref":"#/$defs/count"}}}},"red_since":{"$ref":"#/$defs/time_or_null"}}},"metrics":{"type":"object","required":["runs","minutes","first","last","backfilled","kinds","days","cache","pushes","runs_per_push"],"properties":{"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"first":{"$ref":"#/$defs/time"},"last":{"$ref":"#/$defs/time"},"backfilled":{"$ref":"#/$defs/count"},"kinds":{"type":"array","items":{"$ref":"#/$defs/metrics_kind"}},"days":{"type":"array","items":{"type":"object","required":["day","runs","minutes"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"wait_minutes":{"type":"number","minimum":0},"waited":{"$ref":"#/$defs/count"},"new_red":{"$ref":"#/$defs/count"},"known_red":{"$ref":"#/$defs/count"},"flaky":{"$ref":"#/$defs/count"}}}},"cache":{"type":"object","required":["selected","cached","ran","hit_rate"],"properties":{"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"},"hit_rate":{"oneOf":[{"type":"null"},{"type":"number","minimum":0,"maximum":100}]},"by_kind":{"type":"array","items":{"type":"object","required":["kind","selected","cached","ran"],"properties":{"kind":{"enum":["suite","suite-partial","ci","ci-commit","ci-commit-quick"]},"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"}}}}}},"steps":{"type":"array","items":{"type":"object","required":["step","minutes","runs"],"properties":{"step":{"type":"string"},"minutes":{"type":"number","minimum":0},"runs":{"$ref":"#/$defs/count"}}}},"pushes":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]},"runs_per_push":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]}}},"metrics_kind":{"type":"object","required":["kind","runs","minutes","median_s","wait_minutes","waited","verdicts"],"properties":{"kind":{"enum":["suite","suite-partial","ci","ci-commit","ci-commit-quick","land","other"]},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"median_s":{"type":"number","minimum":0},"wait_minutes":{"type":"number","minimum":0},"waited":{"$ref":"#/$defs/count"},"verdicts":{"type":"array","items":{"type":"object","required":["verdict","n"],"properties":{"verdict":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,31}$"},"n":{"$ref":"#/$defs/count"}}}}}},"repo_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","cases","cases_red","cases_omitted","notes","remote","history"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"repo"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repo":{"$ref":"#/$defs/row"},"cases":{"type":"array","items":{"$ref":"#/$defs/case"}},"cases_red":{"$ref":"#/$defs/count"},"cases_omitted":{"$ref":"#/$defs/count"},"spec_files":{"type":"array","items":{"$ref":"#/$defs/spec_file"}},"spec_files_omitted":{"$ref":"#/$defs/count"},"history":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/history"}]},"metrics":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"findings":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/findings_here"}]},"notes":{"type":"array","items":{"type":"string"}},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repo":{"$ref":"#/$defs/no_root"}}}]}},"file":{"type":"object","required":["path","sha256","bytes"],"properties":{"path":{"type":"string","pattern":"^(fleet|links|repos/[A-Za-z0-9_.-]+|findings/[0-9a-f]{16})\\.json$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bytes":{"$ref":"#/$defs/count"}}},"manifest":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"manifest"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"files":{"type":"array","items":{"$ref":"#/$defs/file"}}}},"hello":{"type":"object","required":["schema","plugin","kind","generated_at","engine","schemas","capabilities"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"hello"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"schemas":{"type":"array","minItems":1,"items":{"type":"integer","minimum":1}},"capabilities":{"$ref":"#/$defs/capabilities"}}},"fp":{"type":"string","pattern":"^[0-9a-f]{16}$"},"findings_here":{"type":"object","required":["fps","omitted"],"properties":{"fps":{"type":"array","items":{"$ref":"#/$defs/fp"}},"omitted":{"$ref":"#/$defs/count"}}},"links_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","answer","links"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"links"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"answer":{"enum":["vault","not_asked","nothing","no_vault","timeout","failed"]},"links":{"type":"array","items":{"type":"object","required":["fp","tasks","private"],"properties":{"fp":{"$ref":"#/$defs/fp"},"tasks":{"type":"array","items":{"type":"object","required":["id","status","location"],"properties":{"id":{"type":"string","pattern":"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},"status":{"type":"string","pattern":"^[a-z_-]+$"},"location":{"enum":["open","done"]}}}},"private":{"$ref":"#/$defs/count"}}}}}},"findings_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","findings"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"findings"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"findings":{"type":"array","items":{"type":"object","required":["schema","fp","kind"],"properties":{"schema":{"const":"testing-finding/1"},"fp":{"type":"string"},"kind":{"type":"string"}}}}}},"cases_doc":{"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"cases"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"files":{"type":"array","items":{"type":"object","required":["file","state"],"properties":{"file":{"type":"string","minLength":1},"state":{"enum":["modified","new","deleted"]}}}},"results":{"type":"array","items":{"type":"object","required":["file","id","status","ts","duration_ms"],"properties":{"file":{"type":"string","minLength":1},"id":{"type":"string","minLength":1},"status":{"enum":["pass","fail","skip"]},"ts":{"$ref":"#/$defs/time"},"message":{"type":"string"},"duration_ms":{"type":"integer","minimum":0}}}},"features":{"type":"array","items":{"type":"object","required":["id","title"],"properties":{"id":{"type":"string","minLength":1},"title":{"type":"string"}}}}}}}};
 const schema32 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repos","excluded","remote"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"fleet"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repos":{"type":"array","items":{"$ref":"#/$defs/row"}},"excluded":{"$ref":"#/$defs/count"},"excluded_by":{"type":"object","required":["selection","private","unclassified"],"properties":{"selection":{"$ref":"#/$defs/count"},"private":{"type":["integer","null"],"minimum":0},"unclassified":{"type":["integer","null"],"minimum":0}}},"classes":{"type":"object","required":["checked","problem"],"properties":{"checked":{"type":"boolean"},"problem":{"$ref":"#/$defs/text_or_null"}}},"metrics":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repos":{"type":"array","items":{"$ref":"#/$defs/no_root"}}}},{"$ref":"#/$defs/classes_checked"}]}};
 const schema33 = {"type":"object","properties":{"root":false}};
 const schema35 = {"type":"object","required":["classes"],"properties":{"classes":{"type":"object","required":["checked"],"properties":{"checked":{"const":true}}}}};
@@ -18,7 +18,7 @@ const schema43 = {"type":"array","items":{"type":"string","pattern":"^[a-z_]+$"}
 const schema44 = {"type":"string","minLength":1};
 const schema55 = {"type":"integer","minimum":0};
 const schema49 = {"type":["string","null"]};
-const schema124 = {"type":"boolean"};
+const schema132 = {"type":"boolean"};
 const pattern4 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", "u");
 const pattern5 = new RegExp("^rev:[0-9a-f]{6}$", "u");
 const pattern6 = new RegExp("^sha256:[0-9a-f]{16}$", "u");
@@ -2886,7 +2886,7 @@ return errors === 0;
 }
 validate22.evaluated = {"props":{"key":true,"name":true,"root":true,"head":true,"local":true,"last_green":true,"ci_local":true,"ci_commit":true,"ci_proof":true,"ci_remote":true,"counts":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema108 = {"type":"object","required":["runs","minutes","first","last","backfilled","kinds","days","cache","pushes","runs_per_push"],"properties":{"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"first":{"$ref":"#/$defs/time"},"last":{"$ref":"#/$defs/time"},"backfilled":{"$ref":"#/$defs/count"},"kinds":{"type":"array","items":{"$ref":"#/$defs/metrics_kind"}},"days":{"type":"array","items":{"type":"object","required":["day","runs","minutes"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}}}},"cache":{"type":"object","required":["selected","cached","ran","hit_rate"],"properties":{"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"},"hit_rate":{"oneOf":[{"type":"null"},{"type":"number","minimum":0,"maximum":100}]}}},"pushes":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]},"runs_per_push":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]}}};
+const schema108 = {"type":"object","required":["runs","minutes","first","last","backfilled","kinds","days","cache","pushes","runs_per_push"],"properties":{"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"first":{"$ref":"#/$defs/time"},"last":{"$ref":"#/$defs/time"},"backfilled":{"$ref":"#/$defs/count"},"kinds":{"type":"array","items":{"$ref":"#/$defs/metrics_kind"}},"days":{"type":"array","items":{"type":"object","required":["day","runs","minutes"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"wait_minutes":{"type":"number","minimum":0},"waited":{"$ref":"#/$defs/count"},"new_red":{"$ref":"#/$defs/count"},"known_red":{"$ref":"#/$defs/count"},"flaky":{"$ref":"#/$defs/count"}}}},"cache":{"type":"object","required":["selected","cached","ran","hit_rate"],"properties":{"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"},"hit_rate":{"oneOf":[{"type":"null"},{"type":"number","minimum":0,"maximum":100}]},"by_kind":{"type":"array","items":{"type":"object","required":["kind","selected","cached","ran"],"properties":{"kind":{"enum":["suite","suite-partial","ci","ci-commit","ci-commit-quick"]},"selected":{"$ref":"#/$defs/count"},"cached":{"$ref":"#/$defs/count"},"ran":{"$ref":"#/$defs/count"}}}}}},"steps":{"type":"array","items":{"type":"object","required":["step","minutes","runs"],"properties":{"step":{"type":"string"},"minutes":{"type":"number","minimum":0},"runs":{"$ref":"#/$defs/count"}}}},"pushes":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]},"runs_per_push":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]}}};
 const pattern19 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "u");
 const schema113 = {"type":"object","required":["kind","runs","minutes","median_s","wait_minutes","waited","verdicts"],"properties":{"kind":{"enum":["suite","suite-partial","ci","ci-commit","ci-commit-quick","land","other"]},"runs":{"$ref":"#/$defs/count"},"minutes":{"type":"number","minimum":0},"median_s":{"type":"number","minimum":0},"wait_minutes":{"type":"number","minimum":0},"waited":{"$ref":"#/$defs/count"},"verdicts":{"type":"array","items":{"type":"object","required":["verdict","n"],"properties":{"verdict":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,31}$"},"n":{"$ref":"#/$defs/count"}}}}}};
 const pattern18 = new RegExp("^[a-z][a-z0-9-]{0,31}$", "u");
@@ -3414,6 +3414,120 @@ var valid7 = _errs32 === errors;
 else {
 var valid7 = true;
 }
+if(valid7){
+if(data8.wait_minutes !== undefined){
+let data14 = data8.wait_minutes;
+const _errs35 = errors;
+if(errors === _errs35){
+if((typeof data14 == "number") && (isFinite(data14))){
+if(data14 < 0 || isNaN(data14)){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/wait_minutes",keyword:"minimum"}];
+return false;
+}
+}
+else {
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/wait_minutes",keyword:"type"}];
+return false;
+}
+}
+var valid7 = _errs35 === errors;
+}
+else {
+var valid7 = true;
+}
+if(valid7){
+if(data8.waited !== undefined){
+let data15 = data8.waited;
+const _errs37 = errors;
+const _errs38 = errors;
+if(!(((typeof data15 == "number") && (!(data15 % 1) && !isNaN(data15))) && (isFinite(data15)))){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/waited",keyword:"type"}];
+return false;
+}
+if(errors === _errs38){
+if((typeof data15 == "number") && (isFinite(data15))){
+if(data15 < 0 || isNaN(data15)){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/waited",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid7 = _errs37 === errors;
+}
+else {
+var valid7 = true;
+}
+if(valid7){
+if(data8.new_red !== undefined){
+let data16 = data8.new_red;
+const _errs40 = errors;
+const _errs41 = errors;
+if(!(((typeof data16 == "number") && (!(data16 % 1) && !isNaN(data16))) && (isFinite(data16)))){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/new_red",keyword:"type"}];
+return false;
+}
+if(errors === _errs41){
+if((typeof data16 == "number") && (isFinite(data16))){
+if(data16 < 0 || isNaN(data16)){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/new_red",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid7 = _errs40 === errors;
+}
+else {
+var valid7 = true;
+}
+if(valid7){
+if(data8.known_red !== undefined){
+let data17 = data8.known_red;
+const _errs43 = errors;
+const _errs44 = errors;
+if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/known_red",keyword:"type"}];
+return false;
+}
+if(errors === _errs44){
+if((typeof data17 == "number") && (isFinite(data17))){
+if(data17 < 0 || isNaN(data17)){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/known_red",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid7 = _errs43 === errors;
+}
+else {
+var valid7 = true;
+}
+if(valid7){
+if(data8.flaky !== undefined){
+let data18 = data8.flaky;
+const _errs46 = errors;
+const _errs47 = errors;
+if(!(((typeof data18 == "number") && (!(data18 % 1) && !isNaN(data18))) && (isFinite(data18)))){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/flaky",keyword:"type"}];
+return false;
+}
+if(errors === _errs47){
+if((typeof data18 == "number") && (isFinite(data18))){
+if(data18 < 0 || isNaN(data18)){
+validate51.errors = [{instancePath:instancePath+"/days/" + i1+"/flaky",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid7 = _errs46 === errors;
+}
+else {
+var valid7 = true;
+}
+}
+}
+}
+}
+}
 }
 }
 }
@@ -3443,90 +3557,90 @@ var valid0 = true;
 }
 if(valid0){
 if(data.cache !== undefined){
-let data14 = data.cache;
-const _errs35 = errors;
-if(errors === _errs35){
-if(data14 && typeof data14 == "object" && !Array.isArray(data14)){
+let data19 = data.cache;
+const _errs49 = errors;
+if(errors === _errs49){
+if(data19 && typeof data19 == "object" && !Array.isArray(data19)){
 let missing2;
-if(((((data14.selected === undefined) && (missing2 = "selected")) || ((data14.cached === undefined) && (missing2 = "cached"))) || ((data14.ran === undefined) && (missing2 = "ran"))) || ((data14.hit_rate === undefined) && (missing2 = "hit_rate"))){
+if(((((data19.selected === undefined) && (missing2 = "selected")) || ((data19.cached === undefined) && (missing2 = "cached"))) || ((data19.ran === undefined) && (missing2 = "ran"))) || ((data19.hit_rate === undefined) && (missing2 = "hit_rate"))){
 validate51.errors = [{instancePath:instancePath+"/cache",keyword:"required"}];
 return false;
 }
 else {
-if(data14.selected !== undefined){
-let data15 = data14.selected;
-const _errs37 = errors;
-const _errs38 = errors;
-if(!(((typeof data15 == "number") && (!(data15 % 1) && !isNaN(data15))) && (isFinite(data15)))){
+if(data19.selected !== undefined){
+let data20 = data19.selected;
+const _errs51 = errors;
+const _errs52 = errors;
+if(!(((typeof data20 == "number") && (!(data20 % 1) && !isNaN(data20))) && (isFinite(data20)))){
 validate51.errors = [{instancePath:instancePath+"/cache/selected",keyword:"type"}];
 return false;
 }
-if(errors === _errs38){
-if((typeof data15 == "number") && (isFinite(data15))){
-if(data15 < 0 || isNaN(data15)){
+if(errors === _errs52){
+if((typeof data20 == "number") && (isFinite(data20))){
+if(data20 < 0 || isNaN(data20)){
 validate51.errors = [{instancePath:instancePath+"/cache/selected",keyword:"minimum"}];
 return false;
 }
 }
 }
-var valid11 = _errs37 === errors;
+var valid15 = _errs51 === errors;
 }
 else {
-var valid11 = true;
+var valid15 = true;
 }
-if(valid11){
-if(data14.cached !== undefined){
-let data16 = data14.cached;
-const _errs40 = errors;
-const _errs41 = errors;
-if(!(((typeof data16 == "number") && (!(data16 % 1) && !isNaN(data16))) && (isFinite(data16)))){
+if(valid15){
+if(data19.cached !== undefined){
+let data21 = data19.cached;
+const _errs54 = errors;
+const _errs55 = errors;
+if(!(((typeof data21 == "number") && (!(data21 % 1) && !isNaN(data21))) && (isFinite(data21)))){
 validate51.errors = [{instancePath:instancePath+"/cache/cached",keyword:"type"}];
 return false;
 }
-if(errors === _errs41){
-if((typeof data16 == "number") && (isFinite(data16))){
-if(data16 < 0 || isNaN(data16)){
+if(errors === _errs55){
+if((typeof data21 == "number") && (isFinite(data21))){
+if(data21 < 0 || isNaN(data21)){
 validate51.errors = [{instancePath:instancePath+"/cache/cached",keyword:"minimum"}];
 return false;
 }
 }
 }
-var valid11 = _errs40 === errors;
+var valid15 = _errs54 === errors;
 }
 else {
-var valid11 = true;
+var valid15 = true;
 }
-if(valid11){
-if(data14.ran !== undefined){
-let data17 = data14.ran;
-const _errs43 = errors;
-const _errs44 = errors;
-if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
+if(valid15){
+if(data19.ran !== undefined){
+let data22 = data19.ran;
+const _errs57 = errors;
+const _errs58 = errors;
+if(!(((typeof data22 == "number") && (!(data22 % 1) && !isNaN(data22))) && (isFinite(data22)))){
 validate51.errors = [{instancePath:instancePath+"/cache/ran",keyword:"type"}];
 return false;
 }
-if(errors === _errs44){
-if((typeof data17 == "number") && (isFinite(data17))){
-if(data17 < 0 || isNaN(data17)){
+if(errors === _errs58){
+if((typeof data22 == "number") && (isFinite(data22))){
+if(data22 < 0 || isNaN(data22)){
 validate51.errors = [{instancePath:instancePath+"/cache/ran",keyword:"minimum"}];
 return false;
 }
 }
 }
-var valid11 = _errs43 === errors;
+var valid15 = _errs57 === errors;
 }
 else {
-var valid11 = true;
+var valid15 = true;
 }
-if(valid11){
-if(data14.hit_rate !== undefined){
-let data18 = data14.hit_rate;
-const _errs46 = errors;
-const _errs47 = errors;
-let valid15 = false;
+if(valid15){
+if(data19.hit_rate !== undefined){
+let data23 = data19.hit_rate;
+const _errs60 = errors;
+const _errs61 = errors;
+let valid19 = false;
 let passing0 = null;
-const _errs48 = errors;
-if(data18 !== null){
+const _errs62 = errors;
+if(data23 !== null){
 const err0 = {instancePath:instancePath+"/cache/hit_rate",keyword:"type"};
 if(vErrors === null){
 vErrors = [err0];
@@ -3536,15 +3650,15 @@ vErrors.push(err0);
 }
 errors++;
 }
-var _valid0 = _errs48 === errors;
+var _valid0 = _errs62 === errors;
 if(_valid0){
-valid15 = true;
+valid19 = true;
 passing0 = 0;
 }
-const _errs50 = errors;
-if(errors === _errs50){
-if((typeof data18 == "number") && (isFinite(data18))){
-if(data18 > 100 || isNaN(data18)){
+const _errs64 = errors;
+if(errors === _errs64){
+if((typeof data23 == "number") && (isFinite(data23))){
+if(data23 > 100 || isNaN(data23)){
 const err1 = {instancePath:instancePath+"/cache/hit_rate",keyword:"maximum"};
 if(vErrors === null){
 vErrors = [err1];
@@ -3555,7 +3669,7 @@ vErrors.push(err1);
 errors++;
 }
 else {
-if(data18 < 0 || isNaN(data18)){
+if(data23 < 0 || isNaN(data23)){
 const err2 = {instancePath:instancePath+"/cache/hit_rate",keyword:"minimum"};
 if(vErrors === null){
 vErrors = [err2];
@@ -3578,18 +3692,18 @@ vErrors.push(err3);
 errors++;
 }
 }
-var _valid0 = _errs50 === errors;
-if(_valid0 && valid15){
-valid15 = false;
+var _valid0 = _errs64 === errors;
+if(_valid0 && valid19){
+valid19 = false;
 passing0 = [passing0, 1];
 }
 else {
 if(_valid0){
-valid15 = true;
+valid19 = true;
 passing0 = 1;
 }
 }
-if(!valid15){
+if(!valid19){
 const err4 = {instancePath:instancePath+"/cache/hit_rate",keyword:"oneOf"};
 if(vErrors === null){
 vErrors = [err4];
@@ -3602,20 +3716,144 @@ validate51.errors = vErrors;
 return false;
 }
 else {
-errors = _errs47;
+errors = _errs61;
 if(vErrors !== null){
-if(_errs47){
-vErrors.length = _errs47;
+if(_errs61){
+vErrors.length = _errs61;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid11 = _errs46 === errors;
+var valid15 = _errs60 === errors;
 }
 else {
-var valid11 = true;
+var valid15 = true;
+}
+if(valid15){
+if(data19.by_kind !== undefined){
+let data24 = data19.by_kind;
+const _errs66 = errors;
+if(errors === _errs66){
+if(Array.isArray(data24)){
+var valid20 = true;
+const len2 = data24.length;
+for(let i2=0; i2<len2; i2++){
+let data25 = data24[i2];
+const _errs68 = errors;
+if(errors === _errs68){
+if(data25 && typeof data25 == "object" && !Array.isArray(data25)){
+let missing3;
+if(((((data25.kind === undefined) && (missing3 = "kind")) || ((data25.selected === undefined) && (missing3 = "selected"))) || ((data25.cached === undefined) && (missing3 = "cached"))) || ((data25.ran === undefined) && (missing3 = "ran"))){
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2,keyword:"required"}];
+return false;
+}
+else {
+if(data25.kind !== undefined){
+let data26 = data25.kind;
+const _errs70 = errors;
+if(!(((((data26 === "suite") || (data26 === "suite-partial")) || (data26 === "ci")) || (data26 === "ci-commit")) || (data26 === "ci-commit-quick"))){
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2+"/kind",keyword:"enum"}];
+return false;
+}
+var valid21 = _errs70 === errors;
+}
+else {
+var valid21 = true;
+}
+if(valid21){
+if(data25.selected !== undefined){
+let data27 = data25.selected;
+const _errs71 = errors;
+const _errs72 = errors;
+if(!(((typeof data27 == "number") && (!(data27 % 1) && !isNaN(data27))) && (isFinite(data27)))){
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2+"/selected",keyword:"type"}];
+return false;
+}
+if(errors === _errs72){
+if((typeof data27 == "number") && (isFinite(data27))){
+if(data27 < 0 || isNaN(data27)){
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2+"/selected",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid21 = _errs71 === errors;
+}
+else {
+var valid21 = true;
+}
+if(valid21){
+if(data25.cached !== undefined){
+let data28 = data25.cached;
+const _errs74 = errors;
+const _errs75 = errors;
+if(!(((typeof data28 == "number") && (!(data28 % 1) && !isNaN(data28))) && (isFinite(data28)))){
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2+"/cached",keyword:"type"}];
+return false;
+}
+if(errors === _errs75){
+if((typeof data28 == "number") && (isFinite(data28))){
+if(data28 < 0 || isNaN(data28)){
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2+"/cached",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid21 = _errs74 === errors;
+}
+else {
+var valid21 = true;
+}
+if(valid21){
+if(data25.ran !== undefined){
+let data29 = data25.ran;
+const _errs77 = errors;
+const _errs78 = errors;
+if(!(((typeof data29 == "number") && (!(data29 % 1) && !isNaN(data29))) && (isFinite(data29)))){
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2+"/ran",keyword:"type"}];
+return false;
+}
+if(errors === _errs78){
+if((typeof data29 == "number") && (isFinite(data29))){
+if(data29 < 0 || isNaN(data29)){
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2+"/ran",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid21 = _errs77 === errors;
+}
+else {
+var valid21 = true;
+}
+}
+}
+}
+}
+}
+else {
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind/" + i2,keyword:"type"}];
+return false;
+}
+}
+var valid20 = _errs68 === errors;
+if(!valid20){
+break;
+}
+}
+}
+else {
+validate51.errors = [{instancePath:instancePath+"/cache/by_kind",keyword:"type"}];
+return false;
+}
+}
+var valid15 = _errs66 === errors;
+}
+else {
+var valid15 = true;
+}
 }
 }
 }
@@ -3627,20 +3865,118 @@ validate51.errors = [{instancePath:instancePath+"/cache",keyword:"type"}];
 return false;
 }
 }
-var valid0 = _errs35 === errors;
+var valid0 = _errs49 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.steps !== undefined){
+let data30 = data.steps;
+const _errs80 = errors;
+if(errors === _errs80){
+if(Array.isArray(data30)){
+var valid25 = true;
+const len3 = data30.length;
+for(let i3=0; i3<len3; i3++){
+let data31 = data30[i3];
+const _errs82 = errors;
+if(errors === _errs82){
+if(data31 && typeof data31 == "object" && !Array.isArray(data31)){
+let missing4;
+if((((data31.step === undefined) && (missing4 = "step")) || ((data31.minutes === undefined) && (missing4 = "minutes"))) || ((data31.runs === undefined) && (missing4 = "runs"))){
+validate51.errors = [{instancePath:instancePath+"/steps/" + i3,keyword:"required"}];
+return false;
+}
+else {
+if(data31.step !== undefined){
+const _errs84 = errors;
+if(typeof data31.step !== "string"){
+validate51.errors = [{instancePath:instancePath+"/steps/" + i3+"/step",keyword:"type"}];
+return false;
+}
+var valid26 = _errs84 === errors;
+}
+else {
+var valid26 = true;
+}
+if(valid26){
+if(data31.minutes !== undefined){
+let data33 = data31.minutes;
+const _errs86 = errors;
+if(errors === _errs86){
+if((typeof data33 == "number") && (isFinite(data33))){
+if(data33 < 0 || isNaN(data33)){
+validate51.errors = [{instancePath:instancePath+"/steps/" + i3+"/minutes",keyword:"minimum"}];
+return false;
+}
+}
+else {
+validate51.errors = [{instancePath:instancePath+"/steps/" + i3+"/minutes",keyword:"type"}];
+return false;
+}
+}
+var valid26 = _errs86 === errors;
+}
+else {
+var valid26 = true;
+}
+if(valid26){
+if(data31.runs !== undefined){
+let data34 = data31.runs;
+const _errs88 = errors;
+const _errs89 = errors;
+if(!(((typeof data34 == "number") && (!(data34 % 1) && !isNaN(data34))) && (isFinite(data34)))){
+validate51.errors = [{instancePath:instancePath+"/steps/" + i3+"/runs",keyword:"type"}];
+return false;
+}
+if(errors === _errs89){
+if((typeof data34 == "number") && (isFinite(data34))){
+if(data34 < 0 || isNaN(data34)){
+validate51.errors = [{instancePath:instancePath+"/steps/" + i3+"/runs",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid26 = _errs88 === errors;
+}
+else {
+var valid26 = true;
+}
+}
+}
+}
+}
+else {
+validate51.errors = [{instancePath:instancePath+"/steps/" + i3,keyword:"type"}];
+return false;
+}
+}
+var valid25 = _errs82 === errors;
+if(!valid25){
+break;
+}
+}
+}
+else {
+validate51.errors = [{instancePath:instancePath+"/steps",keyword:"type"}];
+return false;
+}
+}
+var valid0 = _errs80 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.pushes !== undefined){
-let data19 = data.pushes;
-const _errs52 = errors;
-const _errs53 = errors;
-let valid16 = false;
+let data35 = data.pushes;
+const _errs91 = errors;
+const _errs92 = errors;
+let valid28 = false;
 let passing1 = null;
-const _errs54 = errors;
-if(data19 !== null){
+const _errs93 = errors;
+if(data35 !== null){
 const err5 = {instancePath:instancePath+"/pushes",keyword:"type"};
 if(vErrors === null){
 vErrors = [err5];
@@ -3650,14 +3986,14 @@ vErrors.push(err5);
 }
 errors++;
 }
-var _valid1 = _errs54 === errors;
+var _valid1 = _errs93 === errors;
 if(_valid1){
-valid16 = true;
+valid28 = true;
 passing1 = 0;
 }
-const _errs56 = errors;
-const _errs57 = errors;
-if(!(((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19))) && (isFinite(data19)))){
+const _errs95 = errors;
+const _errs96 = errors;
+if(!(((typeof data35 == "number") && (!(data35 % 1) && !isNaN(data35))) && (isFinite(data35)))){
 const err6 = {instancePath:instancePath+"/pushes",keyword:"type"};
 if(vErrors === null){
 vErrors = [err6];
@@ -3667,9 +4003,9 @@ vErrors.push(err6);
 }
 errors++;
 }
-if(errors === _errs57){
-if((typeof data19 == "number") && (isFinite(data19))){
-if(data19 < 0 || isNaN(data19)){
+if(errors === _errs96){
+if((typeof data35 == "number") && (isFinite(data35))){
+if(data35 < 0 || isNaN(data35)){
 const err7 = {instancePath:instancePath+"/pushes",keyword:"minimum"};
 if(vErrors === null){
 vErrors = [err7];
@@ -3681,18 +4017,18 @@ errors++;
 }
 }
 }
-var _valid1 = _errs56 === errors;
-if(_valid1 && valid16){
-valid16 = false;
+var _valid1 = _errs95 === errors;
+if(_valid1 && valid28){
+valid28 = false;
 passing1 = [passing1, 1];
 }
 else {
 if(_valid1){
-valid16 = true;
+valid28 = true;
 passing1 = 1;
 }
 }
-if(!valid16){
+if(!valid28){
 const err8 = {instancePath:instancePath+"/pushes",keyword:"oneOf"};
 if(vErrors === null){
 vErrors = [err8];
@@ -3705,30 +4041,30 @@ validate51.errors = vErrors;
 return false;
 }
 else {
-errors = _errs53;
+errors = _errs92;
 if(vErrors !== null){
-if(_errs53){
-vErrors.length = _errs53;
+if(_errs92){
+vErrors.length = _errs92;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs52 === errors;
+var valid0 = _errs91 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.runs_per_push !== undefined){
-let data20 = data.runs_per_push;
-const _errs59 = errors;
-const _errs60 = errors;
-let valid18 = false;
+let data36 = data.runs_per_push;
+const _errs98 = errors;
+const _errs99 = errors;
+let valid30 = false;
 let passing2 = null;
-const _errs61 = errors;
-if(data20 !== null){
+const _errs100 = errors;
+if(data36 !== null){
 const err9 = {instancePath:instancePath+"/runs_per_push",keyword:"type"};
 if(vErrors === null){
 vErrors = [err9];
@@ -3738,15 +4074,15 @@ vErrors.push(err9);
 }
 errors++;
 }
-var _valid2 = _errs61 === errors;
+var _valid2 = _errs100 === errors;
 if(_valid2){
-valid18 = true;
+valid30 = true;
 passing2 = 0;
 }
-const _errs63 = errors;
-if(errors === _errs63){
-if((typeof data20 == "number") && (isFinite(data20))){
-if(data20 < 0 || isNaN(data20)){
+const _errs102 = errors;
+if(errors === _errs102){
+if((typeof data36 == "number") && (isFinite(data36))){
+if(data36 < 0 || isNaN(data36)){
 const err10 = {instancePath:instancePath+"/runs_per_push",keyword:"minimum"};
 if(vErrors === null){
 vErrors = [err10];
@@ -3768,18 +4104,18 @@ vErrors.push(err11);
 errors++;
 }
 }
-var _valid2 = _errs63 === errors;
-if(_valid2 && valid18){
-valid18 = false;
+var _valid2 = _errs102 === errors;
+if(_valid2 && valid30){
+valid30 = false;
 passing2 = [passing2, 1];
 }
 else {
 if(_valid2){
-valid18 = true;
+valid30 = true;
 passing2 = 1;
 }
 }
-if(!valid18){
+if(!valid30){
 const err12 = {instancePath:instancePath+"/runs_per_push",keyword:"oneOf"};
 if(vErrors === null){
 vErrors = [err12];
@@ -3792,20 +4128,21 @@ validate51.errors = vErrors;
 return false;
 }
 else {
-errors = _errs60;
+errors = _errs99;
 if(vErrors !== null){
-if(_errs60){
-vErrors.length = _errs60;
+if(_errs99){
+vErrors.length = _errs99;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs59 === errors;
+var valid0 = _errs98 === errors;
 }
 else {
 var valid0 = true;
+}
 }
 }
 }
@@ -3826,9 +4163,9 @@ return false;
 validate51.errors = vErrors;
 return errors === 0;
 }
-validate51.evaluated = {"props":{"runs":true,"minutes":true,"first":true,"last":true,"backfilled":true,"kinds":true,"days":true,"cache":true,"pushes":true,"runs_per_push":true},"dynamicProps":false,"dynamicItems":false};
+validate51.evaluated = {"props":{"runs":true,"minutes":true,"first":true,"last":true,"backfilled":true,"kinds":true,"days":true,"cache":true,"steps":true,"pushes":true,"runs_per_push":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema125 = {"type":"object","required":["asked","error"],"properties":{"asked":{"type":"boolean"},"error":{"$ref":"#/$defs/text_or_null"}}};
+const schema133 = {"type":"object","required":["asked","error"],"properties":{"asked":{"type":"boolean"},"error":{"$ref":"#/$defs/text_or_null"}}};
 
 function validate55(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4568,6 +4905,7 @@ props1.backfilled = true;
 props1.kinds = true;
 props1.days = true;
 props1.cache = true;
+props1.steps = true;
 props1.pushes = true;
 props1.runs_per_push = true;
 }
@@ -4653,10 +4991,10 @@ return errors === 0;
 }
 validate21.evaluated = {"dynamicProps":true,"dynamicItems":false};
 
-const schema127 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","cases","cases_red","cases_omitted","notes","remote","history"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"repo"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repo":{"$ref":"#/$defs/row"},"cases":{"type":"array","items":{"$ref":"#/$defs/case"}},"cases_red":{"$ref":"#/$defs/count"},"cases_omitted":{"$ref":"#/$defs/count"},"spec_files":{"type":"array","items":{"$ref":"#/$defs/spec_file"}},"spec_files_omitted":{"$ref":"#/$defs/count"},"history":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/history"}]},"metrics":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"findings":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/findings_here"}]},"notes":{"type":"array","items":{"type":"string"}},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repo":{"$ref":"#/$defs/no_root"}}}]}};
-const schema139 = {"type":"object","required":["id","file","line","status","name","describe","duration_ms","flaky","message","expected","actual","fails","fails_total"],"properties":{"id":{"type":"string"},"file":{"type":"string"},"line":{"type":["integer","null"],"minimum":1},"status":{"$ref":"#/$defs/status"},"name":{"$ref":"#/$defs/text_or_null"},"describe":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"number","minimum":0},"flaky":{"type":"boolean"},"message":{"$ref":"#/$defs/text_or_null"},"expected":{"$ref":"#/$defs/text_or_null"},"actual":{"$ref":"#/$defs/text_or_null"},"fails":{"type":"array","items":{"$ref":"#/$defs/fail"}},"fails_total":{"type":["integer","null"],"minimum":0}}};
-const schema140 = {"enum":["pass","fail","error","skip","xfail","xpass","timeout","crash"]};
-const schema145 = {"type":"object","required":["line","msg"],"properties":{"line":{"type":["integer","null"],"minimum":1},"msg":{"$ref":"#/$defs/text_or_null"}}};
+const schema135 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","cases","cases_red","cases_omitted","notes","remote","history"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"repo"},"form":{"$ref":"#/$defs/form"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"root":{"$ref":"#/$defs/root"},"repo":{"$ref":"#/$defs/row"},"cases":{"type":"array","items":{"$ref":"#/$defs/case"}},"cases_red":{"$ref":"#/$defs/count"},"cases_omitted":{"$ref":"#/$defs/count"},"spec_files":{"type":"array","items":{"$ref":"#/$defs/spec_file"}},"spec_files_omitted":{"$ref":"#/$defs/count"},"history":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/history"}]},"metrics":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/metrics"}]},"findings":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/findings_here"}]},"notes":{"type":"array","items":{"type":"string"}},"local_read":{"$ref":"#/$defs/local_read"},"remote":{"$ref":"#/$defs/remote_info"}},"if":{"type":"object","properties":{"form":{"const":"export"}}},"then":{"allOf":[{"$ref":"#/$defs/no_root"},{"type":"object","properties":{"repo":{"$ref":"#/$defs/no_root"}}}]}};
+const schema147 = {"type":"object","required":["id","file","line","status","name","describe","duration_ms","flaky","message","expected","actual","fails","fails_total"],"properties":{"id":{"type":"string"},"file":{"type":"string"},"line":{"type":["integer","null"],"minimum":1},"status":{"$ref":"#/$defs/status"},"name":{"$ref":"#/$defs/text_or_null"},"describe":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"number","minimum":0},"flaky":{"type":"boolean"},"message":{"$ref":"#/$defs/text_or_null"},"expected":{"$ref":"#/$defs/text_or_null"},"actual":{"$ref":"#/$defs/text_or_null"},"fails":{"type":"array","items":{"$ref":"#/$defs/fail"}},"fails_total":{"type":["integer","null"],"minimum":0}}};
+const schema148 = {"enum":["pass","fail","error","skip","xfail","xpass","timeout","crash"]};
+const schema153 = {"type":"object","required":["line","msg"],"properties":{"line":{"type":["integer","null"],"minimum":1},"msg":{"$ref":"#/$defs/text_or_null"}}};
 
 function validate61(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4988,7 +5326,7 @@ return errors === 0;
 }
 validate60.evaluated = {"props":{"id":true,"file":true,"line":true,"status":true,"name":true,"describe":true,"duration_ms":true,"flaky":true,"message":true,"expected":true,"actual":true,"fails":true,"fails_total":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema149 = {"type":"object","required":["file","status","stale","ts"],"properties":{"file":{"type":"string"},"status":{"$ref":"#/$defs/status"},"stale":{"type":"boolean"},"ts":{"$ref":"#/$defs/time_or_null"}}};
+const schema157 = {"type":"object","required":["file","status","stale","ts"],"properties":{"file":{"type":"string"},"status":{"$ref":"#/$defs/status"},"stale":{"type":"boolean"},"ts":{"$ref":"#/$defs/time_or_null"}}};
 
 function validate64(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -5071,9 +5409,9 @@ return errors === 0;
 }
 validate64.evaluated = {"props":{"file":true,"status":true,"stale":true,"ts":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema152 = {"type":"object","required":["runs","runs_omitted","stats"],"properties":{"runs":{"type":"array","maxItems":100,"items":{"$ref":"#/$defs/history_run"}},"runs_omitted":{"$ref":"#/$defs/count"},"stats":{"$ref":"#/$defs/history_stats"}}};
-const schema153 = {"type":"object","required":["ts","run","kind","scope","verdict","ms","sha","dirty","profile","red","red_more"],"properties":{"ts":{"$ref":"#/$defs/time"},"run":{"type":"string"},"kind":{"enum":["run","ci"]},"scope":{"enum":["full","partial"]},"verdict":{"type":"string"},"ms":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"sha":{"$ref":"#/$defs/text_or_null"},"dirty":{"oneOf":[{"type":"null"},{"type":"boolean"}]},"profile":{"$ref":"#/$defs/text_or_null"},"red":{"type":"array","items":{"type":"string"}},"red_more":{"$ref":"#/$defs/count"},"slowest":{"type":"array","items":{"$ref":"#/$defs/history_slow"}},"skips":{"type":"object","additionalProperties":{"type":"integer","minimum":1}}}};
-const schema158 = {"type":"object","required":["id","ms"],"properties":{"id":{"type":"string"},"ms":{"type":"number","minimum":0}}};
+const schema160 = {"type":"object","required":["runs","runs_omitted","stats"],"properties":{"runs":{"type":"array","maxItems":100,"items":{"$ref":"#/$defs/history_run"}},"runs_omitted":{"$ref":"#/$defs/count"},"stats":{"$ref":"#/$defs/history_stats"}}};
+const schema161 = {"type":"object","required":["ts","run","kind","scope","verdict","ms","sha","dirty","profile","red","red_more"],"properties":{"ts":{"$ref":"#/$defs/time"},"run":{"type":"string"},"kind":{"enum":["run","ci"]},"scope":{"enum":["full","partial"]},"verdict":{"type":"string"},"ms":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"sha":{"$ref":"#/$defs/text_or_null"},"dirty":{"oneOf":[{"type":"null"},{"type":"boolean"}]},"profile":{"$ref":"#/$defs/text_or_null"},"red":{"type":"array","items":{"type":"string"}},"red_more":{"$ref":"#/$defs/count"},"slowest":{"type":"array","items":{"$ref":"#/$defs/history_slow"}},"skips":{"type":"object","additionalProperties":{"type":"integer","minimum":1}}}};
+const schema166 = {"type":"object","required":["id","ms"],"properties":{"id":{"type":"string"},"ms":{"type":"number","minimum":0}}};
 
 function validate68(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -5539,7 +5877,7 @@ return errors === 0;
 }
 validate68.evaluated = {"props":{"ts":true,"run":true,"kind":true,"scope":true,"verdict":true,"ms":true,"sha":true,"dirty":true,"profile":true,"red":true,"red_more":true,"slowest":true,"skips":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema160 = {"type":"object","required":["period_days","n","green","red","previous","ms_median","ms_p90","days","flaky","red_top","red_since"],"properties":{"period_days":{"$ref":"#/$defs/count"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"previous":{"type":"object","required":["n","green","red"],"properties":{"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}}},"ms_median":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"ms_p90":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"days":{"type":"array","items":{"type":"object","required":["day","n","green","red"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}}}},"flaky":{"type":"array","items":{"type":"string"}},"red_top":{"type":"array","items":{"type":"object","required":["id","n"],"properties":{"id":{"type":"string"},"n":{"$ref":"#/$defs/count"}}}},"red_since":{"$ref":"#/$defs/time_or_null"}}};
+const schema168 = {"type":"object","required":["period_days","n","green","red","previous","ms_median","ms_p90","days","flaky","red_top","red_since"],"properties":{"period_days":{"$ref":"#/$defs/count"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"previous":{"type":"object","required":["n","green","red"],"properties":{"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"}}},"ms_median":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"ms_p90":{"oneOf":[{"type":"null"},{"type":"number","minimum":0}]},"days":{"type":"array","items":{"type":"object","required":["day","n","green","red"],"properties":{"day":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"n":{"$ref":"#/$defs/count"},"green":{"$ref":"#/$defs/count"},"red":{"$ref":"#/$defs/count"},"full_n":{"$ref":"#/$defs/count"},"full_green":{"$ref":"#/$defs/count"},"full_red":{"$ref":"#/$defs/count"}}}},"flaky":{"type":"array","items":{"type":"string"}},"red_top":{"type":"array","items":{"type":"object","required":["id","n"],"properties":{"id":{"type":"string"},"n":{"$ref":"#/$defs/count"},"n_full":{"$ref":"#/$defs/count"}}}},"red_since":{"$ref":"#/$defs/time_or_null"}}};
 
 function validate70(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -6016,6 +6354,75 @@ var valid12 = _errs48 === errors;
 else {
 var valid12 = true;
 }
+if(valid12){
+if(data11.full_n !== undefined){
+let data16 = data11.full_n;
+const _errs51 = errors;
+const _errs52 = errors;
+if(!(((typeof data16 == "number") && (!(data16 % 1) && !isNaN(data16))) && (isFinite(data16)))){
+validate70.errors = [{instancePath:instancePath+"/days/" + i0+"/full_n",keyword:"type"}];
+return false;
+}
+if(errors === _errs52){
+if((typeof data16 == "number") && (isFinite(data16))){
+if(data16 < 0 || isNaN(data16)){
+validate70.errors = [{instancePath:instancePath+"/days/" + i0+"/full_n",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid12 = _errs51 === errors;
+}
+else {
+var valid12 = true;
+}
+if(valid12){
+if(data11.full_green !== undefined){
+let data17 = data11.full_green;
+const _errs54 = errors;
+const _errs55 = errors;
+if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
+validate70.errors = [{instancePath:instancePath+"/days/" + i0+"/full_green",keyword:"type"}];
+return false;
+}
+if(errors === _errs55){
+if((typeof data17 == "number") && (isFinite(data17))){
+if(data17 < 0 || isNaN(data17)){
+validate70.errors = [{instancePath:instancePath+"/days/" + i0+"/full_green",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid12 = _errs54 === errors;
+}
+else {
+var valid12 = true;
+}
+if(valid12){
+if(data11.full_red !== undefined){
+let data18 = data11.full_red;
+const _errs57 = errors;
+const _errs58 = errors;
+if(!(((typeof data18 == "number") && (!(data18 % 1) && !isNaN(data18))) && (isFinite(data18)))){
+validate70.errors = [{instancePath:instancePath+"/days/" + i0+"/full_red",keyword:"type"}];
+return false;
+}
+if(errors === _errs58){
+if((typeof data18 == "number") && (isFinite(data18))){
+if(data18 < 0 || isNaN(data18)){
+validate70.errors = [{instancePath:instancePath+"/days/" + i0+"/full_red",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid12 = _errs57 === errors;
+}
+else {
+var valid12 = true;
+}
+}
+}
+}
 }
 }
 }
@@ -6044,20 +6451,20 @@ var valid0 = true;
 }
 if(valid0){
 if(data.flaky !== undefined){
-let data16 = data.flaky;
-const _errs51 = errors;
-if(errors === _errs51){
-if(Array.isArray(data16)){
-var valid16 = true;
-const len1 = data16.length;
+let data19 = data.flaky;
+const _errs60 = errors;
+if(errors === _errs60){
+if(Array.isArray(data19)){
+var valid19 = true;
+const len1 = data19.length;
 for(let i1=0; i1<len1; i1++){
-const _errs53 = errors;
-if(typeof data16[i1] !== "string"){
+const _errs62 = errors;
+if(typeof data19[i1] !== "string"){
 validate70.errors = [{instancePath:instancePath+"/flaky/" + i1,keyword:"type"}];
 return false;
 }
-var valid16 = _errs53 === errors;
-if(!valid16){
+var valid19 = _errs62 === errors;
+if(!valid19){
 break;
 }
 }
@@ -6067,62 +6474,85 @@ validate70.errors = [{instancePath:instancePath+"/flaky",keyword:"type"}];
 return false;
 }
 }
-var valid0 = _errs51 === errors;
+var valid0 = _errs60 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.red_top !== undefined){
-let data18 = data.red_top;
-const _errs55 = errors;
-if(errors === _errs55){
-if(Array.isArray(data18)){
-var valid17 = true;
-const len2 = data18.length;
+let data21 = data.red_top;
+const _errs64 = errors;
+if(errors === _errs64){
+if(Array.isArray(data21)){
+var valid20 = true;
+const len2 = data21.length;
 for(let i2=0; i2<len2; i2++){
-let data19 = data18[i2];
-const _errs57 = errors;
-if(errors === _errs57){
-if(data19 && typeof data19 == "object" && !Array.isArray(data19)){
+let data22 = data21[i2];
+const _errs66 = errors;
+if(errors === _errs66){
+if(data22 && typeof data22 == "object" && !Array.isArray(data22)){
 let missing3;
-if(((data19.id === undefined) && (missing3 = "id")) || ((data19.n === undefined) && (missing3 = "n"))){
+if(((data22.id === undefined) && (missing3 = "id")) || ((data22.n === undefined) && (missing3 = "n"))){
 validate70.errors = [{instancePath:instancePath+"/red_top/" + i2,keyword:"required"}];
 return false;
 }
 else {
-if(data19.id !== undefined){
-const _errs59 = errors;
-if(typeof data19.id !== "string"){
+if(data22.id !== undefined){
+const _errs68 = errors;
+if(typeof data22.id !== "string"){
 validate70.errors = [{instancePath:instancePath+"/red_top/" + i2+"/id",keyword:"type"}];
 return false;
 }
-var valid18 = _errs59 === errors;
+var valid21 = _errs68 === errors;
 }
 else {
-var valid18 = true;
+var valid21 = true;
 }
-if(valid18){
-if(data19.n !== undefined){
-let data21 = data19.n;
-const _errs61 = errors;
-const _errs62 = errors;
-if(!(((typeof data21 == "number") && (!(data21 % 1) && !isNaN(data21))) && (isFinite(data21)))){
+if(valid21){
+if(data22.n !== undefined){
+let data24 = data22.n;
+const _errs70 = errors;
+const _errs71 = errors;
+if(!(((typeof data24 == "number") && (!(data24 % 1) && !isNaN(data24))) && (isFinite(data24)))){
 validate70.errors = [{instancePath:instancePath+"/red_top/" + i2+"/n",keyword:"type"}];
 return false;
 }
-if(errors === _errs62){
-if((typeof data21 == "number") && (isFinite(data21))){
-if(data21 < 0 || isNaN(data21)){
+if(errors === _errs71){
+if((typeof data24 == "number") && (isFinite(data24))){
+if(data24 < 0 || isNaN(data24)){
 validate70.errors = [{instancePath:instancePath+"/red_top/" + i2+"/n",keyword:"minimum"}];
 return false;
 }
 }
 }
-var valid18 = _errs61 === errors;
+var valid21 = _errs70 === errors;
 }
 else {
-var valid18 = true;
+var valid21 = true;
+}
+if(valid21){
+if(data22.n_full !== undefined){
+let data25 = data22.n_full;
+const _errs73 = errors;
+const _errs74 = errors;
+if(!(((typeof data25 == "number") && (!(data25 % 1) && !isNaN(data25))) && (isFinite(data25)))){
+validate70.errors = [{instancePath:instancePath+"/red_top/" + i2+"/n_full",keyword:"type"}];
+return false;
+}
+if(errors === _errs74){
+if((typeof data25 == "number") && (isFinite(data25))){
+if(data25 < 0 || isNaN(data25)){
+validate70.errors = [{instancePath:instancePath+"/red_top/" + i2+"/n_full",keyword:"minimum"}];
+return false;
+}
+}
+}
+var valid21 = _errs73 === errors;
+}
+else {
+var valid21 = true;
+}
 }
 }
 }
@@ -6132,8 +6562,8 @@ validate70.errors = [{instancePath:instancePath+"/red_top/" + i2,keyword:"type"}
 return false;
 }
 }
-var valid17 = _errs57 === errors;
-if(!valid17){
+var valid20 = _errs66 === errors;
+if(!valid20){
 break;
 }
 }
@@ -6143,19 +6573,19 @@ validate70.errors = [{instancePath:instancePath+"/red_top",keyword:"type"}];
 return false;
 }
 }
-var valid0 = _errs55 === errors;
+var valid0 = _errs64 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.red_since !== undefined){
-const _errs64 = errors;
+const _errs76 = errors;
 if(!(validate26(data.red_since, {instancePath:instancePath+"/red_since",parentData:data,parentDataProperty:"red_since",rootData,dynamicAnchors}))){
 vErrors = vErrors === null ? validate26.errors : vErrors.concat(validate26.errors);
 errors = vErrors.length;
 }
-var valid0 = _errs64 === errors;
+var valid0 = _errs76 === errors;
 }
 else {
 var valid0 = true;
@@ -6284,8 +6714,8 @@ return errors === 0;
 }
 validate67.evaluated = {"props":{"runs":true,"runs_omitted":true,"stats":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema172 = {"type":"object","required":["fps","omitted"],"properties":{"fps":{"type":"array","items":{"$ref":"#/$defs/fp"}},"omitted":{"$ref":"#/$defs/count"}}};
-const schema173 = {"type":"string","pattern":"^[0-9a-f]{16}$"};
+const schema184 = {"type":"object","required":["fps","omitted"],"properties":{"fps":{"type":"array","items":{"$ref":"#/$defs/fp"}},"omitted":{"$ref":"#/$defs/count"}}};
+const schema185 = {"type":"string","pattern":"^[0-9a-f]{16}$"};
 const pattern26 = new RegExp("^[0-9a-f]{16}$", "u");
 
 function validate75(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
@@ -7022,6 +7452,7 @@ props2.backfilled = true;
 props2.kinds = true;
 props2.days = true;
 props2.cache = true;
+props2.steps = true;
 props2.pushes = true;
 props2.runs_per_push = true;
 }
@@ -7212,8 +7643,8 @@ return errors === 0;
 }
 validate58.evaluated = {"dynamicProps":true,"dynamicItems":false};
 
-const schema176 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"manifest"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"files":{"type":"array","items":{"$ref":"#/$defs/file"}}}};
-const schema184 = {"type":"object","required":["path","sha256","bytes"],"properties":{"path":{"type":"string","pattern":"^(fleet|links|repos/[A-Za-z0-9_.-]+|findings/[0-9a-f]{16})\\.json$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bytes":{"$ref":"#/$defs/count"}}};
+const schema188 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"manifest"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"files":{"type":"array","items":{"$ref":"#/$defs/file"}}}};
+const schema196 = {"type":"object","required":["path","sha256","bytes"],"properties":{"path":{"type":"string","pattern":"^(fleet|links|repos/[A-Za-z0-9_.-]+|findings/[0-9a-f]{16})\\.json$"},"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bytes":{"$ref":"#/$defs/count"}}};
 const pattern31 = new RegExp("^(fleet|links|repos/[A-Za-z0-9_.-]+|findings/[0-9a-f]{16})\\.json$", "u");
 const pattern32 = new RegExp("^[0-9a-f]{64}$", "u");
 
@@ -7597,7 +8028,7 @@ return errors === 0;
 }
 validate79.evaluated = {"props":{"schema":true,"plugin":true,"kind":true,"form":true,"generated_at":true,"engine":true,"rev":true,"digest":true,"capabilities":true,"files":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema186 = {"type":"object","required":["schema","plugin","kind","generated_at","engine","schemas","capabilities"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"hello"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"schemas":{"type":"array","minItems":1,"items":{"type":"integer","minimum":1}},"capabilities":{"$ref":"#/$defs/capabilities"}}};
+const schema198 = {"type":"object","required":["schema","plugin","kind","generated_at","engine","schemas","capabilities"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"hello"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"schemas":{"type":"array","minItems":1,"items":{"type":"integer","minimum":1}},"capabilities":{"$ref":"#/$defs/capabilities"}}};
 
 function validate83(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -7839,7 +8270,7 @@ return errors === 0;
 }
 validate83.evaluated = {"props":{"schema":true,"plugin":true,"kind":true,"generated_at":true,"engine":true,"schemas":true,"capabilities":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema192 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","findings"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"findings"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"findings":{"type":"array","items":{"type":"object","required":["schema","fp","kind"],"properties":{"schema":{"const":"testing-finding/1"},"fp":{"type":"string"},"kind":{"type":"string"}}}}}};
+const schema204 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","findings"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"findings"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"findings":{"type":"array","items":{"type":"object","required":["schema","fp","kind"],"properties":{"schema":{"const":"testing-finding/1"},"fp":{"type":"string"},"kind":{"type":"string"}}}}}};
 
 function validate85(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -8197,7 +8628,7 @@ return errors === 0;
 }
 validate85.evaluated = {"props":{"schema":true,"plugin":true,"kind":true,"form":true,"generated_at":true,"engine":true,"rev":true,"digest":true,"capabilities":true,"repo":true,"findings":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema201 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"cases"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"files":{"type":"array","items":{"type":"object","required":["file","state"],"properties":{"file":{"type":"string","minLength":1},"state":{"enum":["modified","new","deleted"]}}}},"results":{"type":"array","items":{"type":"object","required":["file","id","status","ts","duration_ms"],"properties":{"file":{"type":"string","minLength":1},"id":{"type":"string","minLength":1},"status":{"enum":["pass","fail","skip"]},"ts":{"$ref":"#/$defs/time"},"message":{"type":"string"},"duration_ms":{"type":"integer","minimum":0}}}}}};
+const schema213 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","repo","files"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"cases"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"repo":{"$ref":"#/$defs/key"},"files":{"type":"array","items":{"type":"object","required":["file","state"],"properties":{"file":{"type":"string","minLength":1},"state":{"enum":["modified","new","deleted"]}}}},"results":{"type":"array","items":{"type":"object","required":["file","id","status","ts","duration_ms"],"properties":{"file":{"type":"string","minLength":1},"id":{"type":"string","minLength":1},"status":{"enum":["pass","fail","skip"]},"ts":{"$ref":"#/$defs/time"},"message":{"type":"string"},"duration_ms":{"type":"integer","minimum":0}}}},"features":{"type":"array","items":{"type":"object","required":["id","title"],"properties":{"id":{"type":"string","minLength":1},"title":{"type":"string"}}}}}};
 
 function validate87(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -8686,6 +9117,82 @@ var valid0 = _errs40 === errors;
 else {
 var valid0 = true;
 }
+if(valid0){
+if(data.features !== undefined){
+let data26 = data.features;
+const _errs56 = errors;
+if(errors === _errs56){
+if(Array.isArray(data26)){
+var valid16 = true;
+const len3 = data26.length;
+for(let i3=0; i3<len3; i3++){
+let data27 = data26[i3];
+const _errs58 = errors;
+if(errors === _errs58){
+if(data27 && typeof data27 == "object" && !Array.isArray(data27)){
+let missing4;
+if(((data27.id === undefined) && (missing4 = "id")) || ((data27.title === undefined) && (missing4 = "title"))){
+validate87.errors = [{instancePath:instancePath+"/features/" + i3,keyword:"required"}];
+return false;
+}
+else {
+if(data27.id !== undefined){
+let data28 = data27.id;
+const _errs60 = errors;
+if(errors === _errs60){
+if(typeof data28 === "string"){
+if(data28.length < 1){
+validate87.errors = [{instancePath:instancePath+"/features/" + i3+"/id",keyword:"minLength"}];
+return false;
+}
+}
+else {
+validate87.errors = [{instancePath:instancePath+"/features/" + i3+"/id",keyword:"type"}];
+return false;
+}
+}
+var valid17 = _errs60 === errors;
+}
+else {
+var valid17 = true;
+}
+if(valid17){
+if(data27.title !== undefined){
+const _errs62 = errors;
+if(typeof data27.title !== "string"){
+validate87.errors = [{instancePath:instancePath+"/features/" + i3+"/title",keyword:"type"}];
+return false;
+}
+var valid17 = _errs62 === errors;
+}
+else {
+var valid17 = true;
+}
+}
+}
+}
+else {
+validate87.errors = [{instancePath:instancePath+"/features/" + i3,keyword:"type"}];
+return false;
+}
+}
+var valid16 = _errs58 === errors;
+if(!valid16){
+break;
+}
+}
+}
+else {
+validate87.errors = [{instancePath:instancePath+"/features",keyword:"type"}];
+return false;
+}
+}
+var valid0 = _errs56 === errors;
+}
+else {
+var valid0 = true;
+}
+}
 }
 }
 }
@@ -8707,9 +9214,9 @@ return false;
 validate87.errors = vErrors;
 return errors === 0;
 }
-validate87.evaluated = {"props":{"schema":true,"plugin":true,"kind":true,"form":true,"generated_at":true,"engine":true,"rev":true,"digest":true,"capabilities":true,"repo":true,"files":true,"results":true},"dynamicProps":false,"dynamicItems":false};
+validate87.evaluated = {"props":{"schema":true,"plugin":true,"kind":true,"form":true,"generated_at":true,"engine":true,"rev":true,"digest":true,"capabilities":true,"repo":true,"files":true,"results":true,"features":true},"dynamicProps":false,"dynamicItems":false};
 
-const schema211 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","answer","links"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"links"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"answer":{"enum":["vault","not_asked","nothing","no_vault","timeout","failed"]},"links":{"type":"array","items":{"type":"object","required":["fp","tasks","private"],"properties":{"fp":{"$ref":"#/$defs/fp"},"tasks":{"type":"array","items":{"type":"object","required":["id","status","location"],"properties":{"id":{"type":"string","pattern":"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},"status":{"type":"string","pattern":"^[a-z_-]+$"},"location":{"enum":["open","done"]}}}},"private":{"$ref":"#/$defs/count"}}}}}};
+const schema223 = {"type":"object","required":["schema","plugin","kind","form","generated_at","engine","rev","digest","capabilities","answer","links"],"properties":{"schema":{"$ref":"#/$defs/schema"},"plugin":{"$ref":"#/$defs/plugin"},"kind":{"const":"links"},"form":{"const":"export"},"generated_at":{"$ref":"#/$defs/time"},"engine":{"$ref":"#/$defs/engine"},"rev":{"$ref":"#/$defs/rev"},"digest":{"$ref":"#/$defs/digest"},"capabilities":{"$ref":"#/$defs/capabilities"},"answer":{"enum":["vault","not_asked","nothing","no_vault","timeout","failed"]},"links":{"type":"array","items":{"type":"object","required":["fp","tasks","private"],"properties":{"fp":{"$ref":"#/$defs/fp"},"tasks":{"type":"array","items":{"type":"object","required":["id","status","location"],"properties":{"id":{"type":"string","pattern":"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},"status":{"type":"string","pattern":"^[a-z_-]+$"},"location":{"enum":["open","done"]}}}},"private":{"$ref":"#/$defs/count"}}}}}};
 const pattern51 = new RegExp("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "u");
 const pattern52 = new RegExp("^[a-z_-]+$", "u");
 
@@ -9331,6 +9838,7 @@ props0.capabilities = true;
 props0.repo = true;
 props0.files = true;
 props0.results = true;
+props0.features = true;
 }
 }
 const _errs7 = errors;

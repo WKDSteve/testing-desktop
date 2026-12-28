@@ -208,7 +208,7 @@ describe('the log of the runs', () => {
       quickShare: 0,
       perPush: 5,
       pushes: 1,
-      hitRate: 80,
+      hitRate: 75,
     });
   });
 

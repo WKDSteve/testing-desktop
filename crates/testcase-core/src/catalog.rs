@@ -180,7 +180,7 @@ mod tests {
     fn the_catalog_of_testing_nvim_reads() {
         let c = Catalog::pinned();
         let fill = c.steps.iter().find(|s| s.action == "fill").unwrap();
-        assert_eq!(fill.fields, ["fill", "value", "note"]);
+        assert_eq!(fill.fields, ["fill", "value", "model", "note"]);
         assert!(fill.field("value").unwrap().required);
         assert!(c.actions().contains(&"keys"));
         assert_eq!(c.engines, ["rpc", "pty", "browser", "webview", "desktop"]);

@@ -13,7 +13,7 @@
   "cases": [],
   "cases_omitted": 0,
   "cases_red": 0,
-  "digest": "sha256:507352e95d732183",
+  "digest": "sha256:1c1a6479ba4b547a",
   "engine": {
     "git": "fixture",
     "nvim": "0.0.0",
@@ -51,6 +51,14 @@
   "metrics": {
     "backfilled": 0,
     "cache": {
+      "by_kind": [
+        {
+          "cached": 5,
+          "kind": "suite",
+          "ran": 15,
+          "selected": 20
+        }
+      ],
       "cached": 5,
       "hit_rate": 25,
       "ran": 15,
@@ -59,10 +67,15 @@
     "days": [
       {
         "day": "2026-10-30",
+        "flaky": 0,
         "green": 1,
+        "known_red": 0,
         "minutes": 2,
+        "new_red": 0,
         "red": 0,
-        "runs": 1
+        "runs": 1,
+        "wait_minutes": 0,
+        "waited": 0
       }
     ],
     "first": "2026-10-30T08:00:00Z",
@@ -86,7 +99,8 @@
     "minutes": 2,
     "pushes": 0,
     "runs": 1,
-    "runs_per_push": null
+    "runs_per_push": null,
+    "steps": []
   },
   "notes": [],
   "plugin": "testing.nvim",

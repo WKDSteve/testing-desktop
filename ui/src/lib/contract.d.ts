@@ -264,16 +264,47 @@ export interface Metrics {
     minutes: number;
     green?: Count;
     red?: Count;
+    /**
+     * Minutes the runs of the day waited in the queue of heavy runs.
+     */
+    wait_minutes?: number;
+    waited?: Count;
+    /**
+     * Runs of the day with a verdict red or regression, without the narrow runs (suite-partial).
+     */
+    new_red?: number;
+    /**
+     * The same for known-red.
+     */
+    known_red?: number;
+    /**
+     * The same for flaky.
+     */
+    flaky?: number;
   }[];
   /**
-   * The spec files of the suite runs (suite, suite-partial): selected, taken from the cache, run. hit_rate in percent, null without a selected file.
+   * The spec files of the whole runs (suite, and the suite step of ci, ci-commit, ci-commit-quick): selected, taken from the cache, run. hit_rate in percent, null without a selected file. by_kind: the same per kind of run, also suite-partial, which the sums leave out.
    */
   cache: {
     selected: Count;
     cached: Count;
     ran: Count;
     hit_rate: null | number;
+    by_kind?: {
+      kind: "suite" | "suite-partial" | "ci" | "ci-commit" | "ci-commit-quick";
+      selected: Count;
+      cached: Count;
+      ran: Count;
+    }[];
   };
+  /**
+   * Machine minutes per step of the checks (lines of ci, ci-commit, ci-commit-quick that name their steps), sorted by step. At most 20 steps, those that cost the most; the rest, and a step name that is no short word, is other.
+   */
+  steps?: {
+    step: string;
+    minutes: number;
+    runs: Count;
+  }[];
   /**
    * Pushes of main since the day of the first run (the reflog of origin/main of this checkout); null: not known.
    */
@@ -463,11 +494,21 @@ export interface HistoryStats {
     n: Count;
     green: Count;
     red: Count;
+    /**
+     * The whole runs of the suite among them (kind run, scope full).
+     */
+    full_n?: number;
+    full_green?: Count;
+    full_red?: Count;
   }[];
   flaky: string[];
   red_top: {
     id: string;
     n: Count;
+    /**
+     * How many of the n were whole runs of the suite.
+     */
+    n_full?: number;
   }[];
   red_since: TimeOrNull;
 }
@@ -593,6 +634,16 @@ export interface CasesDoc {
      * How long the run of the case took, in milliseconds.
      */
     duration_ms: number;
+  }[];
+  /**
+   * The functionalities a case can name in its field `feature`: the catalog `TESTS/sheets/features.lua` in its order. Missing when the repository has none, when it does not load, or in documents of an engine that does not say it.
+   */
+  features?: {
+    id: string;
+    /**
+     * What the functionality is, one line; redacted as every free text of the export form.
+     */
+    title: string;
   }[];
 }
 /**

@@ -1,13 +1,15 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   // Targets of the open module from a scan: the accessibility tree of a page or a window (`testing-scan/1`), scanned by
-  // the engine through the hub (an app of `.testing.lua`, an address) or read from a file the engine wrote. A person
+  // the engine through the hub (an app of `.testing.lua`, an address, for the engine desktop also a window that is open
+  // already, in which the person can point at an element) or read from a file the engine wrote. A person
   // filters the tree, picks elements and names them; the picked ones join the draft's targets, which the core checks
   // and Save writes, as a target typed by hand.
   import type { Editor } from '../lib/editor.svelte';
   import type { Key } from '../lib/i18n';
   import { shown as visible } from '../lib/model';
   import { messageOf } from '../lib/reader.svelte';
-  import { pickable, pickProblems, scanFrom, shownElements, suggestName, withPicked, type Scan, type ScanElement } from '../lib/scan';
+  import { pickable, pickProblems, scanFrom, shownElements, suggestName, windowsFrom, withPicked, type RunningWindow, type Scan, type ScanElement } from '../lib/scan';
   import { targetsOf } from '../lib/steps';
 
   let { editor, t }: { editor: Editor; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
@@ -23,8 +25,13 @@
   let app = $state('');
   let open = $state('');
   let scanning = $state(false);
+  // the windows of the running programs, once asked for, and the id of the chosen one
+  let windows = $state<RunningWindow[] | null>(null);
+  let chosen = $state('');
+  let list = $state<HTMLUListElement>();
   // the web page has no engine: there a scan is only a file
   const canScan = $derived(typeof editor.source.caseScan === 'function');
+  const canWindows = $derived(typeof editor.source.caseWindows === 'function' && typeof editor.source.caseScanWindow === 'function');
 
   const engine = $derived(typeof editor.draft?.['engine'] === 'string' ? editor.draft['engine'] : '');
   // The scan reads with the engine of the module, so its targets find the elements in a run of that engine; desktop and
@@ -52,23 +59,66 @@
     take(await file.text());
   }
 
-  async function scanNow(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    if (!editor.source.caseScan || scanning) return;
+  /** One question to the engine at a time; `saying` stands while it runs. */
+  async function ask(saying: string, run: () => Promise<void>): Promise<void> {
+    if (scanning) return;
     scanning = true;
-    said = t('editor.scan.scanning');
+    problem = null;
+    said = saying;
     try {
-      const answer = await editor.source.caseScan(editor.key, app.trim() || null, ofWindow ? null : open.trim() || null, scanEngine);
-      const doc = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['scan'] : null;
-      take(JSON.stringify(doc ?? null));
-      said = scan ? t('editor.scan.scanned', { n: scan.elements.length }) : '';
+      await run();
     } catch (error) {
-      scan = null;
       problem = messageOf(error);
       said = '';
     } finally {
       scanning = false;
     }
+  }
+
+  function takeAnswer(answer: unknown): void {
+    const doc = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['scan'] : null;
+    take(JSON.stringify(doc ?? null));
+    said = scan ? t('editor.scan.scanned', { n: scan.elements.length }) : '';
+  }
+
+  function scanNow(event: SubmitEvent): void {
+    event.preventDefault();
+    void ask(t('editor.scan.scanning'), async () => {
+      scan = null;
+      takeAnswer(await editor.source.caseScan?.(editor.key, app.trim() || null, ofWindow ? null : open.trim() || null, scanEngine));
+    });
+  }
+
+  function listWindows(): void {
+    void ask(t('editor.scan.listing'), async () => {
+      const got = windowsFrom(await editor.source.caseWindows?.(editor.key));
+      windows = got;
+      if (!got.some((w) => w.id === chosen && !w.minimized)) chosen = '';
+      said = t('editor.scan.listed', { n: got.length });
+    });
+  }
+
+  function scanWindow(pick: boolean): void {
+    if (chosen === '') return;
+    void ask(t(pick ? 'editor.scan.pointing' : 'editor.scan.reading'), async () => {
+      scan = null;
+      takeAnswer(await editor.source.caseScanWindow?.(editor.key, chosen, pick));
+      if (pick && scan) await showPicked(scan);
+    });
+  }
+
+  /** The element the person pointed at: chosen when a target finds it alone, and in view. */
+  async function showPicked(of: Scan): Promise<void> {
+    const e = of.picked === null ? undefined : of.elements[of.picked];
+    if (!e) {
+      said = t(of.pickEnd === 'timeout' ? 'editor.scan.point_timeout' : 'editor.scan.point_left', { n: of.elements.length });
+      return;
+    }
+    filter = '';
+    if (pickable(e)) toggle(e, true);
+    said = t(pickable(e) ? 'editor.scan.pointed' : 'editor.scan.pointed_not', { element: visible(elementText(e)) ?? '' });
+    await tick();
+    list?.querySelector('[data-pointed]')?.scrollIntoView({ block: 'nearest' });
   }
 
   function toggle(e: ScanElement, on: boolean): void {
@@ -117,6 +167,40 @@
         <button type="submit" disabled={scanning || (app.trim() === '' && (ofWindow || open.trim() === ''))}>{t('editor.scan.run')}</button>
       </fieldset>
     </form>
+    {#if scanEngine === 'desktop' && canWindows}
+      <fieldset>
+        <legend>{t('editor.scan.open_window')}</legend>
+        <p class="muted">{t('editor.scan.open_window_about')}</p>
+        <button type="button" disabled={scanning} data-hint={t('hint.form.editor.scan_list')} onclick={listWindows}>{t('editor.scan.list')}</button>
+        {#if windows?.length === 0}<p class="muted">{t('editor.scan.no_windows')}</p>{/if}
+        {#if windows && windows.length > 0}
+          <ul>
+            {#each windows as w, i (w.id)}
+              <li>
+                <span class="pick" data-hint={t('hint.form.editor.scan_choose')}>
+                  <input
+                    type="radio"
+                    name="{id}-window"
+                    id="{id}-v{i}"
+                    value={w.id}
+                    bind:group={chosen}
+                    disabled={w.minimized}
+                    aria-describedby={w.minimized ? `${id}-p${i} ${id}-m${i}` : `${id}-p${i}`}
+                  />
+                  <label for="{id}-v{i}" translate="no">{visible(w.title)}</label>
+                </span>
+                <span class="muted" id="{id}-p{i}" translate="no">{visible(w.program)}</span>
+                {#if w.minimized}<span class="muted" id="{id}-m{i}">{t('editor.scan.minimized')}</span>{/if}
+              </li>
+            {/each}
+          </ul>
+          <div class="acts">
+            <button type="button" disabled={scanning || chosen === ''} data-hint={t('hint.form.editor.scan_window')} onclick={() => scanWindow(false)}>{t('editor.scan.read_window')}</button>
+            <button type="button" disabled={scanning || chosen === ''} data-hint={t('hint.form.editor.scan_point')} onclick={() => scanWindow(true)}>{t('editor.scan.point')}</button>
+          </div>
+        {/if}
+      </fieldset>
+    {/if}
   {/if}
   <label data-hint={t('hint.form.editor.scan_file')}>
     {t('editor.scan.file')}
@@ -141,11 +225,11 @@
       <fieldset>
         <legend id="{id}-legend">{t('editor.scan.elements', { n: shownList.length, of: scan.elements.length })}</legend>
         {#if shownList.length === 0}<p class="muted">{t('editor.scan.none')}</p>{/if}
-        <ul>
+        <ul bind:this={list}>
           {#each shownList as e (e.index)}
             {@const picked = e.index in picks}
             {@const bad = problems.get(e.index)}
-            <li style:--depth={e.depth}>
+            <li style:--depth={e.depth} data-pointed={scan.picked === e.index ? '' : undefined}>
               <span class="pick" data-hint={t('hint.form.editor.scan_pick')}>
                 <input
                   type="checkbox"
@@ -157,6 +241,7 @@
                 />
                 <label for="{id}-e{e.index}"><span class="role" translate="no">{e.role}</span> <span translate="no">{visible(label(e))}</span></label>
               </span>
+              {#if scan.picked === e.index}<span class="pointed">{t('editor.scan.pointed_here')}</span>{/if}
               {#if e.target !== null}<code translate="no">{visible(targetText(e.target))}</code>{/if}
               {#if !pickable(e)}
                 <span class="muted" id="{id}-w{e.index}">{e.target === null ? t('editor.scan.no_target') : t('editor.scan.matches', { n: e.matches })}</span>
@@ -202,7 +287,7 @@
     gap: 0.2rem;
     margin: 0.4rem 0;
   }
-  input:not([type='checkbox']) {
+  input:not([type='checkbox'], [type='radio']) {
     font: inherit;
     color: var(--text);
     background: var(--bg);
@@ -238,6 +323,18 @@
     padding-block: 0.15rem;
     padding-inline-start: calc(var(--depth, 0) * 1.1rem);
     border-bottom: 1px solid var(--line);
+  }
+  [data-pointed] {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .pointed {
+    font-weight: 600;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
   .pick {
     display: inline-flex;

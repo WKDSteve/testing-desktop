@@ -25,6 +25,9 @@ export interface CasesSource {
   caseSheet?(key: string, file: string, digest: string): Promise<unknown>;
   /** A scan of a page or a window by the engine (`testing-scan/1`); a source without an engine (the web page) has none. */
   caseScan?(key: string, app: string | null, open: string | null, engine: string | null): Promise<unknown>;
+  /** The windows of the running programs, and a scan of one of them (`pick`: the person points at an element). */
+  caseWindows?(key: string): Promise<unknown>;
+  caseScanWindow?(key: string, window: string, pick: boolean): Promise<unknown>;
 }
 
 /** What went wrong with the last change, in words of the page (`i18n` keys `editor.error.*`) and the hub's message. */

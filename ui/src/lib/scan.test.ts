@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ELEMENTS, pickable, pickProblems, scanFrom, shownElements, suggestName, withPicked, type Scan, type ScanElement } from './scan';
+import { MAX_ELEMENTS, pickable, pickProblems, scanFrom, shownElements, suggestName, windowsFrom, withPicked, type Scan, type ScanElement } from './scan';
 
 const el = (id: number, parent: number | null, depth: number, more: Record<string, unknown>) => ({
   id,
@@ -54,6 +54,25 @@ describe('a scan', () => {
     expect(scan.elements[4]).toMatchObject({ name: '', text: 'More', unique: false, matches: 2 });
     // the app of a window, where there is no address
     expect(read({ ...DOC, url: null, app: 'demo-hub' }).source).toBe('demo-hub');
+  });
+
+  it('names the element the person pointed at, and how the pointing ended', () => {
+    expect(read(DOC)).toMatchObject({ picked: null, pickEnd: null });
+    expect(read({ ...DOC, picked: 4, pick_end: 'taken' })).toMatchObject({ picked: 3, pickEnd: 'taken' });
+    expect(read({ ...DOC, picked: null, pick_end: 'timeout' })).toMatchObject({ picked: null, pickEnd: 'timeout' });
+    // an element the tree has not, an end nobody knows
+    expect(read({ ...DOC, picked: 99, pick_end: 'lost' })).toMatchObject({ picked: null, pickEnd: null });
+  });
+
+  it('reads the windows of the running programs, and leaves out what is none', () => {
+    const front = { id: '7:42', title: 'Notes', program: 'notes.exe', minimized: false };
+    const down = { id: '7:43', title: 'Mail', program: 'mail.exe', minimized: true };
+    expect(windowsFrom({ windows: [front, down] })).toEqual([front, down]);
+    expect(windowsFrom({ windows: [front, { ...down, id: '7:42' }, { id: 8, title: 'x' }, null, { id: '8:1', title: 'Bare' }] })).toEqual([
+      front,
+      { id: '8:1', title: 'Bare', program: '', minimized: false },
+    ]);
+    for (const none of [null, {}, { windows: 'x' }]) expect(windowsFrom(none)).toEqual([]);
   });
 
   it('says why a file is none', () => {

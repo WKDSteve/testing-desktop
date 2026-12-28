@@ -51,6 +51,33 @@ export interface Scan {
   elements: ScanElement[];
   /** What the engine says went wrong in parts of the scan (the scan itself is there). */
   problems: string[];
+  /** The place (`index`) of the element the person pointed at in the window, or `null`. */
+  picked: number | null;
+  /** How the pointing ended: an element taken, left with a right click, the time was over; `null` without pointing. */
+  pickEnd: 'taken' | 'left' | 'timeout' | null;
+}
+
+/** A window of a running program (`testing-windows/1`, `cases/windows` of the hub). */
+export interface RunningWindow {
+  /** What the scan takes; good as long as the window is open. */
+  id: string;
+  title: string;
+  /** The file name of the program, or empty. */
+  program: string;
+  /** It cannot be read until it is shown again. */
+  minimized: boolean;
+}
+
+/** The windows in an answer of the hub, in its order (the front one first); an entry that is none is left out. */
+export function windowsFrom(answer: unknown): RunningWindow[] {
+  const list = isObject(answer) ? answer['windows'] : null;
+  if (!Array.isArray(list)) return [];
+  const ids = new Set<string>();
+  return list.flatMap((w): RunningWindow[] => {
+    if (!isObject(w) || typeof w['id'] !== 'string' || typeof w['title'] !== 'string' || ids.has(w['id'])) return [];
+    ids.add(w['id']);
+    return [{ id: w['id'], title: w['title'], program: typeof w['program'] === 'string' ? w['program'] : '', minimized: w['minimized'] === true }];
+  });
 }
 
 /** A scan, or why a document is none (an English sentence for the page to show as it is). */
@@ -91,6 +118,7 @@ export function scanFrom(text: string): ScanRead {
   // the ids of the ancestors of the next element, by depth
   const path: unknown[] = [];
   const ids = new Set<unknown>();
+  let picked: number | null = null;
   for (const [index, e] of list.entries()) {
     const bad = { problem: `Element ${index + 1} of the scan is no element of a tree.` };
     if (!isObject(e)) return bad;
@@ -101,6 +129,7 @@ export function scanFrom(text: string): ScanRead {
     if ((typeof id !== 'number' && typeof id !== 'string') || ids.has(id)) return bad;
     if ((depth === 0 ? null : path[depth - 1]) !== (parent ?? null)) return bad;
     ids.add(id);
+    if (doc['picked'] === id) picked = index;
     path.length = depth;
     path.push(id);
     const text = (k: string): string | null => (typeof e[k] === 'string' ? (e[k] as string) : null);
@@ -122,7 +151,9 @@ export function scanFrom(text: string): ScanRead {
   const problems = Array.isArray(doc['problems']) ? doc['problems'].map(problemOf).filter((p) => p !== null) : [];
   const url = typeof doc['url'] === 'string' ? doc['url'] : '';
   const app = typeof doc['app'] === 'string' ? doc['app'] : '';
-  return { scan: { engine, source: url || app, elements, problems } };
+  const end = doc['pick_end'];
+  const pickEnd = end === 'taken' || end === 'left' || end === 'timeout' ? end : null;
+  return { scan: { engine, source: url || app, elements, problems, picked, pickEnd } };
 }
 
 /** Can the element be picked: a target that finds it alone. */

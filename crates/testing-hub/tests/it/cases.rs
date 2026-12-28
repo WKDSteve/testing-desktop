@@ -804,6 +804,14 @@ async fn a_scan_takes_an_app_or_an_address_and_nothing_else_and_needs_an_engine(
         json!({ "key": KEY, "engine": "desktop" }),
         json!({ "key": KEY, "open": "http://localhost/", "engine": "desktop" }),
         json!({ "key": KEY, "app": "demo", "open": "${link}settings", "engine": "webview" }),
+        // a running window stands alone, and its id is one
+        json!({ "key": KEY, "window": "7:42", "app": "demo" }),
+        json!({ "key": KEY, "window": "7:42", "engine": "desktop" }),
+        json!({ "key": KEY, "window": "--trust" }),
+        json!({ "key": KEY, "window": 7 }),
+        json!({ "key": KEY, "window": "7:42", "pick": "yes" }),
+        json!({ "key": KEY, "pick": true }),
+        json!({ "key": KEY, "app": "demo", "pick": true }),
     ] {
         let r = hub.send("cases/scan", body.clone()).await;
         assert_eq!(r.status, 400, "{body}: {r:?}");
@@ -816,9 +824,22 @@ async fn a_scan_takes_an_app_or_an_address_and_nothing_else_and_needs_an_engine(
         json!({ "key": KEY, "open": "http://localhost:5173/", "engine": "browser" }),
         json!({ "key": KEY, "app": "demo", "engine": "desktop" }),
         json!({ "key": KEY, "app": "demo", "engine": "webview" }),
+        json!({ "key": KEY, "window": "7:42" }),
+        json!({ "key": KEY, "window": "7:42", "pick": true }),
     ] {
         let r = hub.send("cases/scan", body.clone()).await;
         assert_eq!(r.status, 503, "{body}: {r:?}");
         assert_eq!(r.json()["error"]["code"], "unavailable", "{r:?}");
     }
+    let list = route("cases/windows");
+    for (query, status) in [
+        ("", 400),
+        ("?key=../alpha", 400),
+        ("?key=beta.nvim&all=1", 400),
+    ] {
+        let r = hub.get(&format!("{list}{query}")).await;
+        assert_eq!(r.status, status, "{query}: {r:?}");
+    }
+    let r = hub.get(&format!("{list}?key={KEY}")).await;
+    assert_eq!(r.status, 503, "{r:?}");
 }

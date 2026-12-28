@@ -40,7 +40,7 @@ use testcase_core::check::{self, Kind, Problem, MAX_BYTES};
 use testcase_core::{canonical, edit, Catalog};
 
 use crate::engine::{Ask, Calls};
-use crate::launch::{ScanError, ScanOf, SheetError};
+use crate::launch::{ScanError, ScanOf, SheetError, WindowOf};
 use crate::routes::Shared;
 use crate::stepping::root_of;
 
@@ -680,7 +680,9 @@ pub(crate) async fn catalog(RawQuery(query): RawQuery) -> Response {
 /// window as the engine reads it (`testing sheets scan`, `testing-scan/1`), for the targets of a module. `app` is an
 /// app of the repository's `.testing.lua` (started as a sheet starts it), `open` an `http(s)://` address or, with an
 /// app, a page of its link (`${link}settings`); `engine` is `browser`, `desktop` or `webview` (the last two read the
-/// window of an app: an app and no address). Nothing is written.
+/// window of an app: an app and no address). Or `{ "key", "window", "pick"? }`: a window of a running program
+/// (`cases/windows` lists them), as it is; `pick`: the person points at an element of it, which is `picked` in the scan.
+/// Nothing is written.
 pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
     let bad = |why: &str| error_body(StatusCode::BAD_REQUEST, "bad_body", why);
     if body.len() > MAX_BODY {
@@ -695,7 +697,7 @@ pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response
     };
     if let Some(other) = map
         .keys()
-        .find(|k| !["key", "app", "open", "engine"].contains(&k.as_str()))
+        .find(|k| !["key", "app", "open", "engine", "window", "pick"].contains(&k.as_str()))
     {
         return bad(&format!("unknown field {other}"));
     }
@@ -709,6 +711,33 @@ pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response
     };
     let text = |k: &str| map.get(k).and_then(Value::as_str);
     let plain = |k: &str| map.get(k).is_none_or(|v| v.is_string());
+    if map.contains_key("window") || map.contains_key("pick") {
+        let alone = !["app", "open", "engine"]
+            .iter()
+            .any(|k| map.contains_key(*k));
+        let pick = match map.get("pick") {
+            None => Some(false),
+            Some(v) => v.as_bool(),
+        };
+        let Some(of) = text("window")
+            .zip(pick)
+            .filter(|_| alone)
+            .and_then(|(id, pick)| WindowOf::checked(id, pick))
+        else {
+            return bad(
+                "window is an id of cases/windows, pick true or false; they stand alone, without app, open and engine",
+            );
+        };
+        let root = match root_of(&st, &key).await {
+            Ok(root) => root,
+            Err(r) => return *r,
+        };
+        let launch = Arc::clone(&st.rt().launch);
+        return match launch.scan_window(&root, &of).await {
+            Ok(doc) => scanned(&key, &doc),
+            Err(why) => not_scanned(why),
+        };
+    }
     let Some(of) = (plain("app") && plain("open") && plain("engine"))
         .then(|| ScanOf::checked(text("app"), text("open"), text("engine")))
         .flatten()
@@ -724,31 +753,64 @@ pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response
     };
     let launch = Arc::clone(&st.rt().launch);
     match launch.scan(&root, &of).await {
+        Ok(doc) => scanned(&key, &doc),
+        Err(why) => not_scanned(why),
+    }
+}
+
+/// `GET /api/testing/cases/windows?key=<key>`: the windows of the running programs that `cases/scan` can read
+/// (`testing sheets scan --windows`, `testing-windows/1`), the front one first. For the PC only: their titles say what
+/// the person works on.
+pub(crate) async fn windows(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let (key, _) = match query_of(query.as_deref(), false) {
+        Ok(q) => q,
+        Err(why) => return bad_query(why),
+    };
+    let root = match root_of(&st, &key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    let launch = Arc::clone(&st.rt().launch);
+    match launch.windows(&root).await {
         Ok(doc) => json_response(
             StatusCode::OK,
-            json!({ "schema": 1, "kind": "hub.case-scan", "key": key, "scan": doc }).to_string(),
+            json!({ "schema": 1, "kind": "hub.case-windows", "key": key, "windows": doc["windows"] })
+                .to_string(),
             None,
         ),
-        Err(ScanError::Unavailable) => error_body(
+        Err(why) => not_scanned(why),
+    }
+}
+
+fn scanned(key: &str, doc: &Value) -> Response {
+    json_response(
+        StatusCode::OK,
+        json!({ "schema": 1, "kind": "hub.case-scan", "key": key, "scan": doc }).to_string(),
+        None,
+    )
+}
+
+/// Why there is no scan, as the page shows it.
+fn not_scanned(why: ScanError) -> Response {
+    match why {
+        ScanError::Unavailable => error_body(
             StatusCode::SERVICE_UNAVAILABLE,
             "unavailable",
             "this hub has no engine to scan with",
         ),
-        Err(ScanError::Busy) => {
-            error_body(StatusCode::CONFLICT, "busy", "another scan is under way")
-        }
-        Err(ScanError::Spawn(why)) => error_body(StatusCode::INTERNAL_SERVER_ERROR, "spawn", &why),
-        Err(ScanError::TimedOut) => error_body(
+        ScanError::Busy => error_body(StatusCode::CONFLICT, "busy", "another scan is under way"),
+        ScanError::Spawn(why) => error_body(StatusCode::INTERNAL_SERVER_ERROR, "spawn", &why),
+        ScanError::TimedOut => error_body(
             StatusCode::GATEWAY_TIMEOUT,
             "timed_out",
             "the scan took longer than the hub waits",
         ),
-        Err(ScanError::Unreadable) => error_body(
+        ScanError::Unreadable => error_body(
             StatusCode::BAD_GATEWAY,
             "unreadable",
             "the engine wrote no scan the hub reads",
         ),
-        Err(ScanError::Ended { exit, why }) => {
+        ScanError::Ended { exit, why } => {
             let (code, what) = match exit {
                 Some(3) => ("skip", "the engine cannot scan here"),
                 Some(2) => ("refused", "the engine refused the scan"),

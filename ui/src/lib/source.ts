@@ -307,6 +307,16 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.postJson<unknown>(this.route('cases/scan'), { key, ...(app ? { app } : {}), ...(open ? { open } : {}), ...(engine ? { engine } : {}) });
   }
 
+  /** The windows of the running programs on this PC (`testing-windows/1`), for a scan of one of them. */
+  caseWindows(key: string): Promise<unknown> {
+    return this.json<unknown>(`${this.route('cases/windows')}?key=${encodeURIComponent(key)}`);
+  }
+
+  /** Scan one of them as it is; with `pick` the person points at an element of it, which the scan names (`picked`). */
+  caseScanWindow(key: string, window: string, pick: boolean): Promise<unknown> {
+    return this.postJson<unknown>(this.route('cases/scan'), { key, window, pick });
+  }
+
   /** The picture of a step of the run (`image`: the target after the step, `shot`: the file of a `shot` step). */
   async stepImage(size: string, n: number, kind: 'image' | 'shot', signal?: AbortSignal): Promise<Blob> {
     const path = `${this.route('sheet-step/image')}?size=${encodeURIComponent(size)}&n=${n}&kind=${kind}`;

@@ -1399,6 +1399,103 @@ async fn a_real_window_is_scanned_through_the_hub() {
     assert_eq!(save["suggested"], "save_draft", "{doc}");
 }
 
+/// A window that is open already, through the hub: `cases/windows` lists it with its title and program, and
+/// `cases/scan` with its id reads it as it is. The window here is the test's own; the titles of the others are never
+/// printed. A driver that knows no running windows yet: n/a, as above.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_window_that_is_open_already_is_listed_and_scanned() {
+    let fx = Fixture::new();
+    let _one_at_a_time = STEPPING.lock().await;
+    let title = format!("testing-desktop open window {}", std::process::id());
+    let script = fx.dir.join("window.ps1");
+    std::fs::write(&script, WINDOW).unwrap();
+    let Some((server, token)) = hub_stepping(&fx, true).await else {
+        return;
+    };
+    let key = key_of(&server, &token, "beta.nvim").await;
+    let start = appkit_core::child::Start::as_given("the window of the test", "powershell")
+        .args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&script)
+        .arg(&title)
+        .env(appkit_core::child::Environment::Inherited {
+            set: Vec::new(),
+            remove: Vec::new(),
+        });
+    let mut window = appkit_core::child::spawn(&start).unwrap();
+    // PowerShell runs no script while its stdin is an open pipe
+    drop(window.take_stdin());
+    let list = format!("{}?key={key}", route_of("cases/windows"));
+    let mut found = None;
+    for _ in 0..30 {
+        let r = get(&server, &list, Some(&token)).await;
+        if r.status == 422 {
+            let error = r.json()["error"].clone();
+            let why = error["message"].as_str().unwrap_or_default();
+            if error["code"] == "skip" || why.contains("knows no running windows yet") {
+                eprintln!("n/a  {why}");
+                window.end().await;
+                return;
+            }
+        }
+        assert_eq!(r.status, 200);
+        let doc = r.json();
+        assert_eq!(doc["kind"], "hub.case-windows");
+        found = doc["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["title"] == title)
+            .cloned();
+        if found.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    let ask = |id: &Value| serde_json::json!({ "key": key, "window": id }).to_string();
+    let r = match &found {
+        Some(w) => Some(
+            post(
+                &server,
+                &route_of("cases/scan"),
+                Some(&token),
+                &ask(&w["id"]),
+            )
+            .await,
+        ),
+        None => None,
+    };
+    window.end().await;
+    let (found, r) = (found.expect("the window is listed"), r.unwrap());
+    assert_eq!(found["minimized"], false, "{found}");
+    assert_eq!(found["program"], "powershell.exe", "{found}");
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc = r.json();
+    assert_eq!(doc["scan"]["engine"], "desktop", "{doc}");
+    let elements = doc["scan"]["elements"].as_array().unwrap();
+    let save: Vec<&Value> = elements
+        .iter()
+        .filter(|e| e["name"] == "Save draft")
+        .collect();
+    assert_eq!(save.len(), 1, "{doc}");
+    assert_eq!(save[0]["unique"], true, "{doc}");
+    // the window is gone: the scan says so, no other window is read in its place
+    let gone = post(
+        &server,
+        &route_of("cases/scan"),
+        Some(&token),
+        &ask(&found["id"]),
+    )
+    .await;
+    assert_eq!(gone.status, 422, "{gone:?}");
+    assert_eq!(gone.json()["error"]["code"], "scan_failed", "{gone:?}");
+}
+
+#[cfg(not(windows))]
+#[test]
+#[ignore = "n/a: sheet-driver lists the running windows on Windows only"]
+fn a_window_that_is_open_already_is_listed_and_scanned() {}
+
 /// Shown as ignored elsewhere, with the reason, instead of missing from the list.
 #[cfg(not(windows))]
 #[test]

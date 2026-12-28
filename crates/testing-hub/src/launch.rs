@@ -352,6 +352,61 @@ pub const SCAN_SCHEMA: &str = "testing-scan/1";
 /// through UI Automation (`sheet-driver` of appkit), `webview` the page inside the window of an app.
 pub const SCAN_ENGINES: [&str; 3] = ["browser", "desktop", "webview"];
 
+/// The schema of the list of the running windows (`testing sheets scan --windows`).
+pub const WINDOWS_SCHEMA: &str = "testing-windows/1";
+
+/// How long the engine may take to list the running windows, and to read one of them (with the pointing): on a busy
+/// machine its start alone took 20 s. Below what the hub gives a request (`app::limits_for`).
+const WINDOW_LIMIT: Duration = Duration::from_secs(90);
+
+/// How long a person may point at an element of a running window (ms). With the start of the engine and the reading of
+/// the tree it stays within [`WINDOW_LIMIT`].
+pub const PICK_MS: u32 = 15_000;
+
+/// A window of a running program to scan: its id (`<process>:<handle>`, as the list names it), and whether the person
+/// points at an element of it first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowOf {
+    id: String,
+    pick: bool,
+}
+
+impl WindowOf {
+    /// The request, checked: the id is two numbers with a colon between them, as testing.nvim takes it.
+    #[must_use]
+    pub fn checked(id: &str, pick: bool) -> Option<Self> {
+        let digits = |s: &str, max: usize| {
+            (1..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+        };
+        let (process, handle) = id.split_once(':')?;
+        (digits(process, 10) && digits(handle, 20)).then(|| Self {
+            id: id.to_owned(),
+            pick,
+        })
+    }
+
+    /// The arguments after the engine's script: `sheets scan --window` of the root, the document on stdout.
+    #[must_use]
+    pub fn args(&self, root: &Path) -> Vec<OsString> {
+        let mut args: Vec<OsString> = vec![
+            "sheets".into(),
+            "scan".into(),
+            "--window".into(),
+            (&self.id).into(),
+        ];
+        if self.pick {
+            args.extend(["--pick-ms".into(), PICK_MS.to_string().into()]);
+        }
+        args.extend([
+            "--max".into(),
+            SCAN_MAX_ELEMENTS.to_string().into(),
+            "--root".into(),
+            root.into(),
+        ]);
+        args
+    }
+}
+
 /// What a scan is of: an app of `.testing.lua` (and a page of it, `${link}...`), or an address; and the engine that
 /// reads it (`None`: the engine's own choice).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -434,9 +489,9 @@ pub enum ScanError {
     /// The engine ended without a document: its exit code (`1` the scan failed, `2` refused, `3` a skip) and what
     /// it wrote to stderr (its first 16 kB: the engine says why in a line or two).
     Ended { exit: Option<i32>, why: String },
-    /// It took longer than [`SCAN_LIMIT`].
+    /// It took longer than [`SCAN_LIMIT`], or than [`WINDOW_LIMIT`] for a running window.
     TimedOut,
-    /// The document was larger than [`MAX_SCAN_BYTES`], or no scan.
+    /// The document was larger than [`MAX_SCAN_BYTES`], or not what was asked for.
     Unreadable,
 }
 
@@ -481,9 +536,9 @@ fn drained(
     }
 }
 
-/// The document of a scan in what the engine wrote to stdout: its last line that is not empty, JSON of
-/// [`SCAN_SCHEMA`]. Else why not, for the log of the hub.
-fn scan_document(out: &[u8]) -> Result<Value, String> {
+/// The document of a scan in what the engine wrote to stdout: its last line that is not empty, JSON of `schema`
+/// ([`SCAN_SCHEMA`], [`WINDOWS_SCHEMA`]). Else why not, for the log of the hub.
+fn scan_document(out: &[u8], schema: &str) -> Result<Value, String> {
     if out.len() > MAX_SCAN_BYTES {
         return Err(format!("stdout is larger than {MAX_SCAN_BYTES} bytes"));
     }
@@ -498,9 +553,9 @@ fn scan_document(out: &[u8]) -> Result<Value, String> {
             out.len()
         )
     })?;
-    if doc["schema"] != SCAN_SCHEMA {
+    if doc["schema"] != schema {
         return Err(format!(
-            "the last line of stdout is no {SCAN_SCHEMA} (schema {})",
+            "the last line of stdout is no {schema} (schema {})",
             doc["schema"]
         ));
     }
@@ -745,11 +800,48 @@ impl Launch {
     /// # Errors
     /// [`ScanError`]: no engine, another scan, no start, an end without a document, too long, no scan.
     pub async fn scan(&self, root: &Path, of: &ScanOf) -> Result<Value, ScanError> {
+        self.scanned(root, of.args(root), SCAN_LIMIT, SCAN_SCHEMA)
+            .await
+    }
+
+    /// The windows of the running programs (`testing sheets scan --windows`), as [`WINDOWS_SCHEMA`]. Nothing of the
+    /// repository runs for it.
+    ///
+    /// # Errors
+    /// As [`Launch::scan`], after [`WINDOW_LIMIT`].
+    pub async fn windows(&self, root: &Path) -> Result<Value, ScanError> {
+        let args = vec![
+            "sheets".into(),
+            "scan".into(),
+            "--windows".into(),
+            "--root".into(),
+            root.into(),
+        ];
+        self.scanned(root, args, WINDOW_LIMIT, WINDOWS_SCHEMA).await
+    }
+
+    /// Scan one of them, as it is; with the pointing the person has [`PICK_MS`] to click an element of it.
+    ///
+    /// # Errors
+    /// As [`Launch::windows`].
+    pub async fn scan_window(&self, root: &Path, of: &WindowOf) -> Result<Value, ScanError> {
+        self.scanned(root, of.args(root), WINDOW_LIMIT, SCAN_SCHEMA)
+            .await
+    }
+
+    /// One call of `testing sheets scan`: its document of `schema`.
+    async fn scanned(
+        &self,
+        root: &Path,
+        args: Vec<OsString>,
+        limit: Duration,
+        schema: &str,
+    ) -> Result<Value, ScanError> {
         let program = self.program.as_ref().ok_or(ScanError::Unavailable)?;
         let _one = self.scanning.try_lock().map_err(|_| ScanError::Busy)?;
         let start = Start::as_given("testing-hub scan", &program.program)
             .args(&program.args)
-            .args(of.args(root))
+            .args(args)
             .env(Environment::Only(program.env.clone()))
             .cwd(root);
         let mut child =
@@ -761,7 +853,7 @@ impl Launch {
         let err = tokio::spawn(read_capped(stderr, TAIL_BYTES));
         let code = tokio::select! {
             status = child.wait() => status.ok().and_then(|s| s.code()),
-            () = tokio::time::sleep(SCAN_LIMIT) => {
+            () = tokio::time::sleep(limit) => {
                 child.end().await;
                 return Err(ScanError::TimedOut);
             }
@@ -783,7 +875,7 @@ impl Launch {
                 why: stderr(),
             });
         }
-        out.and_then(|out| scan_document(&out)).map_err(|why| {
+        out.and_then(|out| scan_document(&out, schema)).map_err(|why| {
             // the page says only "unreadable": why stands in the log of the hub, with what the engine said besides
             let said = stderr();
             let said = said.lines().last().unwrap_or_default();
@@ -1154,9 +1246,9 @@ mod tests {
     #[test]
     fn the_scan_is_the_last_line_of_stdout_and_each_way_to_miss_it_is_named() {
         let scan = format!(r#"{{"schema":"{SCAN_SCHEMA}","elements":[]}}"#);
-        let doc = scan_document(format!("a note\n{scan}\n\n").as_bytes()).unwrap();
+        let doc = scan_document(format!("a note\n{scan}\n\n").as_bytes(), SCAN_SCHEMA).unwrap();
         assert_eq!(doc["schema"], SCAN_SCHEMA);
-        let why = |out: Option<&[u8]>| scan_document(out.unwrap()).unwrap_err();
+        let why = |out: Option<&[u8]>| scan_document(out.unwrap(), SCAN_SCHEMA).unwrap_err();
         assert_eq!(why(Some(b"\n \n")), "stdout is empty (3 bytes)");
         assert!(why(Some(format!("{scan}\n{{\"schema\":").as_bytes()))
             .starts_with("the last line of stdout (10 of "));
@@ -1258,6 +1350,51 @@ mod tests {
                 "/repos/alpha.nvim"
             ]
         );
+    }
+
+    #[test]
+    fn a_running_window_is_named_by_its_process_and_its_handle() {
+        for id in [
+            "",
+            "7",
+            "7:",
+            ":42",
+            "7:42:1",
+            "7:4x",
+            "-7:42",
+            "7 :42",
+            "--root:1",
+            "12345678901:1",
+            "7:123456789012345678901",
+        ] {
+            assert_eq!(WindowOf::checked(id, false), None, "{id}");
+        }
+        let words = |pick: bool| -> Vec<String> {
+            WindowOf::checked("7:42", pick)
+                .unwrap()
+                .args(Path::new("/repos/alpha.nvim"))
+                .into_iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
+        let tail = ["--max", "5000", "--root", "/repos/alpha.nvim"];
+        assert_eq!(
+            words(false),
+            [&["sheets", "scan", "--window", "7:42"][..], &tail].concat()
+        );
+        assert_eq!(
+            words(true),
+            [
+                &["sheets", "scan", "--window", "7:42", "--pick-ms", "15000"][..],
+                &tail
+            ]
+            .concat()
+        );
+        // time for a slow start beside the pointing, and an end before the hub ends the request
+        assert!(
+            Duration::from_millis(u64::from(PICK_MS)) + Duration::from_secs(60) <= WINDOW_LIMIT
+        );
+        assert!(WINDOW_LIMIT < crate::engine::ENGINE_TIMEOUT);
     }
 
     #[test]

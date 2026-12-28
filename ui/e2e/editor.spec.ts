@@ -972,6 +972,81 @@ test('a module of the engine desktop scans the window of an app: an app and no a
   expect(seen.foreign).toEqual([]);
 });
 
+test('a window that is open already: listed, scanned, and an element of it picked by pointing', async ({ page }) => {
+  const seen = await watch(page);
+  // The windows of this machine are nobody's business here, and pointing needs a person: the answers of the hub are
+  // stood in for (crates/testing-hub/tests/engine.rs reads a real window), and what the page asks is kept.
+  const asked: unknown[] = [];
+  await page.route('**/api/testing/cases/windows?*', async (route) => {
+    const windows = [
+      { id: '7:42', title: 'Notes', program: 'notes.exe', minimized: false },
+      { id: '9:11', title: 'Mail', program: 'mail.exe', minimized: true },
+    ];
+    await route.fulfill({ json: { schema: 1, kind: 'hub.case-windows', key: 'beta.nvim', windows } });
+  });
+  let pointed: { picked: number | null; pick_end: string } = { picked: 2, pick_end: 'taken' };
+  await page.route('**/api/testing/cases/scan', async (route) => {
+    const body = route.request().postDataJSON() as { pick: boolean };
+    asked.push(body);
+    const elements = [
+      { id: 1, parent: null, depth: 0, role: 'window', name: 'Notes', testid: null, target: 'Notes', unique: true, matches: 1, suggested: 'notes' },
+      { id: 2, parent: 1, depth: 1, role: 'button', name: 'Save', testid: 'SaveButton', target: 'Save', unique: true, matches: 1, suggested: 'save' },
+      { id: 3, parent: 1, depth: 1, role: 'button', name: 'OK', testid: null, target: 'OK', unique: false, matches: 2, suggested: 'ok' },
+    ];
+    const scan = { schema: 'testing-scan/1', engine: 'desktop', app: null, url: 'Notes', size: { cols: 640, rows: 480 }, scanned_at: '2026-12-29T10:00:00Z', elements, problems: [], ...(body.pick ? pointed : {}) };
+    await route.fulfill({ json: { schema: 1, kind: 'hub.case-scan', key: 'beta.nvim', scan } });
+  });
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New module' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('open-window');
+  await page.getByRole('combobox', { name: 'Engine' }).selectOption('desktop');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('open-window.module.json created.', ENGINE);
+
+  await page.getByText('Take targets from a scan').click();
+  await page.getByRole('button', { name: 'List the open windows' }).click();
+  await expect(page.getByText('2 windows are open.')).toBeVisible();
+  const notes = page.getByRole('radio', { name: 'Notes' });
+  await expect(notes).toHaveAccessibleDescription('notes.exe');
+  await expect(page.getByRole('radio', { name: 'Mail' })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: 'Mail' })).toHaveAccessibleDescription(/Minimized: show it first/);
+  await expect(page.getByRole('button', { name: 'Scan the window' })).toBeDisabled();
+  await notes.check();
+  await expectAccessible(page, 'the open windows');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'the open windows (dark)');
+
+  await page.getByRole('button', { name: 'Scan the window' }).click();
+  await expect(page.getByText('Scanned: 3 elements.')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'button Save' })).not.toBeChecked();
+  // the person pointed at the button Save: it is picked and marked, only its name and the adding are left
+  await page.getByRole('button', { name: 'Point at an element' }).click();
+  await expect(page.getByText('You pointed at button “Save”. It is picked: name it and add it.')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'button Save' })).toBeChecked();
+  await expect(page.getByText('pointed at', { exact: true })).toHaveCount(1);
+  // an element no target finds alone cannot be picked, and an end without an element says so
+  pointed = { picked: 3, pick_end: 'taken' };
+  await page.getByRole('button', { name: 'Point at an element' }).click();
+  await expect(page.getByText('You pointed at button “OK”, but it cannot be picked: no target finds it alone.')).toBeVisible();
+  pointed = { picked: null, pick_end: 'timeout' };
+  await page.getByRole('button', { name: 'Point at an element' }).click();
+  await expect(page.getByText('The time to point is over. The 3 elements of the window are listed.')).toBeVisible();
+  const key = expect.any(String) as unknown;
+  expect(asked).toEqual([false, true, true, true].map((pick) => ({ key, window: '7:42', pick })));
+
+  pointed = { picked: 2, pick_end: 'taken' };
+  await page.getByRole('button', { name: 'Point at an element' }).click();
+  await expect(page.getByRole('checkbox', { name: 'button Save' })).toBeChecked();
+  await expectAccessible(page, 'an element pointed at (dark)');
+  await page.getByRole('button', { name: 'Add 1 targets to the module' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(said(page)).toContainText('open-window.module.json saved.', ENGINE);
+  expect(read('open-window.module.json')['targets']).toEqual({ save: 'Save' });
+  rmSync(join(casesDir(), 'open-window.module.json'));
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+});
+
 test('the engine scans a page for a module; a case on the picked target runs green with testing sheets run', async ({ page }) => {
   const seen = await watch(page);
   await openEditor(page);

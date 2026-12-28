@@ -179,6 +179,12 @@
     };
   });
 
+  // The tab names the folder that is open (its name, never a path): two of them side by side are told apart.
+  const openFolder = $derived(shown(cases ? cases.name : reader || replay ? folderName : ''));
+  $effect(() => {
+    document.title = openFolder ? `${t('app.title')} - ${openFolder}` : t('app.title');
+  });
+
   const help = $derived<MenuItem[]>([
     { kind: 'separator' },
     { kind: 'info', label: t('web.folder', { name: shown(folderName) ?? '' }) },

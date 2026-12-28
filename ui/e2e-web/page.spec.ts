@@ -28,8 +28,10 @@ test('the file holds its own policy and the way in asks for a folder to read', a
   expect(policy).toContain("script-src 'unsafe-inline' 'wasm-unsafe-eval';");
   expect(policy).not.toContain('worker-src');
   await expect(page.getByRole('heading', { name: 'Open an export folder' })).toBeVisible();
+  await expect(page).toHaveTitle('Testing');
   await page.getByRole('button', { name: 'Choose folder' }).click();
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await expect(page).toHaveTitle('Testing - testing-results');
   expect(await page.evaluate(() => (window as unknown as { __pickerOptions: unknown[] }).__pickerOptions)).toEqual([
     { id: 'testing-web-export', mode: 'read' },
   ]);

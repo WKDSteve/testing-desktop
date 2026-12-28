@@ -29,7 +29,8 @@ Remove it with `uninstall.ps1` (`scripts/uninstall.ps1`, or the file of the rele
 
 `testing.html` is the same page as one file you open from disk (`file://`), for a machine that may not install
 anything. There is no server and it makes no request. It reads a folder that `testing export --out <dir>` wrote:
-it shows the fleet and the red cases of that export, and how old it is. It starts no run, asks GitHub nothing and
+it shows the fleet and the red cases of that export, and how old it is; the title of the tab names the folder
+(`Testing - <folder>`). It starts no run, asks GitHub nothing and
 writes nothing; the CI columns hold what the export holds. Build it from a checkout with `pnpm web:build` in `ui/`
 (`ui/dist-web/testing.html` and its `SHA256SUMS`; it needs the Rust target `wasm32-unknown-unknown`: the file carries
 the core of the test case editor, the check of the cases the hub runs, as WebAssembly). Chrome and Edge keep the folder and look at it again when the

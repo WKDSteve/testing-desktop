@@ -42,6 +42,8 @@ pub struct TestingRuntime {
     pub(crate) machines: Arc<crate::machines::Machines>,
     /// How often the functions of a repository ran (`testing call usage`), read only.
     pub(crate) usage: Arc<crate::usage::Usage>,
+    /// The functions and classes of a repository (`testing call targets`), read only.
+    pub(crate) targets: Arc<crate::targets::Targets>,
     /// The throttle and the answers of the questions about the CI state of a named commit.
     pub(crate) commit_ci: Arc<crate::commits::CommitCi>,
     /// The start of the hub with the login; `None`: the page offers no switch.
@@ -207,6 +209,7 @@ impl TestingRuntime {
         ));
         let machines = Arc::new(crate::machines::Machines::new(step.clone()));
         let usage = Arc::new(crate::usage::Usage::new(step.clone()));
+        let targets = Arc::new(crate::targets::Targets::new(step.clone()));
         let sheet_step = Arc::new(SheetStep::new(step));
         Self {
             status,
@@ -221,6 +224,7 @@ impl TestingRuntime {
             release,
             machines,
             usage,
+            targets,
             commit_ci: Arc::default(),
             login: None,
             tasks_app: None,

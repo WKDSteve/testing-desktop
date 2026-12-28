@@ -1,6 +1,7 @@
 //! How often the functions of a repository ran (`usage`, `usage/finding`), against a stand-in for the engine's
 //! `testing call usage` (`tests/fixtures/fake-usage.lua`, run by the real Neovim; without one the test says so and
 //! passes, unless `TESTING_HUB_REQUIRE_ENGINE=1`) and an engine in the process that names the root of a repository.
+//! `targets` (`testing call targets`) is asked of the same stand-in.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ use crate::common::{get, post, session};
 
 const EXAMPLE: &str = include_str!("../fixtures/usage/example.json");
 const NONE: &str = include_str!("../fixtures/usage/example-unavailable.json");
+const TARGETS: &str = include_str!("../fixtures/targets/example.json");
 const KEY: &str = "alpha.nvim-356bf237c7fc";
 
 /// `repo` in the local form with a root; nothing else is asked of it.
@@ -127,6 +129,13 @@ impl Hub {
         r.json()
     }
 
+    async fn targets(&self) -> Value {
+        let path = format!("{}?key={KEY}", testing_hub::IDENTITY.route("targets"));
+        let r = get(&self.server, &path, Some(&self.token)).await;
+        assert_eq!(r.status, 200, "{r:?}");
+        r.json()
+    }
+
     async fn finding(&self, body: &Value) -> (u16, Value) {
         let r = post(
             &self.server,
@@ -215,4 +224,31 @@ async fn a_finding_is_asked_by_the_id_of_the_function_and_nothing_else() {
         assert_eq!(hub.finding(&bad).await.0, 400, "{bad}");
     }
     assert_eq!(hub.asked(), before);
+}
+
+#[tokio::test]
+async fn the_page_gets_the_functions_and_classes_of_a_repository_and_no_path_of_the_machine() {
+    let Some(nvim) = nvim_or_skip() else { return };
+    let hub = start(nvim.clone(), &["repo", "targets"]).await;
+    hub.write("doc.json", TARGETS);
+    let doc = hub.targets().await;
+    assert_eq!(
+        (&doc["kind"], &doc["status"], &doc["omitted"]),
+        (&json!("hub.targets"), &json!("ok"), &json!(0)),
+        "{doc}"
+    );
+    assert_eq!(doc["targets"].as_array().map(Vec::len), Some(7));
+    assert!(!doc.to_string().contains("/home/me"), "no path: {doc}");
+    let root = hub.dir.join("root").display().to_string();
+    assert_eq!(hub.asked(), [format!("call targets --root={root}")]);
+    // nothing is kept: a function that is gone is gone at the next ask
+    hub.write(
+        "doc.json",
+        &json!({ "schema": "testing-targets/1", "targets": [] }).to_string(),
+    );
+    assert_eq!(hub.targets().await["targets"], json!([]));
+
+    let older = start(nvim, &["repo", "usage"]).await;
+    assert_eq!(older.targets().await["status"], "unsupported");
+    assert!(older.asked().is_empty());
 }

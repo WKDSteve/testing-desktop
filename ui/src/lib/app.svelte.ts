@@ -581,6 +581,11 @@ export class App extends Reader {
     return this.env.hub.usage(key, signal);
   }
 
+  /** The functions and classes of a repository (`lib/code.ts` folds them). */
+  targets(key: string, signal: AbortSignal): Promise<unknown> {
+    return this.env.hub.targets(key, signal);
+  }
+
   /** The finding of one of these functions, for a task. */
   usageFinding(key: string, id: string): Promise<unknown> {
     return this.env.hub.usageFinding(key, id);

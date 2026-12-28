@@ -300,9 +300,15 @@ export function treeOf(rows: readonly FileRow[], members: Readonly<Record<string
   });
 }
 
+/** What the keys and the levels of a tree need of a node (`code.ts` has a tree of its own). */
+export interface TreeLike<N> {
+  key: string;
+  children: readonly N[];
+}
+
 /** A node as it stands in the shown tree: its level (from 1), its place among its siblings and its parent. */
-export interface Visible {
-  node: TreeNode;
+export interface Visible<N = TreeNode> {
+  node: N;
   level: number;
   setsize: number;
   posinset: number;
@@ -310,9 +316,9 @@ export interface Visible {
 }
 
 /** The nodes that are shown, top to bottom: a node's children only while it is expanded. */
-export function visibleNodes(tree: readonly TreeNode[], expanded: (key: string) => boolean): Visible[] {
-  const out: Visible[] = [];
-  const walk = (nodes: readonly TreeNode[], level: number, parent: string | null): void => {
+export function visibleNodes<N extends TreeLike<N>>(tree: readonly N[], expanded: (key: string) => boolean): Visible<N>[] {
+  const out: Visible<N>[] = [];
+  const walk = (nodes: readonly N[], level: number, parent: string | null): void => {
     nodes.forEach((node, i) => {
       out.push({ node, level, setsize: nodes.length, posinset: i + 1, parent });
       if (node.children.length > 0 && expanded(node.key)) walk(node.children, level + 1, node.key);
@@ -323,15 +329,15 @@ export function visibleNodes(tree: readonly TreeNode[], expanded: (key: string) 
 }
 
 /** Where the keys of the tree lead from `at` (the key of the focused node); `null`: nowhere. */
-export function treeKey(
-  shown: readonly Visible[],
+export function treeKey<N extends TreeLike<N>>(
+  shown: readonly Visible<N>[],
   at: string,
   key: string,
   expanded: (key: string) => boolean,
 ): { focus?: string; expand?: string; collapse?: string } | null {
   const i = shown.findIndex((v) => v.node.key === at);
   if (i < 0) return shown[0] ? { focus: shown[0].node.key } : null;
-  const here = shown[i] as Visible;
+  const here = shown[i] as Visible<N>;
   const parent = here.node.children.length > 0;
   switch (key) {
     case 'ArrowDown':

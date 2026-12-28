@@ -42,6 +42,7 @@ pub mod settings;
 pub mod sheetstep;
 mod stepping;
 pub mod store;
+pub mod targets;
 pub mod ui;
 pub mod usage;
 pub mod watch;

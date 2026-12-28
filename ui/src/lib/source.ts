@@ -158,6 +158,11 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.json<unknown>(`${this.route('usage')}?key=${encodeURIComponent(key)}`, { signal });
   }
 
+  /** The functions and classes of a repository; `reading` when the engine is not through yet: ask again. */
+  targets(key: string, signal: AbortSignal): Promise<unknown> {
+    return this.json<unknown>(`${this.route('targets')}?key=${encodeURIComponent(key)}`, { signal });
+  }
+
   /** The finding of one of them; a POST since the id of a function holds signs a query of the hub does not take. */
   usageFinding(key: string, id: string): Promise<unknown> {
     return this.postJson<unknown>(this.route('usage/finding'), { key, id });

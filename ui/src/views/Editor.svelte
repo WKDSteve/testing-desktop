@@ -503,6 +503,13 @@
       </div>
     </div>
   {/if}
+  {#if app && editor.key && editor.rows !== null}
+    {@const key = editor.key}
+    <!-- Only the hub can ask the engine; the web variant has no such section. A chunk of its own. -->
+    {#await import('./Code.svelte') then view}
+      {#key key}<view.default {app} {key} {t} />{/key}
+    {/await}
+  {/if}
   <ContextMenu {registry} label={t('editor.ctx')} />
 </section>
 

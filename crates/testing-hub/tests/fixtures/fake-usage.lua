@@ -1,4 +1,4 @@
--- A stand-in for the engine's `testing call usage` (tests/it/usage.rs), run as the hub runs the engine:
+-- A stand-in for the engine's `testing call usage` and `testing call targets` (tests/it/usage.rs), run as the hub runs the engine:
 -- `nvim --headless -u NONE -i NONE -n -l fake-usage.lua call usage --root=<root> ...`. It appends its arguments (one line
 -- per call) to `$FAKE_USAGE_DIR/argv.txt` and prints `$FAKE_USAGE_DIR/doc.json` on one line, with `--finding=`
 -- `$FAKE_USAGE_DIR/finding.json`; without the file it refuses (a line on stderr, exit 2).

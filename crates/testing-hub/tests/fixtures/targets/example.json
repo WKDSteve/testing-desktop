@@ -1,0 +1,180 @@
+{
+ "schema": "testing-targets/1",
+ "plugin": "testing.nvim",
+ "root": "/home/me/app.nvim",
+ "languages": [
+  "lua"
+ ],
+ "spec_files": 2,
+ "targets": [
+  {
+   "id": "app.math#M.add",
+   "file": "lua/app/math.lua",
+   "line": 6,
+   "line_end": 8,
+   "kind": "function",
+   "language": "lua",
+   "module": "app.math",
+   "name": "M.add",
+   "public": true,
+   "params": [
+    {
+     "name": "a",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "name": "b",
+     "optional": true,
+     "type": "number"
+    }
+   ],
+   "specs": [
+    {
+     "file": "TESTS/math_spec.lua",
+     "last": {
+      "status": "pass",
+      "ts": 1000,
+      "stale": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "app.math#helper",
+   "file": "lua/app/math.lua",
+   "line": 14,
+   "line_end": 16,
+   "kind": "function",
+   "language": "lua",
+   "module": "app.math",
+   "name": "helper",
+   "public": false,
+   "params": [
+    {
+     "name": "x",
+     "optional": false
+    }
+   ],
+   "specs": []
+  },
+  {
+   "id": "app.math#M.timer",
+   "file": "lua/app/math.lua",
+   "line": 20,
+   "line_end": 22,
+   "kind": "function",
+   "language": "lua",
+   "module": "app.math",
+   "name": "M.timer",
+   "public": true,
+   "params": [],
+   "specs": []
+  },
+  {
+   "id": "app.math#M.timer:20",
+   "file": "lua/app/math.lua",
+   "line": 20,
+   "line_end": 22,
+   "kind": "class",
+   "language": "lua",
+   "module": "app.math",
+   "name": "M.timer",
+   "public": true,
+   "params": [],
+   "specs": [],
+   "role": "object",
+   "reason": "factory",
+   "constructor": "app.math#M.timer",
+   "extends": [],
+   "members": [
+    {
+     "name": "start",
+     "line": 22,
+     "params": [
+      "ms"
+     ],
+     "self": false
+    },
+    {
+     "name": "stop",
+     "line": 24,
+     "params": [],
+     "self": false
+    }
+   ]
+  },
+  {
+   "id": "app.stack#App.Stack",
+   "file": "lua/app/stack.lua",
+   "line": 2,
+   "line_end": 4,
+   "kind": "class",
+   "language": "lua",
+   "module": "app.stack",
+   "name": "App.Stack",
+   "public": true,
+   "params": [],
+   "specs": [],
+   "role": "class",
+   "reason": "index",
+   "constructor": "app.stack#Stack.new",
+   "extends": [
+    "App.List"
+   ],
+   "members": [
+    {
+     "name": "Stack.new",
+     "line": 5,
+     "params": [],
+     "self": false,
+     "target": "app.stack#Stack.new"
+    },
+    {
+     "name": "Stack:pop",
+     "line": 9,
+     "params": [],
+     "self": true,
+     "target": "app.stack#Stack:pop"
+    }
+   ]
+  },
+  {
+   "id": "app.stack#Stack.new",
+   "file": "lua/app/stack.lua",
+   "line": 5,
+   "line_end": 7,
+   "kind": "function",
+   "language": "lua",
+   "module": "app.stack",
+   "name": "Stack.new",
+   "public": true,
+   "params": [],
+   "specs": [],
+   "class": "app.stack#App.Stack"
+  },
+  {
+   "id": "app.stack#Stack:pop",
+   "file": "lua/app/stack.lua",
+   "line": 9,
+   "line_end": 11,
+   "kind": "method",
+   "language": "lua",
+   "module": "app.stack",
+   "name": "Stack:pop",
+   "public": true,
+   "params": [],
+   "specs": [
+    {
+     "file": "TESTS/stack_spec.lua",
+     "last": {
+      "status": "fail",
+      "ts": 1000,
+      "stale": true
+     }
+    }
+   ],
+   "class": "app.stack#App.Stack"
+  }
+ ]
+}

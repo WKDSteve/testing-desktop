@@ -160,6 +160,7 @@ mod tests {
             "ci/commit",
             "usage",
             "usage/finding",
+            "targets",
             "release",
             "release/repos",
             "release/commits",

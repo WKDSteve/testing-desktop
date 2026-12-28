@@ -244,6 +244,7 @@ testing.nvim that cannot answer about a named commit yet, the box says so.
 | --- | --- | --- |
 | `GET /api/testing/ci/commit` | `?key=<key of the fleet>&sha=<7 to 40 hex digits>` | `{ "schema": 1, "kind": "hub.commit-ci", "status": "ok" \| "unknown_commit" \| "not_asked" \| "unsupported", "ci": null \| { "state", "sha", "url", "guard", "os": { "ubuntu", "windows", "macos" } } }`. The PC only |
 | `GET /api/testing/usage` | `?key=<key>` | `{ "schema": 1, "kind": "hub.usage", "status", "usage": { "machines", "unread", "omitted", "functions" } \| null }`: how often the functions ran that no spec names. `status` is `ok`, `no_data`, `unsupported`, `timeout`, `unavailable` or `failed`; `usage` is there with `ok` alone |
+| `GET /api/testing/targets` | `?key=<key>` | `{ "schema": 1, "kind": "hub.targets", "status", "targets": [ … ] \| null, "omitted" }`: the functions and classes of a Lua repository with the specs that name them (`testing-targets/1`, cut to what the page shows). `status` is `ok`, `reading` (the engine is not through: ask again), `no_code`, `unsupported`, `timeout`, `unavailable` or `failed`. The PC only |
 | `POST /api/testing/usage/finding` | `{ "key", "id" }` (an id of `functions`) | `{ "schema": 1, "kind": "hub.usage-finding", "status", "finding": { testing-finding/1 } \| null }`: for a task; `refused` when testing.nvim hands none over. Nothing is written |
 
 ### A task from a finding
@@ -484,6 +485,22 @@ line. The PC only.
 | `POST /api/testing/cases/rename` | `{ "key", "file", "digest", "to": "<new id>" }` | `{ "schema": 1, "kind": "hub.case-moved", "key", "file", "to": "<new file>", "digest", "along": ["<files changed along>"] }`: the file under the new id, the run lists that run the case and the cases that use the module changed along. `409 changed` (the file changed since it was read) or `409 taken` (a file of the new name is there), `422 bad_id`, `404` no such file: nothing written |
 | `POST /api/testing/cases/scan` | `{ "key", "app"?, "open"?, "engine"? }` (one of `app` and `open` at least: `app` a name of `.testing.lua`, `open` an `http(s)://` address, or `${link}...` with an app; `engine` is `browser`, `desktop` or `webview`, and the last two take an app and no address) | `{ "schema": 1, "kind": "hub.case-scan", "key", "scan": { testing-scan/1 } }`: `testing sheets scan` run in the repository. `422 skip` (the engine cannot scan there, such as a `sheet-driver` without the command `scan`), `422 refused` (the engine refused it: an unknown app, a repository it does not trust) or `422 scan_failed`, each with the engine's reason; `409 busy` another scan is under way, `504 timed_out` after 5 minutes, `502 unreadable` no scan on its output, `503 unavailable` no engine |
 | `POST /api/testing/cases/delete` | `{ "key", "file", "digest" }` | `{ "schema": 1, "kind": "hub.case-moved", ..., "to": null }`: the file is gone. `409 changed`, `404` no such file |
+
+#### The functions and classes of the repository
+
+Below the files of the editor, **Functions and classes of the repository** shows what a test can name: a tree of the
+modules, their classes and objects with their functions, and the other functions. testing.nvim reads it from the Lua
+sources (`testing call targets`, which needs docmap.nvim beside it) when you open the section; nothing of the repository
+runs. For a large repository that takes some seconds, on a busy machine up to a minute; **Read again** reads it anew.
+
+- Choose a function to see its parameters, where it stands (a link to GitHub when the commit checked out is the one
+  GitHub has) and the specs that name it with their last result on this machine. **no spec** and **red spec** stand in
+  the tree already.
+- A class says why it is one, which function makes it and what it extends.
+- **Show classes as** tables puts their functions among those of the module. That changes the view only. To change it for
+  good, write `-- docmap: class` or `-- docmap: table` above the table in the source.
+- **Also internal functions** adds what no other module can call. The filter looks at modules, classes and functions.
+- The web variant has no such section: a page from disk starts no testing.nvim.
 
 ### The machines of the pool
 

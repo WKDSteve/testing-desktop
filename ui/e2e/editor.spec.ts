@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test as base, type Page } from './fixture';
 import { focusOutside } from './focus';
@@ -999,6 +999,50 @@ test('a case with a step that is no object shows what the core says, and the pag
   await expect(page.locator('table.steps')).toBeVisible(ENGINE);
   await expectAccessible(page, 'a case with a step that is no object');
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a case names a feature of the catalog, and is written once as a hand-written sheet by the engine', async ({ page }) => {
+  const seen = await watch(page);
+  const sheets = join(casesDir(), '..', 'sheets');
+  const made = !existsSync(sheets);
+  if (made) mkdirSync(sheets);
+  const [catalog, sheet] = [join(sheets, 'features.lua'), join(sheets, 'handed.sheet.lua')];
+  try {
+    expect(existsSync(catalog)).toBe(false);
+    writeFileSync(catalog, "return { { id = 'sum', title = 'Adds two numbers' } }\n");
+    const doc = { schema: 'testing-case/1', kind: 'case', id: 'handed', title: 'Handed over', feature: 'gone', engine: 'rpc', steps: [{ lua: 'vim.g.a = 1' }, { expect: 'vim.g.a == 1' }] };
+    writeFileSync(join(casesDir(), 'handed.case.json'), JSON.stringify(doc));
+    await openEditor(page);
+    await item(page, /^handed/).click();
+    const feature = page.getByRole('combobox', { name: 'Feature', exact: true });
+    // the choices of the catalog, and what the file says though the catalog does not know it
+    await expect(feature).toHaveValue('gone', ENGINE);
+    await expect(feature.getByRole('option')).toHaveText(['—', 'sum: Adds two numbers', 'gone (not in the catalog)']);
+    await feature.selectOption('sum');
+    const write = page.getByRole('button', { name: 'Write as .sheet.lua' });
+    // the sheet is of the file, so the draft is saved first
+    await expect(write).toBeDisabled();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(write).toBeEnabled();
+    expect(read('handed.case.json')['feature']).toBe('sum');
+    await write.click();
+    await expect(page.getByText('Written as TESTS/sheets/handed.sheet.lua.')).toBeVisible(ENGINE);
+    expect(readFileSync(sheet, 'utf8')).toContain('feature = "sum"');
+    await expectAccessible(page);
+    // a sheet that is there stays as it is
+    writeFileSync(sheet, '-- mine\n');
+    await write.click();
+    await expect(page.getByText(/^Not written: .*handed\.sheet\.lua exists/)).toBeVisible(ENGINE);
+    expect(readFileSync(sheet, 'utf8')).toBe('-- mine\n');
+  } finally {
+    rmSync(catalog, { force: true });
+    rmSync(sheet, { force: true });
+    if (made) rmdirSync(sheets);
+  }
+  // the refused write is a 422, which the browser writes to the console by itself
+  expect(seen.errors.filter((e) => !e.includes('422'))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

@@ -1248,6 +1248,81 @@ fn rpc_case(id: &str, holds: bool) -> String {
     .to_string()
 }
 
+/// The real engine writes a test case as a hand-written sheet where the hub says (`testing sheets lua`): the folder of
+/// the sheets is made when it is missing, a sheet that is there stays, and the reason names no path of this machine.
+/// The feature catalog of a repository comes with what differs (`cases/changed`, field `features`).
+#[tokio::test]
+async fn the_real_engine_writes_a_case_as_a_sheet_and_never_over_one() {
+    let fx = Fixture::new();
+    let _one_at_a_time = STEPPING.lock().await;
+    let Some((server, token)) = hub_stepping(&fx, false).await else {
+        return;
+    };
+    let tests = fx.root().join("beta.nvim").join("TESTS");
+    std::fs::create_dir_all(tests.join("cases")).unwrap();
+    let text = rpc_case("holds", true);
+    std::fs::write(tests.join("cases").join("holds.case.json"), &text).unwrap();
+    let refused = text
+        .replace("\"lua\"", "\"no_such_step\"")
+        .replace("holds", "torn");
+    std::fs::write(tests.join("cases").join("torn.case.json"), &refused).unwrap();
+    let key = key_of(&server, &token, "beta.nvim").await;
+    let route = route_of("cases/lua");
+    let ask = |file: &str, text: &str| {
+        use sha2::Digest as _;
+        let sum = sha2::Sha256::digest(text.as_bytes());
+        let hex: String = sum.iter().map(|b| format!("{b:02x}")).collect();
+        serde_json::json!({ "key": key, "file": file, "digest": format!("sha256:{hex}") })
+            .to_string()
+    };
+    // a case the engine does not load: its reason, and no folder is left behind
+    let r = post(
+        &server,
+        &route,
+        Some(&token),
+        &ask("torn.case.json", &refused),
+    )
+    .await;
+    assert_eq!(r.status, 422, "{r:?}");
+    assert!(!tests.join("sheets").exists(), "{r:?}");
+    let r = post(
+        &server,
+        &route,
+        Some(&token),
+        &ask("holds.case.json", &text),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    assert_eq!(r.json()["sheet"], "TESTS/sheets/holds.sheet.lua");
+    let sheet = tests.join("sheets").join("holds.sheet.lua");
+    let wrote = std::fs::read_to_string(&sheet).unwrap();
+    assert!(wrote.contains("vim.g.alpha_case = 1"), "{wrote}");
+    std::fs::write(&sheet, "-- mine\n").unwrap();
+    let r = post(
+        &server,
+        &route,
+        Some(&token),
+        &ask("holds.case.json", &text),
+    )
+    .await;
+    assert_eq!(r.status, 422, "{r:?}");
+    let said = r.json()["error"]["message"].as_str().unwrap().to_owned();
+    assert!(said.contains("holds.sheet.lua exists"), "{said}");
+    assert!(!said.contains(&fx.root().display().to_string()), "{said}");
+    assert_eq!(std::fs::read_to_string(&sheet).unwrap(), "-- mine\n");
+
+    assert!(cases_changed(&server, &token, &key).await["features"].is_null());
+    std::fs::write(
+        tests.join("sheets").join("features.lua"),
+        "return { { id = 'add', title = 'Adds two numbers' } }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        cases_changed(&server, &token, &key).await["features"],
+        serde_json::json!([{ "id": "add", "title": "Adds two numbers" }])
+    );
+}
+
 /// The last result of each case of a list the hub ran through the real `testing sheets run --list`: the engine keeps
 /// it in its state folder, and the hub reads it with what differs (`cases/changed`, field `results`), so it outlives
 /// the run the hub holds. A case that never ran is not named.

@@ -734,6 +734,58 @@ async fn a_rename_does_not_write_over_a_file_of_the_new_name_that_does_not_decod
 }
 
 #[tokio::test]
+async fn a_sheet_is_written_only_of_a_case_as_it_was_read_and_needs_an_engine() {
+    let fx = Fixture::new();
+    let hub = start_hub(&fx).await;
+    let sum = digest(SIGN_IN.as_bytes());
+    for (body, status) in [
+        // the target is no choice of the request, and only a case has a sheet
+        (
+            json!({ "key": KEY, "file": "sign-in.case.json", "digest": sum, "out": "x.sheet.lua" }),
+            400,
+        ),
+        (
+            json!({ "key": KEY, "file": "login.module.json", "digest": digest(LOGIN.as_bytes()) }),
+            400,
+        ),
+        (
+            json!({ "key": KEY, "file": "../sign-in.case.json", "digest": sum }),
+            400,
+        ),
+        (json!({ "key": KEY, "file": "sign-in.case.json" }), 400),
+        (
+            json!({ "key": KEY, "file": "nobody.case.json", "digest": sum }),
+            404,
+        ),
+        (
+            json!({ "key": KEY, "file": "sign-in.case.json", "digest": digest(b"other") }),
+            409,
+        ),
+        (
+            json!({ "key": KEY, "file": "sign-in.case.json", "digest": sum }),
+            503,
+        ),
+    ] {
+        let r = hub.send("cases/lua", body.clone()).await;
+        assert_eq!(r.status, status, "{body}: {r:?}");
+        no_path(&fx, &r.body);
+    }
+    // a folder made for the sheet is taken away again when none was written
+    let sheets = fx.root().join("TESTS").join("sheets");
+    assert!(!sheets.exists());
+    // something else in the place of the folder is not written into
+    std::fs::write(&sheets, "a file").unwrap();
+    let r = hub
+        .send(
+            "cases/lua",
+            json!({ "key": KEY, "file": "sign-in.case.json", "digest": sum }),
+        )
+        .await;
+    assert_eq!(r.status, 422, "{r:?}");
+    assert_eq!(r.json()["error"]["code"], "refused");
+}
+
+#[tokio::test]
 async fn a_scan_takes_an_app_or_an_address_and_nothing_else_and_needs_an_engine() {
     let fx = Fixture::new();
     let hub = start_hub(&fx).await;

@@ -75,6 +75,24 @@ export function resultsFrom(v: unknown): LastResult[] | null {
   return out;
 }
 
+/** A functionality of the catalog of the repository (`TESTS/sheets/features.lua`), which a case can name. */
+export interface Feature {
+  id: string;
+  title: string;
+}
+
+/** The feature catalog of an answer of `cases/changed`, in its order; `null`: the repository has none (or none is known). */
+export function featuresFrom(v: unknown): Feature[] | null {
+  const features = isObject(v) ? v['features'] : null;
+  if (!Array.isArray(features)) return null;
+  const out: Feature[] = [];
+  for (const f of features) {
+    const id = isObject(f) ? text(f['id']) : null;
+    if (isObject(f) && id !== null) out.push({ id, title: text(f['title']) ?? '' });
+  }
+  return out;
+}
+
 /** The rows with `changed` from what the engine said; without its word, `null`. */
 export function withChanged(rows: FileRow[], changed: Set<string> | null): FileRow[] {
   return rows.map((r) => ({ ...r, changed: changed === null ? null : changed.has(r.file) }));

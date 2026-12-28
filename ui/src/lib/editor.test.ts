@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from 'appkit-ui/client';
-import { changedFrom, DIFF_MAX_LINES, diffLines, docLines, fileName, type DiffLine, isId, kindOf, loadedFrom, moved, newDoc, resultsFrom, rowsFrom, treeKey, treeOf, visibleNodes, withChanged } from './editor';
+import { changedFrom, featuresFrom, DIFF_MAX_LINES, diffLines, docLines, fileName, type DiffLine, isId, kindOf, loadedFrom, moved, newDoc, resultsFrom, rowsFrom, treeKey, treeOf, visibleNodes, withChanged } from './editor';
 import { Editor, type CasesSource } from './editor.svelte';
 
 const ROWS = {
@@ -297,6 +297,11 @@ describe('the last result of each case', () => {
     expect(resultsFrom({ files: [] })).toBeNull();
     expect(resultsFrom(null)).toBeNull();
     expect(resultsFrom({ results: [] })).toEqual([]);
+    expect(featuresFrom({ features: null })).toBeNull();
+    expect(featuresFrom({ features: [{ id: 'b', title: 'B' }, { title: 'no id' }, { id: 'a' }] })).toEqual([
+      { id: 'b', title: 'B' },
+      { id: 'a', title: '' },
+    ]);
     const got = resultsFrom({
       results: [
         r({}),

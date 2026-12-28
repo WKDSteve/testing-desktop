@@ -146,6 +146,13 @@
             <option value="">—</option>
             {#each f.values as v (v)}<option value={v}>{v}</option>{/each}
           </select>
+        {:else if f.name === 'feature' && editor.features !== null}
+          {@const now = textOf(doc?.[f.name])}
+          <select aria-invalid={invalid} aria-describedby={describedBy} value={now} onchange={(e) => setHead(f, textValue(e.currentTarget.value))}>
+            <option value="">—</option>
+            {#each editor.features as feature (feature.id)}<option value={feature.id}>{feature.id}: {shown(feature.title)}</option>{/each}
+            {#if now !== '' && !editor.features.some((x) => x.id === now)}<option value={now}>{t('editor.head.feature.unknown', { id: now })}</option>{/if}
+          </select>
         {:else if f.input === 'tmux'}
           {@const choice = tmuxChoice(doc?.[f.name])}
           <select aria-invalid={invalid} aria-describedby={describedBy} value={choice} onchange={(e) => setHead(f, tmuxValue(e.currentTarget.value))}>

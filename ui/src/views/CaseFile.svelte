@@ -89,6 +89,25 @@
     }
   }
 
+  // The open case written as a hand-written sheet by the engine: what came of it, until another file is opened.
+  const canSheet = $derived(kind === 'case' && typeof editor.source.caseSheet === 'function');
+  let sheetBusy = $state(false);
+  let sheetSaid = $state<{ file: string; text: string; tone: string } | null>(null);
+  async function writeSheet(): Promise<void> {
+    if (!loaded || sheetBusy) return;
+    const file = loaded.file;
+    sheetBusy = true;
+    sheetSaid = null;
+    try {
+      const got = await editor.asSheet();
+      if ('sheet' in got) sheetSaid = { file, text: t('editor.sheet.written', { sheet: got.sheet }), tone: 'ok' };
+      else if (got.error.code === 'changed') sheetSaid = { file, text: t('editor.sheet.changed'), tone: 'bad' };
+      else sheetSaid = { file, text: t('editor.sheet.refused', { message: shown(got.error.message) ?? '' }), tone: 'bad' };
+    } finally {
+      sheetBusy = false;
+    }
+  }
+
   const checkText = $derived.by((): string => {
     if (refused) return t('editor.check.refused', { message: shown(refused.message) ?? '' });
     return problems.length > 0 ? t('editor.check.problems', { n: problems.length }) : t('editor.check.clean');
@@ -109,7 +128,13 @@
         <button type="button" disabled={!editor.dirty} onclick={() => void editor.discard()}>{t('editor.discard')}</button>
         <span class={editor.dirty ? 'warn' : 'muted'}>{editor.dirty ? t('editor.state.unsaved') : t('editor.state.saved')}</span>
         <span class={problems.length > 0 || refused ? 'bad' : 'muted'} role="status">{checkText}</span>
+        {#if canSheet}
+          <button type="button" class="end" disabled={editor.dirty || sheetBusy} data-hint={t('hint.form.editor.sheet')} onclick={() => void writeSheet()}>{t('editor.sheet.write')}</button>
+        {/if}
       </div>
+      {#if canSheet}
+        <p class={['sheet', sheetSaid?.file === loaded?.file ? sheetSaid?.tone : '']} role="status">{sheetSaid?.file === loaded?.file ? sheetSaid?.text : ''}</p>
+      {/if}
     {/if}
     {#if kind === 'case' && loaded && editor.unreadableStep !== null}
       <!-- a step that is no object: the table cannot show the steps, the core says what is wrong -->
@@ -230,6 +255,17 @@
     background: var(--accent);
     color: var(--accent-text);
     border-color: var(--accent);
+  }
+  .end {
+    margin-inline-start: auto;
+  }
+  .sheet {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .sheet:not(:empty) {
+    margin-block-end: 0.5rem;
   }
   .muted {
     color: var(--muted);

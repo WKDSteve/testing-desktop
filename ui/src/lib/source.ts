@@ -289,6 +289,11 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.postJson<unknown>(this.route('cases/rename'), { key, file, digest, to });
   }
 
+  /** Write a test case, as it was read, as the hand-written sheet of its id (`TESTS/sheets/<id>.sheet.lua`). */
+  caseSheet(key: string, file: string, digest: string): Promise<unknown> {
+    return this.postJson<unknown>(this.route('cases/lua'), { key, file, digest });
+  }
+
   /** Take a file of the test cases away. */
   caseDelete(key: string, file: string, digest: string): Promise<unknown> {
     return this.postJson<unknown>(this.route('cases/delete'), { key, file, digest });

@@ -40,7 +40,7 @@ use testcase_core::check::{self, Kind, Problem, MAX_BYTES};
 use testcase_core::{canonical, edit, Catalog};
 
 use crate::engine::{Ask, Calls};
-use crate::launch::{ScanError, ScanOf};
+use crate::launch::{ScanError, ScanOf, SheetError};
 use crate::routes::Shared;
 use crate::stepping::root_of;
 
@@ -222,6 +222,21 @@ fn changed_in(doc: &Value) -> Option<HashSet<String>> {
     )
 }
 
+/// The feature catalog of a `cases` document of the engine (`TESTS/sheets/features.lua`): the id and the title of each
+/// entry, in its order. `None`: the repository has none, or the engine does not say it.
+fn features_in(doc: &Value) -> Option<Vec<Value>> {
+    if doc["kind"] != "cases" {
+        return None;
+    }
+    Some(
+        doc["features"]
+            .as_array()?
+            .iter()
+            .filter_map(|f| Some(json!({ "id": f["id"].as_str()?, "title": f["title"].as_str()? })))
+            .collect(),
+    )
+}
+
 /// The longest message of a result the hub passes on (the engine gives the first line of a failure).
 const MAX_MESSAGE: usize = 500;
 
@@ -303,8 +318,8 @@ pub(crate) async fn cases(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
 }
 
 /// `GET /api/testing/cases/changed?key=<key>`: the files of `TESTS/cases` that differ from the last commit (changed
-/// or new), as the engine says (`testing call cases`), and the last result of each case that ran ([`results_in`]);
-/// `files` and `results` are `null` when the engine could not tell.
+/// or new), as the engine says (`testing call cases`), the last result of each case that ran ([`results_in`]) and the
+/// functionalities a case can name in `feature` ([`features_in`]); each is `null` when the engine did not say it.
 pub(crate) async fn changed(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
     let (key, _) = match query_of(query.as_deref(), false) {
         Ok(q) => q,
@@ -320,10 +335,12 @@ pub(crate) async fn changed(State(st): State<Arc<Shared>>, RawQuery(query): RawQ
         names
     });
     let results = doc.as_ref().and_then(results_in);
+    let features = doc.as_ref().and_then(features_in);
     json_response(
         StatusCode::OK,
-        json!({ "schema": 1, "kind": "hub.cases-changed", "key": key, "files": files, "results": results })
-            .to_string(),
+        json!({ "schema": 1, "kind": "hub.cases-changed", "key": key, "files": files, "results": results,
+            "features": features })
+        .to_string(),
         None,
     )
 }
@@ -737,14 +754,7 @@ pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response
                 Some(2) => ("refused", "the engine refused the scan"),
                 _ => ("scan_failed", "the scan failed"),
             };
-            let mut why = why;
-            if why.len() > 2000 {
-                let mut end = 2000;
-                while !why.is_char_boundary(end) {
-                    end -= 1;
-                }
-                why.truncate(end);
-            }
+            let why = shortened(why);
             let message = if why.is_empty() {
                 what.to_owned()
             } else {
@@ -753,6 +763,148 @@ pub(crate) async fn scan(State(st): State<Arc<Shared>>, body: Bytes) -> Response
             error_body(StatusCode::UNPROCESSABLE_ENTITY, code, &message)
         }
     }
+}
+
+/// The folder of the hand-written sheets, below the root.
+const SHEETS: &str = "TESTS/sheets";
+
+/// Whether the engine can be asked to write a sheet; `made`: the folder of the sheets was made here.
+enum Ready {
+    Yes { made: bool },
+    Missing,
+    Changed(String),
+    Elsewhere,
+}
+
+/// The case `name` is there as the page read it, and the folder of the sheets is a folder of the repository (a link
+/// would lead the file elsewhere); it is made when it is missing.
+fn ready_for_sheet(root: &Path, name: &str, was: &str) -> std::io::Result<Ready> {
+    match place(&folder(root).join(name))? {
+        Place::File(_, sum) if sum == was => {}
+        Place::File(_, sum) => return Ok(Ready::Changed(sum)),
+        Place::Missing | Place::Other => return Ok(Ready::Missing),
+    }
+    let sheets = root.join(SHEETS);
+    match std::fs::symlink_metadata(&sheets) {
+        Ok(meta) if meta.is_dir() => Ok(Ready::Yes { made: false }),
+        Ok(_) => Ok(Ready::Elsewhere),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir(&sheets)?;
+            Ok(Ready::Yes { made: true })
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// `POST /api/testing/cases/lua` `{ "key", "file", "digest" }`: the test case, as the page read it, as the
+/// hand-written sheet `TESTS/sheets/<id>.sheet.lua`. The engine writes it (`testing sheets lua`), never over a file;
+/// the target is no choice of the request. The case stays.
+pub(crate) async fn as_sheet(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let b = match body_of(&body, &["key", "file", "digest"]) {
+        Ok(b) => b,
+        Err(r) => return *r,
+    };
+    let was = match read_digest(&b.map) {
+        Ok(d) => d,
+        Err(r) => return *r,
+    };
+    let Some(id) = b.file.strip_suffix(".case.json").map(str::to_owned) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_body",
+            "file is not <id>.case.json: only a test case has a sheet",
+        );
+    };
+    let root = match root_of(&st, &b.key).await {
+        Ok(root) => root,
+        Err(r) => return *r,
+    };
+    let (at, name) = (root.clone(), b.file.clone());
+    let made = match tokio::task::spawn_blocking(move || ready_for_sheet(&at, &name, &was)).await {
+        Ok(Ok(Ready::Yes { made })) => made,
+        Ok(Ok(Ready::Missing)) => {
+            return error_body(StatusCode::NOT_FOUND, "not_found", "no such file");
+        }
+        Ok(Ok(Ready::Changed(now))) => {
+            return json_response(
+                StatusCode::CONFLICT,
+                json!({
+                    "error": { "code": "changed", "message": "the file changed since it was read" },
+                    "digest": now,
+                })
+                .to_string(),
+                None,
+            );
+        }
+        Ok(Ok(Ready::Elsewhere)) => {
+            return error_body(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "refused",
+                "TESTS/sheets is no folder of the repository",
+            );
+        }
+        Ok(Err(e)) => return unwritable(&e),
+        Err(_) => return unreadable(),
+    };
+    let sheet = format!("{SHEETS}/{id}.sheet.lua");
+    let launch = Arc::clone(&st.rt().launch);
+    let wrote = launch
+        .write_sheet(&root, &format!("TESTS/cases/{}", b.file), &sheet)
+        .await;
+    if wrote.is_err() && made {
+        // the folder made here goes again; only while it is empty
+        let _ = std::fs::remove_dir(root.join(SHEETS));
+    }
+    match wrote {
+        Ok(()) => json_response(
+            StatusCode::OK,
+            json!({ "schema": 1, "kind": "hub.case-sheet", "key": b.key, "file": b.file, "sheet": sheet })
+                .to_string(),
+            None,
+        ),
+        Err(SheetError::Unavailable) => error_body(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+            "this hub has no engine to write the sheet with",
+        ),
+        Err(SheetError::Ended { exit: Some(2), why }) => error_body(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "refused",
+            &shortened(if why.is_empty() {
+                "the engine refused the case".to_owned()
+            } else {
+                why
+            }),
+        ),
+        Err(SheetError::Ended { exit, why }) => {
+            eprintln!("cases: the engine wrote no sheet (exit {exit:?}): {why}");
+            error_body(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "unwritable",
+                "the sheet cannot be written",
+            )
+        }
+        Err(SheetError::Failed(why)) => {
+            eprintln!("cases: the engine wrote no sheet: {why}");
+            error_body(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "unwritable",
+                "the sheet cannot be written",
+            )
+        }
+    }
+}
+
+/// What the engine said, at most 2000 bytes of it.
+fn shortened(mut why: String) -> String {
+    if why.len() > 2000 {
+        let mut end = 2000;
+        while !why.is_char_boundary(end) {
+            end -= 1;
+        }
+        why.truncate(end);
+    }
+    why
 }
 
 /// `POST /api/testing/cases/check` `{ "key", "file", "doc" }`: nothing is written.
@@ -1072,6 +1224,25 @@ mod tests {
         assert_eq!(got[0], good);
         // cut on a character, never inside one
         assert_eq!(got[1]["message"], json!("x".repeat(MAX_MESSAGE - 1)));
+    }
+
+    #[test]
+    fn the_feature_catalog_is_passed_on_in_its_order_and_none_is_no_empty_one() {
+        let doc = json!({ "kind": "cases", "files": [], "features": [
+            { "id": "b", "title": "B", "surface": ["command:X"] }, { "id": 7, "title": "x" }, { "id": "a", "title": "A" },
+        ] });
+        assert_eq!(
+            features_in(&doc),
+            Some(vec![
+                json!({ "id": "b", "title": "B" }),
+                json!({ "id": "a", "title": "A" })
+            ])
+        );
+        assert_eq!(features_in(&json!({ "kind": "cases", "files": [] })), None);
+        assert_eq!(
+            features_in(&json!({ "kind": "repo", "features": [] })),
+            None
+        );
     }
 
     #[test]

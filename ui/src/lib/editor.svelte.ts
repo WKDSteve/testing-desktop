@@ -3,7 +3,7 @@
 // through its core. The page never writes a file itself and never checks one: the hub's answers say what is wrong.
 
 import { ApiError } from 'appkit-ui/client';
-import { casesOf, changedFrom, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, resultsFrom, rowsFrom, withChanged, type FileKind, type FileRow, type LastResult, type Loaded, type Problem } from './editor';
+import { casesOf, changedFrom, featuresFrom, fileName, kindOf, loadedFrom, moved, newDoc, problemFrom, problemsFrom, resultsFrom, rowsFrom, withChanged, type Feature, type FileKind, type FileRow, type LastResult, type Loaded, type Problem } from './editor';
 import { caseEngines, CASE_ENGINES } from './head';
 import { stepsForModule } from './modules';
 import { catalogFrom, targetsOf, type Catalog } from './steps';
@@ -21,6 +21,8 @@ export interface CasesSource {
   caseCatalog(engine: string): Promise<unknown>;
   caseRename(key: string, file: string, digest: string, to: string): Promise<unknown>;
   caseDelete(key: string, file: string, digest: string): Promise<unknown>;
+  /** Write a case as the hand-written sheet of its id, by the engine; a source without an engine (the web page) has none. */
+  caseSheet?(key: string, file: string, digest: string): Promise<unknown>;
   /** A scan of a page or a window by the engine (`testing-scan/1`); a source without an engine (the web page) has none. */
   caseScan?(key: string, app: string | null, open: string | null, engine: string | null): Promise<unknown>;
 }
@@ -59,6 +61,8 @@ export class Editor {
    * `null` while it has not said. They outlive a run and a restart of the hub.
    */
   results = $state<LastResult[] | null>(null);
+  /** The feature catalog of the repository, which a case names one of; `null`: it has none, or none is known. */
+  features = $state<Feature[] | null>(null);
   /** Why the folder could not be read. */
   failure = $state<string | null>(null);
   /** The lists as read (their cases are the children in the tree), by file. */
@@ -477,7 +481,23 @@ export class Editor {
     const files = failed ? null : changedFrom(answer);
     this.changedFiles = files;
     if (this.rows) this.rows = withChanged(this.rows, files);
-    if (!failed) this.results = resultsFrom(answer);
+    if (failed) return;
+    this.results = resultsFrom(answer);
+    this.features = featuresFrom(answer);
+  }
+
+  /**
+   * Write the open test case, as it was read, as the hand-written sheet of its id: the engine writes it and never over
+   * a file. The answer is the sheet, or what the engine said against it. The case stays as it is.
+   */
+  async asSheet(): Promise<{ sheet: string } | { error: EditorError }> {
+    const digest = this.open?.digest;
+    if (!this.open || !digest || !this.source.caseSheet) return { error: { code: 'other', message: '' } };
+    try {
+      return { sheet: text(await this.source.caseSheet(this.key, this.open.file, digest), 'sheet') ?? '' };
+    } catch (e) {
+      return { error: errorOf(e) };
+    }
   }
 
   /** The last result of the case in this file (below `TESTS/cases`), or `null` when it never ran or none is known. */

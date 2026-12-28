@@ -440,6 +440,30 @@ pub enum ScanError {
     Unreadable,
 }
 
+/// How long the engine may take to write a test case as a hand-written sheet: it reads one file and writes one. Below
+/// the 30 s after which the kit ends a request.
+const SHEET_LIMIT: Duration = Duration::from_secs(20);
+
+/// Why the engine wrote no sheet of a test case.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SheetError {
+    /// No engine to run.
+    Unavailable,
+    /// The child could not be started, or took longer than [`SHEET_LIMIT`]: for the log.
+    Failed(String),
+    /// The engine ended without writing: its exit code (`2` refused, `3` the file cannot be written) and what it said.
+    Ended { exit: Option<i32>, why: String },
+}
+
+/// The arguments after the engine's script that write `case` as the sheet `out`, both below the root the child runs in.
+#[must_use]
+pub fn sheet_args(case: &str, out: &str) -> Vec<OsString> {
+    ["sheets", "lua", case, "--out", out]
+        .into_iter()
+        .map(OsString::from)
+        .collect()
+}
+
 /// What the reader of the engine's stdout gave within [`DRAIN`] after the engine ended, or why it gave nothing, for
 /// the log of the hub: the stream was still open (a process the engine started holds it), or the reader itself ended
 /// without its bytes (it panicked or was cancelled). A read that fails ends the reader with the bytes so far
@@ -765,6 +789,46 @@ impl Launch {
             let said = said.lines().last().unwrap_or_default();
             eprintln!("scan: the engine ended with 0 and the hub reads no scan: {why}; its stderr ends: {said}");
             ScanError::Unreadable
+        })
+    }
+
+    /// Write the test case `case` as the hand-written sheet `out` (`testing sheets lua`), both paths below `root`. The
+    /// engine reads the case as data, creates the file and never writes over one.
+    ///
+    /// # Errors
+    /// [`SheetError`]: nothing was written, or it is not known (the engine took too long).
+    pub async fn write_sheet(&self, root: &Path, case: &str, out: &str) -> Result<(), SheetError> {
+        let program = self.program.as_ref().ok_or(SheetError::Unavailable)?;
+        let start = Start::as_given("testing-hub sheet", &program.program)
+            .args(&program.args)
+            .args(sheet_args(case, out))
+            .env(Environment::Only(program.env.clone()))
+            .cwd(root);
+        let hide = |text: &str| scrub(text, &[root]);
+        let mut child =
+            child::spawn(&start).map_err(|e| SheetError::Failed(hide(&e.to_string())))?;
+        drop(child.take_stdin());
+        let stdout = tokio::spawn(read_capped(child.take_stdout(), TAIL_BYTES));
+        let stderr = tokio::spawn(read_capped(child.take_stderr(), TAIL_BYTES));
+        let exit = tokio::select! {
+            status = child.wait() => status.ok().and_then(|s| s.code()),
+            () = tokio::time::sleep(SHEET_LIMIT) => {
+                child.end().await;
+                return Err(SheetError::Failed("the engine took too long".to_owned()));
+            }
+        };
+        let why = tokio::time::timeout(DRAIN, stderr)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        stdout.abort();
+        if exit == Some(0) {
+            return Ok(());
+        }
+        Err(SheetError::Ended {
+            exit,
+            why: hide(&String::from_utf8_lossy(&why)).trim().to_owned(),
         })
     }
 

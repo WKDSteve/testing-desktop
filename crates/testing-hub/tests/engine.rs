@@ -1323,6 +1323,88 @@ async fn the_real_engine_writes_a_case_as_a_sheet_and_never_over_one() {
     );
 }
 
+/// A window of one button, one box, one text field, shown until its program is ended (the engine ends what it started).
+/// `ShowDialog` alone: the engine starts an app as a person does, not hidden.
+#[cfg(windows)]
+const WINDOW: &str = r#"Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object System.Windows.Forms.Form
+$form.Text = $args[0]
+$form.Width = 320
+$form.Height = 220
+$save = New-Object System.Windows.Forms.Button
+$save.Text = 'Save draft'
+$save.Top = 10
+$mute = New-Object System.Windows.Forms.CheckBox
+$mute.Text = 'Mute alerts'
+$mute.Top = 50
+$name = New-Object System.Windows.Forms.TextBox
+$name.Name = 'nameBox'
+$name.AccessibleName = 'Project name'
+$name.Top = 90
+$form.Controls.AddRange(@($save, $mute, $name))
+[void]$form.ShowDialog()
+"#;
+
+/// A real window, scanned through the hub: `cases/scan` with the engine `desktop` starts the app of the repository,
+/// reads its window through UI Automation (`sheet-driver` of appkit) and gives each element its role, its name and
+/// whether its target finds it alone. Without a driver the hub says `skip`, and so does this test: nothing here can be
+/// scanned. The same goes for a driver built before it could scan.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_real_window_is_scanned_through_the_hub() {
+    let fx = Fixture::new();
+    let _one_at_a_time = STEPPING.lock().await;
+    let title = format!("testing-desktop scan test {}", std::process::id());
+    let script = fx.dir.join("window.ps1");
+    std::fs::write(&script, WINDOW).unwrap();
+    std::fs::write(
+        fx.root().join("beta.nvim").join(".testing.lua"),
+        format!(
+            "return {{ sheets = {{ apps = {{ demo = {{ run = {{ 'powershell', '-NoProfile', '-STA', '-ExecutionPolicy', \
+             'Bypass', '-File', [[{}]], '{title}' }}, window = '{title}' }} }} }} }}\n",
+            script.display()
+        ),
+    )
+    .unwrap();
+    let Some((server, token)) = hub_stepping(&fx, true).await else {
+        return;
+    };
+    let key = key_of(&server, &token, "beta.nvim").await;
+    let ask = serde_json::json!({ "key": key, "app": "demo", "engine": "desktop" }).to_string();
+    let r = post(&server, &route_of("cases/scan"), Some(&token), &ask).await;
+    if r.status == 422 {
+        let error = r.json()["error"].clone();
+        let why = error["message"].as_str().unwrap_or_default();
+        if error["code"] == "skip" || why.contains("this driver cannot scan yet") {
+            eprintln!("n/a  {why}");
+            return;
+        }
+    }
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc = r.json();
+    assert_eq!(doc["scan"]["schema"], "testing-scan/1", "{doc}");
+    let elements = doc["scan"]["elements"].as_array().unwrap();
+    for (role, name) in [
+        ("button", "Save draft"),
+        ("checkbox", "Mute alerts"),
+        ("edit", "Project name"),
+    ] {
+        let found: Vec<&Value> = elements.iter().filter(|e| e["name"] == name).collect();
+        assert_eq!(found.len(), 1, "{name}: {doc}");
+        assert_eq!(found[0]["role"], role, "{doc}");
+        assert_eq!(found[0]["unique"], true, "{doc}");
+    }
+    // the button has no `Name`, so its automation id is its window handle: no name for a target
+    let save = elements.iter().find(|e| e["name"] == "Save draft").unwrap();
+    assert_eq!(save["suggested"], "save_draft", "{doc}");
+}
+
+/// Shown as ignored elsewhere, with the reason, instead of missing from the list.
+#[cfg(not(windows))]
+#[test]
+#[ignore = "n/a: sheet-driver reads a window through UI Automation, on Windows only"]
+fn a_real_window_is_scanned_through_the_hub() {}
+
 /// The last result of each case of a list the hub ran through the real `testing sheets run --list`: the engine keeps
 /// it in its state folder, and the hub reads it with what differs (`cases/changed`, field `results`), so it outlives
 /// the run the hub holds. A case that never ran is not named.

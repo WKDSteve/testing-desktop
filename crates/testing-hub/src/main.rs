@@ -119,7 +119,7 @@ fn help_of(command: &str) -> Option<String> {
     cli::help(command, COMMAND)
         .map(|text| {
             if command == "open" {
-                let own = format!("{OPEN_RUN_USAGE}{OPEN_COMMITS_USAGE}");
+                let own = format!("{OPEN_RUN_USAGE}{OPEN_COMMITS_USAGE}{OPEN_MACHINE_USAGE}");
                 format!("{}\n{}", text.trim_end(), own.trim_end())
             } else {
                 text

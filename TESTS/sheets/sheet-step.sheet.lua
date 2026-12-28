@@ -19,9 +19,9 @@ local function paused_before(n)
   return STEPS
     .. ".findIndex((li) => li.getAttribute('aria-current') === 'step') === "
     .. (n - 1)
-    .. " && !document.querySelector('"
+    .. " && document.querySelector('"
     .. NEXT
-    .. "').disabled"
+    .. "').getAttribute('aria-disabled') === 'false'"
 end
 
 -- Step `n` passed (its row has the class of its state).
@@ -75,7 +75,7 @@ return {
 
     -- until here: step 3 chosen, the run goes on to just before it
     { click = "ol.steps > li:nth-child(3) button.row", note = "step 3 chosen" },
-    { wait = "!document.querySelector('" .. UNTIL .. "').disabled", timeout = 5000 },
+    { wait = "document.querySelector('" .. UNTIL .. "').getAttribute('aria-disabled') === 'false'", timeout = 5000 },
     { click = UNTIL, note = "until here" },
     { wait = paused_before(3), timeout = 30000 },
     { expect = passed(2), note = "step 2 passed on the way" },
@@ -104,7 +104,7 @@ return {
     {
       wait = "document.querySelector('"
         .. NEXT
-        .. "').disabled && "
+        .. "').getAttribute('aria-disabled') === 'true' && "
         .. STEPS
         .. ".every((li) => li.classList.contains('pass'))",
       timeout = 30000,

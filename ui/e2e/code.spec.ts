@@ -110,7 +110,8 @@ test('a filter opens what it finds, classes can be shown as tables, and internal
   await page.getByRole('radio', { name: 'tables' }).check();
   await expect.poll(() => labels(page)).toEqual(['app.stack', 'Stack.new', 'Stack:pop']);
   await page.getByRole('searchbox', { name: 'Filter' }).fill('helper');
-  await expect(page.getByText('Nothing matches.')).toBeVisible();
+  // the palette of the page has the same words
+  await expect(page.getByRole('region').getByText('Nothing matches.')).toBeVisible();
   await expect(tree(page)).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Also internal functions' }).check();
   await expect.poll(() => labels(page)).toEqual(['app.math', 'helper']);
@@ -177,6 +178,9 @@ test('a function becomes a test case that calls it: it runs green, and red when 
     await save();
     await expect(line).toContainText('step 1 failed', ENGINE);
     await expect(page.locator('.run-failure')).toContainText('b.lua');
+    // the hub has one run at a time: one that waits at its red step would keep the tests after this from theirs
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(line).toContainText('finished: fail', ENGINE);
   } finally {
     rmSync(file, { force: true });
   }

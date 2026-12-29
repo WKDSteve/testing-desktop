@@ -62,6 +62,10 @@ function safe<T>(fn: () => T): T | null {
 }
 
 export class App extends Reader {
+  override onHub(): App {
+    return this;
+  }
+
   /** Why the engine is not ready, as the hub says it (a short code). */
   problem = $state<string | null>(null);
   /** The pairing code of the address was refused (used or too old). */

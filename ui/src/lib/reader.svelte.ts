@@ -4,6 +4,7 @@
 // is not asked again, an older answer never replaces a newer one.
 
 import type { PaletteItem } from 'appkit-ui/palette';
+import type { App } from './app.svelte';
 import type { Fleet, RepoDoc } from './contract';
 import type { Guards, Released } from './guard';
 import { DEFAULT_PERIOD, type Period } from './machineHistory';
@@ -21,6 +22,14 @@ export function messageOf(error: unknown): string {
 }
 
 export class Reader {
+  /**
+   * The page on the hub, for a view all pages share; `null` for a folder and a phone. Not `instanceof App`: that takes
+   * the whole state of that page into the bundle of the others.
+   */
+  onHub(): App | null {
+    return null;
+  }
+
   phase = $state<Phase>('starting');
   failure = $state<string | null>(null);
 

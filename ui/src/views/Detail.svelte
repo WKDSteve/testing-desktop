@@ -10,7 +10,6 @@
   import { caseTitle, redCases, shown, viewOf, type Tone } from '../lib/model';
   import { mayNeedRelease, releaseCommand } from '../lib/release';
   import { fileTextProblem, type RunView } from '../lib/run';
-  import { App } from '../lib/app.svelte';
   import CopyIcon from './CopyIcon.svelte';
   import CopyText from './CopyText.svelte';
   import HistoryView from './History.svelte';
@@ -71,7 +70,7 @@
   }
 
   // A run through the engine: only the page on the hub (`App`) starts one; a folder and a phone have none.
-  const hub = $derived(app.hasStep && app instanceof App ? app : null);
+  const hub = $derived(app.hasStep ? app.onHub() : null);
   // A red CI run can be a job the runner guard refused: the command that releases its commit, for a terminal. Only
   // the page on the hub can also walk through the release itself; a folder (the web variant) only names the command.
   const remote = $derived(doc?.repo.ci_remote ?? null);

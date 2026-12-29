@@ -76,7 +76,7 @@ const hub = defineConfig({
 // `vite build --mode mobile` builds the page of testing mobil into `dist-mobile/`, which the Tauri shell (mobile/)
 // bundles: files of its own origin only, no inline script, as under the policy of the shell's WebView.
 const mobile = defineConfig({
-  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-versions.ts', 'src/lib/i18n-mobile.ts'], parseAst)],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-versions.ts', 'src/lib/i18n-mobile.ts'], parseAst)],
   base: './',
   define,
   build: {

@@ -704,9 +704,8 @@ mod tests {
 
     #[test]
     fn a_policy_file_beyond_the_limit_is_not_used() {
-        let dir = std::env::temp_dir().join(format!("explainsend-policy-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("policy.json");
+        let scratch = appkit_scratch::Scratch::new("explainsend-policy");
+        let file = scratch.join("policy.json");
         let filler = "x".repeat(usize::try_from(MAX_POLICY_BYTES).unwrap());
         std::fs::write(&file, format!("{{\"classes\":{{}},\"x\":\"{filler}\"}}")).unwrap();
         assert_eq!(
@@ -715,7 +714,6 @@ mod tests {
         );
         std::fs::write(&file, "{ \"classes\": {} }").unwrap();
         assert_eq!(read_policy(&file), Ok("{\"classes\":{}}".to_owned()));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

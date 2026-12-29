@@ -68,7 +68,7 @@ The planning notes live outside this repository, in the maintainer's task vault.
 crates/testing-hub/   the hub: names, settings, the engine seam to testing.nvim, routes, on appkit
 crates/sheet-read/    a test sheet (`*.sheet.lua`) read as data for the test case editor: its steps with their places, literal or built by code; nothing run, no dependency
 crates/testcase-wasm/ the same core as WebAssembly, for the web variant
-crates/test-priority/ a dev dependency of the engine tests: it raises their process priority
+crates/test-priority/ a dev dependency of the hub's tests: it raises their process priority
 crates/testcase-core/ the editor's test cases (`testing-case/1` of testing.nvim): the canonical form, byte for byte the one of testing.nvim; a file read and checked against the catalog of the pinned engine, each problem with its file, step and field (`--example check`); the import of a sheet whose steps are literals (`--example import` over many folders)
 engine.lock           the testing.nvim, lib.nvim and tasks.nvim commits this is built and tested against
 ui/                   the page (Svelte 5, Vite, TypeScript, appkit-ui), read through a source of its own (`TestingSource`)

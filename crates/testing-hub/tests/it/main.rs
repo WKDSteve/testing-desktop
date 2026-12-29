@@ -4,8 +4,9 @@
 //!
 //! Across the modules at most as many tests run at once as the test threads allow (the cores of the machine, as in
 //! each program before). Two stay programs of their own: `window_program.rs` is run in the profile release-test, and
-//! `engine.rs` sets the priority class of its process (crates/test-priority), which belongs to the whole program: in
-//! here it would lower or raise every module's tests and the Neovims they start.
+//! `engine.rs` lowers the priority class of its process in a test (crates/test-priority), which belongs to the whole
+//! program: in here it would lower every module's tests and the Neovims they start. This program only ever raises
+//! itself to normal, once (`common::at_normal_priority`, held by `priority.rs`).
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -20,6 +21,7 @@ mod layout;
 mod machines;
 mod patience;
 mod phone;
+mod priority;
 mod program_icon;
 mod release;
 mod routes;

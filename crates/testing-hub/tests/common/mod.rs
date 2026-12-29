@@ -81,8 +81,19 @@ pub fn patience() -> Duration {
     Limits::default().request_timeout + Duration::from_secs(15)
 }
 
+/// The test program at normal CPU priority, before the first engine it starts: each Neovim inherits the class, and
+/// under Windows one started at BelowNormal gets no CPU on a loaded machine, however long a test waits
+/// (crates/test-priority). Every request of a test comes by here ([`send`]), so every engine a hub starts for one does.
+pub fn at_normal_priority() {
+    static RAISED: std::sync::Once = std::sync::Once::new();
+    RAISED.call_once(|| {
+        test_priority::raise_to_normal().expect("the priority of the test process");
+    });
+}
+
 /// Send the bytes and read the answer to the end, for at most `patience()`.
 pub async fn send(addr: SocketAddr, bytes: Vec<u8>) -> Reply {
+    at_normal_priority();
     let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
     stream.write_all(&bytes).await.expect("the request is sent");
     let mut buf = Vec::new();

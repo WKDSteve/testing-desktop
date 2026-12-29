@@ -38,7 +38,7 @@ sha2 = "0.11"
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "signal", "process", "time", "io-util", "fs"] }
 
 [dev-dependencies]
-# The tests that start the real engine raise a run started at BelowNormal back to normal (crates/test-priority).
+# The hub's tests raise a run started at BelowNormal back to normal (crates/test-priority).
 test-priority = { path = "../test-priority" }
 appkit-scratch.workspace = true
 appkit-testkit.workspace = true

@@ -19,6 +19,8 @@ use serde_json::Value;
 const START_SECS: u64 = 90;
 
 fn command(config: &Path) -> Command {
+    // The hub it starts inherits the priority.
+    crate::common::at_normal_priority();
     let mut c = Command::new(env!("CARGO_BIN_EXE_testing-hub"));
     c.env_clear();
     for (k, v) in std::env::vars_os() {

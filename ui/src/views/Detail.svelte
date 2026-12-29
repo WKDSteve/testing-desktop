@@ -427,10 +427,10 @@
     {/if}
     {/if}
 
-    {#if hub && app.openKey}
+    {#if import.meta.env.MODE !== 'web' && hub && app.openKey}
       {@const key = app.openKey}
       <!-- Last, since it is read last: nothing below it moves when it comes. A chunk of its own; only the page on the PC
-           has it, and only where something was counted. -->
+           has it, and only where something was counted. The one file of the web variant leaves the view out. -->
       {#await import('./Usage.svelte') then view}
         {#key key}<view.default app={hub} {key} repo={doc.repo} {t} />{/key}
       {/await}

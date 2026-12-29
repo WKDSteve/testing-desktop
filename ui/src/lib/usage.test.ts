@@ -81,6 +81,6 @@ describe('where the section is', () => {
   it('is on the page of the hub alone: neither the web variant nor the phone names it', () => {
     const detail = Object.values(import.meta.glob('../views/Detail.svelte', { query: '?raw', import: 'default', eager: true }))[0] as string;
     // `hub` is there for the App of the hub's page only
-    expect(detail).toMatch(/\{#if hub && app\.openKey\}[\s\S]{0,300}import\('\.\/Usage\.svelte'\)/);
+    expect(detail).toMatch(/\{#if import\.meta\.env\.MODE !== 'web' && hub && app\.openKey\}[\s\S]{0,300}import\('\.\/Usage\.svelte'\)/);
   });
 });

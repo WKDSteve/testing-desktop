@@ -512,9 +512,10 @@
       </div>
     </div>
   {/if}
-  {#if app && editor.key && editor.rows !== null}
+  {#if import.meta.env.MODE !== 'web' && app && editor.key && editor.rows !== null}
     {@const key = editor.key}
-    <!-- Only the hub can ask the engine; the web variant has no such section. A chunk of its own. -->
+    <!-- Only the hub can ask the engine; the web variant has no such section, and its one file
+         leaves the view out (the mode is known when it is built). A chunk of its own. -->
     {#await import('./Code.svelte') then view}
       {#key key}<view.default {app} {key} {t} taken={caseIds} onnew={(from) => void ask({ kind: 'create', holds: 'case', from })} />{/key}
     {/await}

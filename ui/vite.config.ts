@@ -34,7 +34,7 @@ const test = {
 // `web/pack.mjs` turns that into the single `testing.html`. Nothing in it may fetch: no preload, no split chunk, no file
 // next to the page, so an icon is a data: URL.
 const web = defineConfig({
-  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-usage.ts', 'src/lib/i18n-versions.ts', 'src/lib/i18n-web.ts'], parseAst)],
+  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-versions.ts', 'src/lib/i18n-web.ts'], parseAst)],
   base: './',
   define: {
     ...define,

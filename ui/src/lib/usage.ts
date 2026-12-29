@@ -27,7 +27,7 @@ export interface UsageFunction {
 
 export interface Usage {
   machines: UsageMachine[];
-  /** Machines whose counts could not be read. */
+  /** Files of the telemetry that could not be read. */
   unread: string[];
   omitted: { none: number; name: number };
   functions: UsageFunction[];

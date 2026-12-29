@@ -1,5 +1,5 @@
 //! How often the functions of a repository ran, for those no spec names (`usage` route). Nothing of it is the hub's
-//! own: the hub starts the engine's `testing call usage --root=<root> --unnamed=strict` as a child and passes its
+//! own: the hub starts the engine's `testing call usage --root=<root> --only=unnamed-strict` as a child and passes its
 //! document of `testing-usage/1` on. The order of the functions, which spec names one and which machine watched it are
 //! the engine's; the hub adds nothing up.
 //!
@@ -42,9 +42,9 @@ pub const SCHEMA: &str = "testing-usage/1";
 pub const FINDING_SCHEMA: &str = "testing-finding/1";
 
 /// How long an answer may take, the wait for another ask included: the command reads the sources and the specs of the
-/// repository. With the question for the root
-/// before it still less than the 30 seconds the hub gives a request.
-const LIMIT: Duration = Duration::from_secs(20);
+/// repository, 35 to 45 seconds for one of this family on a busy machine (2026-12-29). With the question for the root
+/// before it still less than the hub gives a request (`app::limits_for`); the page shows the section when it is there.
+const LIMIT: Duration = Duration::from_secs(120);
 
 /// The largest document: a repository of some thousand functions.
 const MAX_OUTPUT: usize = 8 * 1024 * 1024;
@@ -77,7 +77,7 @@ pub fn args(root: &Path, state_dir: Option<&Path>, finding: Option<&Finding>) ->
         args.push(flag("--state-dir=", dir));
     }
     match finding {
-        None => args.push("--unnamed=strict".into()),
+        None => args.push("--only=unnamed-strict".into()),
         Some(of) => {
             if let Some(areas) = &of.areas {
                 args.push(flag("--areas=", areas));
@@ -146,20 +146,32 @@ fn number(value: &Value) -> Option<Value> {
         .map(Value::from)
 }
 
-/// The fields of `raw` that are counts, under their names.
-fn counts(raw: &Value, keys: &[&str]) -> Map<String, Value> {
-    keys.iter()
-        .filter_map(|k| Some(((*k).to_owned(), json!(count(&raw[*k])?))))
-        .collect()
+/// The keys of the telemetry the engine found no function of, counted by its reason, and the calls behind them.
+fn not_placed(raw: &Value) -> Value {
+    let (mut no_module, mut not_in_source, mut ambiguous) = (0, 0, 0);
+    for key in raw["keys"].as_array().into_iter().flatten() {
+        match key["reason"].as_str() {
+            Some("no-module") => no_module += 1,
+            Some("ambiguous") => ambiguous += 1,
+            // `module-not-in-map`, `function-not-in-map`, and a reason this hub does not know yet
+            _ => not_in_source += 1,
+        }
+    }
+    json!({
+        "no_module": no_module,
+        "not_in_source": not_in_source,
+        "ambiguous": ambiguous,
+        "calls_not_placed": count(&raw["calls"]).unwrap_or(0),
+    })
 }
 
 fn machine(raw: &Value) -> Option<Value> {
     Some(json!({
-        "name": text(&raw["name"])?,
+        "name": text(&raw["host"])?,
         "from": text(&raw["from"])?,
         "to": text(&raw["to"])?,
         "sessions": count(&raw["sessions"])?,
-        "keys": counts(&raw["keys"], &["no_module", "not_in_source", "ambiguous", "calls_not_placed"]),
+        "keys": not_placed(&raw["unplaced"]),
     }))
 }
 
@@ -167,16 +179,22 @@ fn function(raw: &Value) -> Option<Value> {
     // an id goes back to the engine as it is, so one that would have to be cut is none
     let id = raw["id"].as_str().filter(|id| is_id(id))?;
     let file = raw["file"].as_str().filter(|f| is_id(f))?;
-    let named_by = raw["named_by"]
-        .as_str()
-        .filter(|w| matches!(*w, "none" | "name"))?;
-    let runs: Vec<Value> = raw["runs"]
+    // `none`: its name is in no spec; `name`: it is, but no spec loads its module; else a spec covers it
+    let named_by = match (
+        raw["no_spec_names"].as_bool()?,
+        raw["no_spec_loads_and_names"].as_bool()?,
+    ) {
+        (true, _) => "none",
+        (false, true) => "name",
+        (false, false) => return None,
+    };
+    let runs: Vec<Value> = raw["machines"]
         .as_array()?
         .iter()
         .take(MAX_MACHINES)
         .filter_map(|r| {
             let mut run = Map::new();
-            run.insert("machine".to_owned(), json!(text(&r["machine"])?));
+            run.insert("machine".to_owned(), json!(text(&r["host"])?));
             run.insert("calls".to_owned(), json!(count(&r["calls"])?));
             if let Some(n) = number(&r["per_session"]) {
                 run.insert("per_session".to_owned(), n);
@@ -223,12 +241,13 @@ pub(crate) fn parse(out: &[u8], code: Option<i32>) -> Result<Counts, Problem> {
             *kept <= MAX_FUNCTIONS
         })
         .collect();
-    let problems: Vec<Value> = doc["problems"]
+    // files of the telemetry that were not used, by their path in its folder; the reason may name one of the machine
+    let unread: Vec<Value> = doc["skipped"]
         .as_array()
         .into_iter()
         .flatten()
         .take(MAX_MACHINES)
-        .filter_map(|p| text(&p["machine"]).map(Value::from))
+        .filter_map(|p| text(&p["file"]).map(Value::from))
         .collect();
     let machines: Vec<Value> = machines
         .iter()
@@ -237,7 +256,7 @@ pub(crate) fn parse(out: &[u8], code: Option<i32>) -> Result<Counts, Problem> {
         .collect();
     Ok(Some(json!({
         "machines": machines,
-        "unread": problems,
+        "unread": unread,
         "omitted": {
             "none": usize::saturating_sub(none, MAX_FUNCTIONS),
             "name": usize::saturating_sub(name, MAX_FUNCTIONS),
@@ -350,7 +369,7 @@ pub(crate) async fn finding_route(State(st): State<Arc<Shared>>, body: Bytes) ->
 mod tests {
     use super::*;
 
-    const EXAMPLE: &str = include_str!("../tests/fixtures/usage/example.json");
+    const EXAMPLE: &str = include_str!("../tests/fixtures/golden/usage.json");
     const NONE: &str = include_str!("../tests/fixtures/usage/example-unavailable.json");
 
     fn read(text: &str) -> Value {
@@ -366,26 +385,41 @@ mod tests {
             .iter()
             .map(|f| f["id"].as_str().unwrap())
             .collect();
-        // `app.core#M.write` is named by a spec
+        // `demo.math#M.add` is covered: a spec loads its module and names it
         assert_eq!(
             ids,
-            ["app.core#M.read", "app.view#open", "app.view#M.close"]
+            [
+                "demo.math#M.sub",
+                "demo.math#M.mul",
+                "demo.math#M.helped",
+                "demo.math#M.idle"
+            ]
         );
+        let named: Vec<&Value> = doc["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| &f["named_by"])
+            .collect();
+        assert_eq!(named, ["name", "none", "name", "none"]);
         assert_eq!(
             doc["functions"][0]["runs"],
             json!([
-                { "machine": "DESKTOP", "calls": 1200, "per_session": 30.0 },
-                { "machine": "LAPTOP", "calls": 310, "per_session": 12.4 },
+                { "machine": "fixture-here", "calls": 6, "per_session": 1.5 },
+                { "machine": "fixture-there", "calls": 80, "per_session": 40.0 },
             ])
         );
         assert_eq!(
             doc["machines"][0],
             json!({
-                "name": "DESKTOP", "from": "2026-12-01", "to": "2026-12-20", "sessions": 40,
-                "keys": { "no_module": 1, "not_in_source": 0, "ambiguous": 1, "calls_not_placed": 7 },
+                "name": "fixture-here", "from": "2026-10-01", "to": "2026-10-20", "sessions": 4,
+                "keys": { "no_module": 1, "not_in_source": 2, "ambiguous": 1, "calls_not_placed": 24 },
             })
         );
-        assert_eq!(doc["unread"], json!(["OLDBOX"]));
+        assert_eq!(
+            doc["unread"],
+            json!(["next/2026-11-30/demo.nvim.json", "there/raw/demo.nvim.json"])
+        );
         assert_eq!(doc["omitted"], json!({ "none": 0, "name": 0 }));
     }
 
@@ -404,7 +438,8 @@ mod tests {
         let functions: Vec<Value> = (0..MAX_FUNCTIONS + 3)
             .flat_map(|i| {
                 ["name", "none"].map(|by| {
-                    json!({ "id": format!("m#{by}{i}"), "file": "lua/m.lua", "line": i, "name": "f", "named_by": by, "runs": [] })
+                    json!({ "id": format!("m#{by}{i}"), "file": "lua/m.lua", "line": i, "name": "f",
+                        "no_spec_names": by == "none", "no_spec_loads_and_names": true, "machines": [] })
                 })
             })
             .collect();
@@ -438,7 +473,7 @@ mod tests {
         );
         assert_eq!(
             args(Path::new("r"), None, None),
-            ["call", "usage", "--root=r", "--unnamed=strict"]
+            ["call", "usage", "--root=r", "--only=unnamed-strict"]
         );
         for bad in ["", "a\nb", "a\0b", &"x".repeat(MAX_ID + 1)] {
             assert!(!is_id(bad), "{bad:?}");

@@ -19,7 +19,7 @@ use testing_hub::Origins;
 
 use crate::common::{get, post, session};
 
-const EXAMPLE: &str = include_str!("../fixtures/usage/example.json");
+const EXAMPLE: &str = include_str!("../fixtures/golden/usage.json");
 const NONE: &str = include_str!("../fixtures/usage/example-unavailable.json");
 const TARGETS: &str = include_str!("../fixtures/targets/example.json");
 const KEY: &str = "alpha.nvim-356bf237c7fc";
@@ -168,13 +168,13 @@ async fn the_page_gets_the_counts_of_the_engine_and_a_word_when_there_are_none()
     let doc = hub.counts().await;
     assert_eq!(doc["kind"], "hub.usage");
     assert_eq!(doc["status"], "ok", "{doc}");
-    assert_eq!(doc["usage"]["functions"][0]["id"], "app.core#M.read");
+    assert_eq!(doc["usage"]["functions"][0]["id"], "demo.math#M.sub");
     let root = hub.dir.join("root").display().to_string();
     assert_eq!(
         hub.asked(),
-        [format!("call usage --root={root} --unnamed=strict")]
+        [format!("call usage --root={root} --only=unnamed-strict")]
     );
-    assert!(!doc.to_string().contains("root"), "no path: {doc}");
+    assert!(!doc.to_string().contains("/fixture"), "no path: {doc}");
 
     hub.write("doc.json", NONE);
     let doc = hub.counts().await;

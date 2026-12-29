@@ -1,8 +1,9 @@
 {
   "schema": "testing-usage/1",
   "plugin": "testing.nvim",
-  "repo": "app.nvim",
+  "root": "/fixture/demo.nvim",
+  "namespace": "demo.nvim",
   "available": false,
-  "reason": "no-data",
-  "message": "nothing was recorded for app.nvim"
+  "reason": "no telemetry of demo.nvim",
+  "skipped": []
 }

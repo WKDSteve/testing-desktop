@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Each copy (relative to this repository) and the file of testing.nvim it is a copy of.
-const COPIES: [(&str, &str); 25] = [
+const COPIES: [(&str, &str); 26] = [
     (
         "crates/testing-hub/tests/fixtures/golden/findings.json",
         "TESTS/golden/testing-export-1-findings/findings.json",
@@ -24,6 +24,11 @@ const COPIES: [(&str, &str); 25] = [
     (
         "crates/testing-hub/tests/fixtures/golden/hello.json",
         "TESTS/golden/testing-export-1-hello/hello.json",
+    ),
+    // The document of `testing call usage` the hub reads (`usage::parse`).
+    (
+        "crates/testing-hub/tests/fixtures/golden/usage.json",
+        "TESTS/golden/testing-usage-1/usage.json",
     ),
     // The answer of `testing call cases` the hub reads (`cases::changed`): what differs, and the last result of each case.
     (

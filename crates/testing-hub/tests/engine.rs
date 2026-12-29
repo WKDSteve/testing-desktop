@@ -975,6 +975,35 @@ async fn the_real_engine_lists_the_repositories_of_the_runner_guard_for_the_rele
     drop(fx);
 }
 
+/// The real engine takes the arguments the hub asks for the counts with: `unsupported` and `refused` for a wrong flag look
+/// like an older engine, and the page has no section then. The fixture has no telemetry (`no_data`); without docmap.nvim
+/// beside the engine its answer is `failed`.
+#[tokio::test]
+async fn the_real_engine_takes_the_question_for_the_counts_of_functions() {
+    let _one = STEPPING.lock().await;
+    let fx = Fixture::new();
+    std::fs::create_dir_all(fx.root().join("alpha.nvim/lua/alpha")).unwrap();
+    let Some((server, token)) = hub_with_children(&fx, true, Vec::new(), Vec::new(), None).await
+    else {
+        return;
+    };
+    let key = alpha_key(&server, &token).await;
+    let r = get(
+        &server,
+        &format!("{}?key={key}", route_of("usage")),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc = r.json();
+    assert!(
+        doc["status"] == "no_data" || doc["status"] == "failed",
+        "{doc}"
+    );
+    server.shutdown().await;
+    drop(fx);
+}
+
 /// A sheet of the fixture's `alpha.nvim` that names a task; its second step holds or not.
 fn task_sheet(id: &str, task: &str, holds: bool) -> String {
     let want = if holds { 1 } else { 2 };

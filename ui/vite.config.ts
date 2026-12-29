@@ -26,6 +26,7 @@ const test = {
   // Some tests parse every component of the page, a second on an idle machine: the runner that publishes shares its
   // machine and took 5 to 6 s for them (web.yml on aa2140b, red on the default of 5 s).
   testTimeout: 30_000,
+  globalSetup: ['build/testPriority.ts'],
   include: ['src/**/*.test.ts', 'e2e/**/*.test.ts', 'web/**/*.test.mjs', 'web/**/*.test.ts', 'build/**/*.test.ts'],
 };
 

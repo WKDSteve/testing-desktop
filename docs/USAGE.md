@@ -154,10 +154,30 @@ login**, on the PC only; it was in **Help** before) and **Page** (**Read again**
 what the hub reads, and opens **Versions**: the version, commit and release of this app, the kit and the engine it was
 built and tested with, and the engine that answers (in the web variant: the one that wrote the export), with a word when
 the two differ; **Copy as text** takes all of it for a report, without a path of the machine. On the phone it is in the
-settings. The keys stay as they were: Ctrl+K opens the palette, and the addresses of the page did not change.
+settings. The keys stay as they were: Ctrl+K opens the palette.
 On the overview and on a repository's page **View** also has the submenu **Export** for the view shown, as it shows it
 (filter and search applied): **Save** as CSV or JSON (a download), **Copy** as CSV or JSON (when the browser refuses
 the clipboard, the text shows to be selected) and **Print** (the print rules hide the bar).
+
+#### The address of a place
+
+The page on the PC keeps its place in the address, so a reload opens it again and Back and Forward of the browser lead
+through the places:
+
+| Address | Place |
+| --- | --- |
+| `/` | All repositories |
+| `/#repo=<key>` | The page of a repository (`<key>` as in the export: `<name>-<12 hex digits>`) |
+| `/#view=machines` | Machines |
+| `/#view=step` | Step by step |
+| `/#view=release` | Release a commit for the runner (always at its first step) |
+
+A view opened from a repository keeps it (`/#view=step&repo=<key>`): its way back leads there. A place the page does not
+have (another word, a repository that is not in the fleet) opens all repositories, and the address is put right. With
+changes in the editor of the test cases, Back asks first, as every other way out of it does. Not in the address: the
+test cases (a reload opens their repository) and the page of one machine (a reload opens Machines). It is the fragment
+of the address, so it never reaches a server; the [links of other apps](#a-run-another-app-asks-for-a-link) use the same
+fragment and leave it once they are read. The phone and the web variant have no such address.
 
 ### A run through testing.nvim
 

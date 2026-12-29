@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   // The mark of the app, from assets/icons of this repository (rule APP-11).
   import logo from '../../assets/icons/testing-desktop/testing-desktop-small.svg?url';
+  import { placeOf, type Address } from './lib/address';
   import type { App } from './lib/app.svelte';
   import { setFormats } from './lib/format';
   import { DICTIONARIES, langOf, textsOf, type Key } from './lib/i18n';
@@ -17,7 +18,7 @@
   import RunOffer from './views/RunOffer.svelte';
   import Step from './views/Step.svelte';
 
-  let { app, code, languages }: { app: App; code: string | null; languages: readonly string[] } = $props();
+  let { app, address, code, languages }: { app: App; address: Address; code: string | null; languages: readonly string[] } = $props();
 
   const t = $derived(textsOf(langOf(languages)));
   setFormats(() => langOf(languages));
@@ -26,6 +27,13 @@
     // untrack: start reads the state it writes; tracked, the effect would start the page again and again.
     untrack(() => void app.start(code));
     return () => app.stop();
+  });
+
+  // The address follows the page. Only where the page is counts here, not what going there reads.
+  const place = $derived(app.phase === 'ready' ? JSON.stringify(placeOf(app)) : null);
+  $effect(() => {
+    void place;
+    untrack(() => address.follow());
   });
 
   function onFocus(): void {

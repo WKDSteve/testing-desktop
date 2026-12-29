@@ -383,7 +383,7 @@ test('a link of another app opens the page of the machine it names, and says whe
   await page.goto(`${pairingLink(config)}&machine=BENCH`);
   // the name of the link is the one of the computer; the page shows the name it was given
   await expect(page.getByRole('heading', { level: 1, name: 'Workshop PC' })).toBeVisible(ENGINE);
-  expect(new URL(page.url()).hash, 'the code and the name leave the address').toBe('');
+  await expect.poll(() => new URL(page.url()).hash, 'the code and the name leave the address, the view is in it').toBe('#view=machines');
   // a link pasted into the open tab changes only the fragment
   await page.evaluate(() => (location.hash = 'machine=attic'));
   const missing = page.getByRole('alert').filter({ hasText: 'A link asks for the machine attic.' });

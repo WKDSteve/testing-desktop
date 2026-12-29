@@ -194,10 +194,9 @@ test('the tile of a step that left a picture shows it, and says so when it canno
   await expect(picture).toHaveCount(0);
   expect(asked).toEqual([]);
 
-  // The page opened again reads the run from the hub: step 1 left a picture, and its tile draws it.
+  // The page opened again stands at the same run (its address) and reads it from the hub: step 1 left a picture, and
+  // its tile draws it.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
-  await chooseView(page, 'Step by step');
   await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible(ENGINE);
   await expect(picture).toBeVisible();
   const canvas = picture.locator('canvas');
@@ -222,8 +221,6 @@ test('the tile of a step that left a picture shows it, and says so when it canno
   // A picture the hub does not have is said in the tile, in the words of the hub.
   missing = true;
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
-  await chooseView(page, 'Step by step');
   await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible(ENGINE);
   await expect(page.getByText('The picture could not be read: not_found: this step left no picture')).toBeVisible();
   await expectAccessible(page, 'a tile whose picture could not be read');

@@ -520,13 +520,13 @@ pub fn sheet_args(case: &str, out: &str) -> Vec<OsString> {
         .collect()
 }
 
-/// What the reader of the engine's stdout gave within [`DRAIN`] after the engine ended, or why it gave nothing, for
+/// What the reader of the engine's stdout gave within [`DRAIN`] after the engine ended, or why it did not end, for
 /// the log of the hub: the stream was still open (a process the engine started holds it), or the reader itself ended
 /// without its bytes (it panicked or was cancelled). A read that fails ends the reader with the bytes so far
 /// ([`read_capped`]); those are then judged as the document.
-fn drained(
-    got: Result<Result<Vec<u8>, tokio::task::JoinError>, tokio::time::error::Elapsed>,
-) -> Result<Vec<u8>, String> {
+fn drained<T>(
+    got: Result<Result<T, tokio::task::JoinError>, tokio::time::error::Elapsed>,
+) -> Result<T, String> {
     match got {
         Ok(Ok(out)) => Ok(out),
         Ok(Err(e)) => Err(format!("the reader of stdout ended without its bytes: {e}")),
@@ -534,6 +534,46 @@ fn drained(
             "stdout was still open {} s after the engine ended (a process it started holds it)",
             DRAIN.as_secs()
         )),
+    }
+}
+
+/// The stdout of a call while it is read: what came so far can be taken before the stream ends.
+struct Gathered {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    reader: tokio::task::JoinHandle<()>,
+}
+
+impl Gathered {
+    /// Read `stream` from now on, up to `cap` bytes.
+    fn of<R: AsyncRead + Unpin + Send + 'static>(stream: Option<R>, cap: usize) -> Self {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let into = Arc::clone(&bytes);
+        let reader = tokio::spawn(async move { read_into(stream, cap, &into).await });
+        Self { bytes, reader }
+    }
+
+    /// What came until the stream ended, or within `wait`; in the second case also why the end is missing, for the log
+    /// of the hub. The reading is over then.
+    async fn taken(mut self, wait: Duration) -> (Vec<u8>, Option<String>) {
+        let ended = tokio::time::timeout(wait, &mut self.reader).await;
+        self.reader.abort();
+        let bytes = std::mem::take(&mut *self.bytes.lock().unwrap_or_else(PoisonError::into_inner));
+        (bytes, drained(ended).err())
+    }
+}
+
+/// The document of a scan the engine ended with. A stream that stays open after the end (a process the engine started
+/// holds it) is no reason to refuse: the last line is the whole document or it is not, and only what is no whole
+/// document is refused.
+async fn scan_from(out: Gathered, wait: Duration, schema: &str) -> Result<Value, String> {
+    let (bytes, open) = out.taken(wait).await;
+    match (scan_document(&bytes, schema), open) {
+        (Ok(doc), Some(open)) => {
+            eprintln!("scan: read whole, but {open}");
+            Ok(doc)
+        }
+        (Err(why), Some(open)) => Err(format!("{open}; {why}")),
+        (judged, None) => judged,
     }
 }
 
@@ -730,15 +770,22 @@ pub fn links_args(root: &Path, vault: &Path, state_dir: Option<&Path>) -> Vec<Os
 
 /// Everything a stream gives, up to `cap` bytes (the rest is read and dropped, so the child is not held up).
 pub(crate) async fn read_capped<R: AsyncRead + Unpin>(stream: Option<R>, cap: usize) -> Vec<u8> {
-    let mut out = Vec::new();
+    let out = Mutex::new(Vec::new());
+    read_into(stream, cap, &out).await;
+    out.into_inner().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// [`read_capped`] into a buffer that can be looked at meanwhile.
+async fn read_into<R: AsyncRead + Unpin>(stream: Option<R>, cap: usize, out: &Mutex<Vec<u8>>) {
     let Some(mut stream) = stream else {
-        return out;
+        return;
     };
     let mut buf = vec![0u8; 8192];
     loop {
         match stream.read(&mut buf).await {
-            Ok(0) | Err(_) => return out,
+            Ok(0) | Err(_) => return,
             Ok(n) => {
+                let mut out = out.lock().unwrap_or_else(PoisonError::into_inner);
                 let room = cap.saturating_sub(out.len());
                 out.extend_from_slice(&buf[..n.min(room)]);
             }
@@ -850,7 +897,7 @@ impl Launch {
         drop(child.take_stdin());
         let stdout = child.take_stdout();
         let stderr = child.take_stderr();
-        let out = tokio::spawn(read_capped(stdout, MAX_SCAN_BYTES + 1));
+        let out = Gathered::of(stdout, MAX_SCAN_BYTES + 1);
         let err = tokio::spawn(read_capped(stderr, TAIL_BYTES));
         let code = tokio::select! {
             status = child.wait() => status.ok().and_then(|s| s.code()),
@@ -859,7 +906,7 @@ impl Launch {
                 return Err(ScanError::TimedOut);
             }
         };
-        let out = drained(tokio::time::timeout(DRAIN, out).await);
+        let doc = scan_from(out, DRAIN, schema).await;
         let err = tokio::time::timeout(DRAIN, err)
             .await
             .ok()
@@ -876,7 +923,7 @@ impl Launch {
                 why: stderr(),
             });
         }
-        out.and_then(|out| scan_document(&out, schema)).map_err(|why| {
+        doc.map_err(|why| {
             // the page says only "unreadable": why stands in the log of the hub, with what the engine said besides
             let said = stderr();
             let said = said.lines().last().unwrap_or_default();
@@ -1261,6 +1308,40 @@ mod tests {
             why(Some(&vec![b' '; MAX_SCAN_BYTES + 1])),
             format!("stdout is larger than {MAX_SCAN_BYTES} bytes")
         );
+    }
+
+    #[tokio::test]
+    async fn a_scan_that_came_whole_is_taken_though_its_stream_stays_open() {
+        use tokio::io::AsyncWriteExt;
+        let wait = Duration::from_millis(200);
+        let scan = format!(
+            r#"{{"schema":"{SCAN_SCHEMA}","elements":["{}"]}}"#,
+            "x".repeat(20_000)
+        );
+        // the writer is kept to the end, as a process the engine left behind keeps the pipe
+        let left_open = |text: String| async move {
+            let (mut held, stream) = tokio::io::duplex(64 * 1024);
+            held.write_all(text.as_bytes()).await.unwrap();
+            let got = scan_from(
+                Gathered::of(Some(stream), MAX_SCAN_BYTES + 1),
+                wait,
+                SCAN_SCHEMA,
+            )
+            .await;
+            drop(held);
+            got
+        };
+        let doc = left_open(format!("a note\n{scan}\n")).await.unwrap();
+        assert_eq!(doc["elements"][0].as_str().map(str::len), Some(20_000));
+        // half a document and none at all are refused, with both reasons for the log
+        for (text, why) in [
+            (scan[..scan.len() / 2].to_owned(), " is no JSON: "),
+            (String::new(), "; stdout is empty (0 bytes)"),
+        ] {
+            let said = left_open(text).await.unwrap_err();
+            assert!(said.starts_with("stdout was still open "), "{said}");
+            assert!(said.contains(why), "{said}");
+        }
     }
 
     #[tokio::test]

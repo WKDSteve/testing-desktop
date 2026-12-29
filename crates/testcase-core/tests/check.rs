@@ -390,6 +390,44 @@ fn the_further_fields_of_the_head_are_checked_as_testing_sheet_checks_a_sheet() 
         head_problems("desktop", r#""app":"demo","#),
         Vec::<String>::new()
     );
+    // a window that is open already in place of an app, as `testing.sheet.attach` takes it
+    for right in [
+        r#""attach":{"title":"Notes"},"#,
+        r#""attach":{"program":"notes.exe","title":null},"#,
+        r#""attach":{"title":"Notes","program":"notes"},"#,
+    ] {
+        assert_eq!(
+            head_problems("desktop", right),
+            Vec::<String>::new(),
+            "{right}"
+        );
+    }
+    let none = ["attach: an object { title, program }, one of them at least"];
+    for wrong in [
+        r#""attach":{},"#,
+        r#""attach":[],"#,
+        r#""attach":"Notes","#,
+        r#""attach":{"title":null},"#,
+    ] {
+        assert_eq!(head_problems("desktop", wrong), none, "{wrong}");
+    }
+    assert_eq!(
+        head_problems(
+            "desktop",
+            r#""attach":{"title":" ","program":"C:/x/notes.exe","pid":7},"app":"demo","sizes":[{"rows":1,"cols":1}],"#
+        ),
+        [
+            "app: not with attach: the window of a running program is taken as it is",
+            "sizes: not with attach: the window of a running program is taken as it is",
+            "attach: unknown field pid (title and program)",
+            "attach.program: a file name, not a path",
+            "attach.title: a text that is not empty",
+        ]
+    );
+    assert_eq!(
+        head_problems("webview", r#""app":"demo","attach":{"title":"Notes"},"#),
+        ["attach: belongs to a desktop case"]
+    );
 }
 
 #[test]

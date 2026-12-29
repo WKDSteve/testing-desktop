@@ -7,8 +7,8 @@ import type { Problem } from './editor';
 
 /** How a field is typed in: one line, an id, several lines (a list of texts), a longer text, a choice, sizes, a host
  * (name and path), the limits of the steps (four numbers in ms), the stand-in programs (`fakes.ts`), a tmux around the
- * terminal, a switch (`true`, or not in the file). */
-export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host' | 'limits' | 'fakes' | 'tmux' | 'flag';
+ * terminal, a switch (`true`, or not in the file), a window that is open already (title and program). */
+export type HeadInput = 'text' | 'id' | 'lines' | 'longtext' | 'choice' | 'sizes' | 'host' | 'limits' | 'fakes' | 'tmux' | 'flag' | 'attach';
 
 export interface HeadField {
   name: string;
@@ -31,6 +31,7 @@ const CHILD: readonly string[] = ['rpc', 'pty'];
 /** Only a page in this machine's Chromium: an extension, the test devices of camera, microphone and screen, a picked
  * folder, a phone over adb (`docs/SHEETS.md` of testing.nvim). */
 const BROWSER: readonly string[] = ['browser'];
+const DESKTOP: readonly string[] = ['desktop'];
 
 /** The engines of a case while no catalog has been read, in the order the page offers them. */
 export const CASE_ENGINES: readonly string[] = ['browser', 'webview', 'desktop', 'rpc', 'pty', 'manual'];
@@ -52,6 +53,8 @@ const NONE: readonly string[] = [];
 /** The fields in the order the page shows them. */
 export const HEAD_FIELDS: readonly HeadField[] = [
   field('app', 'id', [...PIXEL_ENGINES, ...CHILD]),
+  // a window that is open already in place of an app; not with an app or sizes, which the core says
+  field('attach', 'attach', DESKTOP),
   field('sizes', 'sizes', [...PIXEL_ENGINES, ...CHILD]),
   field('task', 'text', null),
   field('feature', 'id', null),
@@ -164,8 +167,8 @@ export function sizesValue(rows: readonly SizeRow[]): { value: { rows: number; c
 export type HostPart = 'name' | 'path';
 export const HOST_PARTS: readonly HostPart[] = ['name', 'path'];
 
-/** A part of a host as typed: a text as it is, anything else as JSON (nothing is hidden). */
-export function hostText(value: unknown, part: HostPart): string {
+/** A part of a host (or of `attach`) as typed: a text as it is, anything else as JSON (nothing is hidden). */
+export function hostText(value: unknown, part: HostPart | AttachPart): string {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return '';
   return textOf((value as Record<string, unknown>)[part]);
 }
@@ -174,7 +177,7 @@ export function hostText(value: unknown, part: HostPart): string {
  * The host with `part` typed as `text`: what else it has stays (its `env`); an empty part goes, and with nothing left
  * the field goes.
  */
-export function hostValue(value: unknown, part: HostPart, text: string): Record<string, unknown> | undefined {
+export function hostValue(value: unknown, part: HostPart | AttachPart, text: string): Record<string, unknown> | undefined {
   const { [part]: _, ...rest } = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const next = text === '' ? rest : { ...rest, [part]: text };
   return Object.keys(next).length > 0 ? next : undefined;
@@ -184,6 +187,10 @@ export function hostValue(value: unknown, part: HostPart, text: string): Record<
 export function hostProblems(problems: readonly Problem[], name: string): Record<HostPart | 'whole', Problem[]> {
   return partProblems(problems, name, HOST_PARTS);
 }
+
+/** A window that is open already (`attach` of a desktop case): a part of its title, the file name of its program. */
+export type AttachPart = 'title' | 'program';
+export const ATTACH_PARTS: readonly AttachPart[] = ['title', 'program'];
 
 /** The limits of the steps of a case (`limits` of `testing-case/1`, in ms). */
 export type LimitPart = 'wait' | 'lua' | 'settle' | 'expect';

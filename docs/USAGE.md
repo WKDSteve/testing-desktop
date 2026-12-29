@@ -471,7 +471,9 @@ What the core finds wrong is marked at its cell while you edit, before anything 
 value of the wrong type, a target of a module that is not there); a word in a number field is not taken at all.
 **More fields of the test case** below the title and engine sets the rest of the head: for a browser, desktop or
 webview case the app (a name of `sheets.apps` in `.testing.lua`, which a desktop or webview case needs) and the sizes
-(width × height in pixels, one run each); for an rpc or pty case the app too (optional: a local server the child
+(width × height in pixels, one run each); for a desktop case, in place of both, **A window that is open already**
+(`attach`: a part of its title, the file name of its program, or both): the steps then act in that running program for
+real, the result says that it was one, no window that fits skips the case and two that fit fail it; for an rpc or pty case the app too (optional: a local server the child
 talks to, started before the child editor), the sizes (rows × columns), the minimal init,
 `config`, the arguments (`+cmd`, `-c cmd`, `--cmd cmd` and file names) and the stand-in programs (up to
 eight, each with what it prints, its exit code and how long it runs on, folded under **Answer** while it has none), for a pty

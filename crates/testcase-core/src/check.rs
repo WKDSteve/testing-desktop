@@ -831,8 +831,14 @@ impl Checker<'_> {
                 "belongs to an rpc, pty, browser, desktop or webview case",
             );
         }
-        if (engine == "desktop" || engine == "webview") && !doc.contains_key("app") {
+        if (engine == "desktop" || engine == "webview")
+            && !doc.contains_key("app")
+            && !doc.contains_key("attach")
+        {
             self.problem(None, Some("app"), format!("a {engine} case names its app"));
+        }
+        if let Some(attach) = doc.get("attach") {
+            self.attach(attach, doc, engine);
         }
         if child && doc.contains_key("config") && doc.contains_key("minit") {
             self.problem(
@@ -840,6 +846,62 @@ impl Checker<'_> {
                 Some("minit"),
                 "config \"user\" runs the user's init: no minit",
             );
+        }
+    }
+
+    /// `attach` of a case (desktop only), as `testing.sheet.attach` takes it: a window that is open already in place of
+    /// an app, by a part of its title, the file name of its program, or both.
+    fn attach(&mut self, attach: &Value, doc: &Map<String, Value>, engine: &str) {
+        if engine != "desktop" {
+            self.problem(None, Some("attach"), "belongs to a desktop case");
+            return;
+        }
+        for field in ["app", "sizes"] {
+            if doc.contains_key(field) {
+                self.problem(
+                    None,
+                    Some(field),
+                    "not with attach: the window of a running program is taken as it is",
+                );
+            }
+        }
+        // a `null` is a field that is not there, as the engine decodes it
+        let parts: Option<Vec<(&String, &Value)>> = attach
+            .as_object()
+            .map(|m| m.iter().filter(|(_, v)| !v.is_null()).collect());
+        let Some(parts) = parts.filter(|p| !p.is_empty()) else {
+            self.problem(
+                None,
+                Some("attach"),
+                "an object { title, program }, one of them at least",
+            );
+            return;
+        };
+        for (key, v) in parts {
+            let at = format!("attach.{key}");
+            if key != "title" && key != "program" {
+                self.problem(
+                    None,
+                    Some("attach"),
+                    format!("unknown field {key} (title and program)"),
+                );
+            } else if !v.as_str().is_some_and(|v| !v.trim().is_empty()) {
+                self.problem(None, Some(&at), "a text that is not empty");
+            } else if key == "program" && v.as_str().is_some_and(|v| v.contains(['/', '\\'])) {
+                self.problem(None, Some(&at), "a file name, not a path");
+            }
+        }
+        let steps = doc.get("steps").and_then(Value::as_array);
+        for (i, step) in steps.into_iter().flatten().enumerate() {
+            for action in ["exit", "procs", "control"] {
+                if step.get(action).is_some() {
+                    self.problem(
+                        Some(i + 1),
+                        Some(action),
+                        "needs an app the case starts, not attach",
+                    );
+                }
+            }
         }
     }
 

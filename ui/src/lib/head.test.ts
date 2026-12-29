@@ -11,8 +11,9 @@ describe('the further fields of the head of a case', () => {
     // extension, media, pick_dir and device need this machine's Chromium (or a phone): browser only
     expect(names('browser')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'extension', 'chromium', 'native_host', 'media', 'touch', 'pick_dir', 'device', 'clipboard']);
     // the real clipboard belongs to every engine that runs steps
-    expect(names('desktop')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'clipboard']);
-    expect(names('webview')).toEqual(names('desktop'));
+    expect(names('desktop')).toEqual(['app', 'attach', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'clipboard']);
+    // a window that is open already belongs to desktop alone
+    expect(names('webview')).toEqual(names('desktop').filter((n) => n !== 'attach'));
     expect(names('rpc')).toEqual(['app', 'sizes', 'task', 'feature', 'judge', 'manual', 'notes', 'minit', 'config', 'args', 'prompts', 'ui', 'fakes', 'clipboard', 'limits']);
     expect(names('manual')).toEqual(['task', 'feature', 'judge', 'manual', 'notes']);
     // pty is the child editor of rpc seen through a terminal: what starts it is its too, prompts and ui are rpc's alone

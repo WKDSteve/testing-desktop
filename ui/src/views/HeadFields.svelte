@@ -5,7 +5,7 @@
   // saved; a size that is no whole number is marked here and not handed on. A rare field (`rare` in HEAD_FIELDS) that is
   // empty and has no problem waits in a folded group of its own, so that the table of steps is not pushed down.
   import type { Editor } from '../lib/editor.svelte';
-  import { belongs, HOST_PARTS, headFieldsFor, hostText, hostValue, LIMIT_PARTS, limitValue, partProblems, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, tmuxChoice, tmuxValue, flagChoice, flagValue, type HeadField, type HostPart, type LimitPart, type SizeRow } from '../lib/head';
+  import { ATTACH_PARTS, belongs, HOST_PARTS, headFieldsFor, hostText, hostValue, LIMIT_PARTS, limitValue, partProblems, splitRare, linesValue, PIXEL_ENGINES, problemsOfField, sizeRows, sizesValue, textOf, textValue, tmuxChoice, tmuxValue, flagChoice, flagValue, type HeadField, type AttachPart, type HostPart, type LimitPart, type SizeRow } from '../lib/head';
   import type { Key } from '../lib/i18n';
   import { shown } from '../lib/model';
   import Fakes from './Fakes.svelte';
@@ -28,10 +28,10 @@
     keep(f);
     editor.setHead(f.name, value);
   };
-  // a field of several parts (a host, the limits of the steps) marks each part on its own
-  const partsOf = (f: HeadField): readonly string[] => (f.input === 'host' ? HOST_PARTS : f.input === 'limits' ? LIMIT_PARTS : []);
+  // a field of several parts (a host, a window that is open already, the limits of the steps) marks each part on its own
+  const partsOf = (f: HeadField): readonly string[] => (f.input === 'host' ? HOST_PARTS : f.input === 'attach' ? ATTACH_PARTS : f.input === 'limits' ? LIMIT_PARTS : []);
   const partValue = (f: HeadField, part: string, text: string): unknown =>
-    f.input === 'host' ? hostValue(doc?.[f.name], part as HostPart, text) : limitValue(doc?.[f.name], part as LimitPart, text);
+    f.input !== 'limits' ? hostValue(doc?.[f.name], part as HostPart | AttachPart, text) : limitValue(doc?.[f.name], part as LimitPart, text);
   const messagesOf = (f: HeadField): string[] => {
     // a stand-in marks its own parts (Fakes.svelte): here only what is said of the field as a whole
     if (f.input === 'fakes') return problems.filter((p) => p.step === null && p.at === f.name).map((p) => shown(p.message) ?? '');
@@ -78,11 +78,11 @@
   {@const messages = messagesOf(f)}
   {@const invalid = messages.length > 0 || (f.input === 'sizes' && badSizes.length > 0)}
   {@const describedBy = invalid ? `${id}-${f.name}-p` : undefined}
-  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' || f.input === 'host' || f.input === 'limits' || f.input === 'fakes' }]}>
-    {#if f.input === 'host' || f.input === 'limits'}
+  <div class={['cell', { wide: f.input === 'lines' || f.input === 'longtext' || f.input === 'sizes' || f.input === 'host' || f.input === 'attach' || f.input === 'limits' || f.input === 'fakes' }]}>
+    {#if f.input === 'host' || f.input === 'attach' || f.input === 'limits'}
       {@const parts = partsOf(f)}
       {@const hp = partProblems(problems, f.name, parts)}
-      {@const word = f.input === 'host' ? 'host' : 'limit'}
+      {@const word = f.input === 'limits' ? 'limit' : f.input}
       <fieldset class={{ invalid: invalid || parts.some((part) => hp[part]!.length > 0) }} aria-describedby={describedBy} data-hint={t(`hint.form.editor.head.${f.name}` as Key)}>
         <legend>{t(`editor.head.field.${f.name}` as Key)}</legend>
         {#if !belongs(f, engine)}<span class="muted">{t('editor.head.other_engine')}</span>{/if}

@@ -828,6 +828,38 @@ test('a stand-in program gets its answer and a pty case its tmux in the editor, 
   expect(await violations(page)).toEqual([]);
 });
 
+test('a desktop case names a window that is open already in place of an app, and the core marks each part', async ({ page }, info) => {
+  const seen = await watch(page);
+  try {
+    await openEditor(page);
+    await page.getByRole('button', { name: 'New test case' }).click();
+    await page.getByRole('textbox', { name: /^Id/ }).fill('attached');
+    await page.getByRole('textbox', { name: /^Title/ }).fill('In a running program');
+    await page.getByRole('combobox', { name: 'Engine' }).selectOption('desktop');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(said(page)).toContainText('attached.case.json created.', ENGINE);
+    // the head is open already: the core asks for an app there
+
+    const group = page.getByRole('group', { name: 'A window that is open already (in place of an app)' });
+    const program = group.getByRole('textbox', { name: 'Its program' });
+    await program.fill('C:/x/notes.exe');
+    await expect(program).toHaveAccessibleDescription('a file name, not a path', ENGINE);
+    await expect(group.getByRole('textbox', { name: 'Part of its title' })).toHaveAttribute('aria-invalid', 'false');
+    await program.fill('notes.exe');
+    await expect(program).toHaveAttribute('aria-invalid', 'false', ENGINE);
+    await group.getByRole('textbox', { name: 'Part of its title' }).fill('Notes');
+    await expect(page.getByText('a desktop case names its app')).toHaveCount(0, ENGINE);
+    await expectAccessible(page, 'a window that is open already');
+    await info.attach('attach', { body: await page.locator('section.editor').screenshot(), contentType: 'image/png' });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => read('attached.case.json')['attach'], ENGINE).toEqual({ title: 'Notes', program: 'notes.exe' });
+  } finally {
+    rmSync(join(casesDir(), 'attached.case.json'), { force: true });
+  }
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('the example of testing.nvim that runs in tmux opens without a problem and is saved byte for byte as it was', async ({ page }) => {
   const example = readFileSync(join(import.meta.dirname, '..', '..', 'crates', 'testcase-core', 'tests', 'fixtures', 'in-tmux.case.json'), 'utf8');
   const file = join(casesDir(), 'in-tmux.case.json');

@@ -23,6 +23,7 @@ pub const CASE_ORDER: &[&str] = &[
     "feature",
     "engine",
     "app",
+    "attach",
     "minit",
     "config",
     "sizes",

@@ -253,14 +253,16 @@ jobs:
       # sum of ui/dist, so a chunk of its own leaves less room only at the start.
       # 2026-12-21, 430 -> 475 kB (Stefan's decision): 429.9 kB, the budget was used up (the limits fields of the
       # test case editor make 431.8 kB, +1.9 kB). The new number is the measured size plus about a tenth.
-      # 2026-12-25, 475 -> 530 kB, provisional until Stefan decides: 463.1 -> 513.6 kB with the dashboard of the
+      # 2026-12-25, 475 -> 530 kB: 463.1 -> 513.6 kB with the dashboard of the
       # machines. Its views and words are chunks of their own, loaded when the tab opens (about 45 kB).
-      # 2026-12-28, 530 -> 550 kB, provisional as well: 524.7 -> 538.1 kB with the window "Versions" (the panel of the
+      # 2026-12-28, 530 -> 550 kB: 524.7 -> 538.1 kB with the window "Versions" (the panel of the
       # kit and its words). It is a chunk of its own, loaded when it is opened (12.4 kB); the start grew by 1 kB.
-      # 2026-12-28, 550 -> 585 kB, provisional as well: 563.4 kB with the functions and classes in the editor (20.3 kB
+      # 2026-12-28, 550 -> 585 kB: 563.4 kB with the functions and classes in the editor (20.3 kB
       # with their words, a chunk of its own, loaded with the editor); the start did not grow.
+      # 2026-12-29, 585 -> 680 kB (Stefan's decision, a fixed number with room on purpose): 584.8 kB, the budget was used
+      # up with the place of the page in its address and the request about a step that can be sent to an AI.
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist --budget 585
+        run: python3 ../tools/check-dist-size.py dist --budget 680
       - id: mobile_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm mobile:build

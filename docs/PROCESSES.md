@@ -29,7 +29,7 @@ The ways:
 | `nvim … testing.lua run --root <root> [--file <name>]`, `sheets run --task <id> --root <root> --result` | **Run** in the page: the suite, one file, the sheets of a task | at most 5 hours, or **Abort**; ends with the hub together with the tests it started | child (`child::spawn`) |
 | `nvim … testing.lua sheets step <sheet> --root <root>` | a step of a test sheet driven from the page | until the sheet ends, **Abort**, or the hub ends | child |
 | `nvim … testing.lua ci release …` | the release assistant of the runner guard, one step at a time | 25 seconds for a reading step, 10 minutes for a release | child |
-| `nvim … testing.lua sheets scan` | *Scan with the engine* in the test case editor | at most 5 minutes, one at a time | child |
+| `nvim … testing.lua sheets scan` | *Scan with the engine* in the test case editor | at most 150 seconds, one at a time | child |
 | `nvim … testing.lua sheets scan --windows`, `--window <id>` | *List the open windows*, *Scan the window*, *Point at an element* there | at most 90 seconds, one at a time | child |
 | `nvim … testing.lua machines --json`, `machines runs --json` | the tab *Machines* | 8 seconds, 13 with a history | child |
 | `nvim … testing.lua act --root <root> --list --json --vault <vault>` | which task already names a finding (only with a vault of the tasks) | at most 25 seconds | child |

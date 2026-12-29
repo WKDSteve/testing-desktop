@@ -333,8 +333,9 @@ pub fn verdict(code: Option<i32>) -> &'static str {
 /// The schema of the document `testing sheets run --result` prints as its last line.
 pub const SHEET_RUN_SCHEMA: &str = "testing-sheet-run/1";
 
-/// How long a scan may take (`testing sheets scan`): an app of `.testing.lua` is built and started, the page loaded.
-pub const SCAN_LIMIT: Duration = Duration::from_secs(5 * 60);
+/// How long a scan may take (`testing sheets scan`): an app of `.testing.lua` is built and started, the page loaded. The
+/// hub ends the request of the page a little later (`app::limits_for`), so a longer time would only cost the answer.
+pub const SCAN_LIMIT: Duration = crate::engine::ENGINE_TIMEOUT;
 
 /// The largest document of a scan the hub takes from the engine (5000 elements of a few hundred bytes each).
 pub const MAX_SCAN_BYTES: usize = 8 * 1024 * 1024;

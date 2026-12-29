@@ -989,6 +989,11 @@ mod tests {
                 limits_for(watching).request_timeout > crate::engine::ENGINE_TIMEOUT,
                 "watching: {watching}"
             );
+            // a scan that ran on would have nobody left to answer
+            assert!(
+                limits_for(watching).request_timeout > crate::launch::SCAN_LIMIT,
+                "watching: {watching}"
+            );
         }
     }
 

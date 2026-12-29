@@ -5,6 +5,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { origin } from './hub';
 import { chooseView } from './menu';
+import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
 // The release assistant for the runner guard, on the page of the real hub. Its first step is the real engine's (an
 // empty list, no GitHub: nothing to release). The other steps need GitHub, so the hub's answers for them are stood in
@@ -416,6 +417,7 @@ test('a commit the runner guard refused waits for its release: counted, filtered
 });
 
 test('a refused commit says why: a reason that is not known is said calmly, and one no release changes offers none', async ({ page }) => {
+  test.setTimeout(ENGINE_TEST_TIMEOUT);
   const seen = await watch(page);
   await standIn(page);
   // The engine could not read the log of the job: the commit waits as before, and the page says that it does not know.
@@ -428,6 +430,7 @@ test('a refused commit says why: a reason that is not known is said calmly, and 
   const rows = page.locator('table').first().locator('tbody tr');
   await rows.first().getByRole('button').first().click();
   const unknown = page.locator('[data-why="unknown"]');
+  await expect(unknown).toBeVisible(ENGINE);
   await expect(unknown).toHaveText('The reason is not known here: the log of the job could not be read, or it names none. The log of the job on GitHub says more.');
   await expect(page.getByRole('button', { name: 'Release this commit…' })).toBeVisible();
   await expectAccessible(page, 'a refused commit whose reason is not known');

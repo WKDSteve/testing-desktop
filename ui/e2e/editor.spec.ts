@@ -1137,7 +1137,7 @@ test('a module dropped in before the editor has read the modules is taken once i
   });
   // the tree and the whole table in the window: Chrome starts no drag onto a target it has to scroll into view (the
   // head of sign-in is open; its empty rare fields are folded)
-  await page.setViewportSize({ width: 1300, height: 1600 });
+  await page.setViewportSize({ width: 1300, height: 2000 });
   await openEditor(page);
   await item(page, /^sign-in/).click();
   const table = page.getByRole('group', { name: /^Steps \(\d+\)$/ });

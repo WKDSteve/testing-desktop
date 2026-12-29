@@ -4,7 +4,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { focusOutside } from './focus';
 import { STATE } from './global';
 import { menuTab, submenu } from './menu';
-import { ENGINE_TEST_TIMEOUT } from './patience';
+import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
 // The submenu Export of the tab View against the real hub: the overview and a repository's page saved as CSV and JSON
 // (a download), copied (the clipboard, and the text to select when the browser refuses it) and printed (the browser's
@@ -84,7 +84,7 @@ test('the keyboard saves a repository page as JSON and prints it without the bar
   const errors = await open(page);
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
   // the heading comes from the fleet at once; the export waits for the repository's own document
-  await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible(ENGINE);
   // the menu opens with the first view focused; the submenu Export comes after the runs
   const overview = page.getByRole('menuitemradio', { name: 'All repositories', exact: true });
   await menuTab(page, 'View').focus();

@@ -251,24 +251,24 @@ pub async fn engine_state(file: &FileConfig<TestingSettings>, env: &Env) -> Engi
     // One process per question: testing.nvim has no persistent host.
     let engine = Arc::new(CliEngine::new(cli_config(&setup, env.clone())));
     match probe(engine.as_ref()).await {
-        Ok(info) => EngineState {
-            status: HubStatus {
-                engine_ready: true,
-                problem: None,
-                capabilities: info.capabilities,
-            },
-            engine: Some(engine as Arc<dyn Engine>),
-            step: Some(StepProgram::from_setup(&setup, env)),
-            explain_send: file
-                .app
-                .explain_send
-                .as_ref()
-                .map(|send| crate::explainsend::SendProgram::from_setup(&setup, env, send)),
-            note: setup
-                .lib_problem
-                .as_ref()
-                .map(|p| format!("note: {p} (the engine may still find it)")),
-        },
+        Ok(info) => {
+            EngineState {
+                status: HubStatus {
+                    engine_ready: true,
+                    problem: None,
+                    capabilities: info.capabilities,
+                },
+                engine: Some(engine as Arc<dyn Engine>),
+                step: Some(StepProgram::from_setup(&setup, env)),
+                explain_send: file.app.explain_send.as_ref().and_then(|send| {
+                    crate::explainsend::SendProgram::from_setup(&setup, env, send)
+                }),
+                note: setup
+                    .lib_problem
+                    .as_ref()
+                    .map(|p| format!("note: {p} (the engine may still find it)")),
+            }
+        }
         Err(problem) => failed(problem.code(), problem.to_string()),
     }
 }

@@ -333,36 +333,41 @@ fn refusal(error: &SendError) -> (String, String) {
         ),
         SendError::Busy => ("busy".to_owned(), "a request is under way".to_owned()),
         SendError::Policy(why) => ("policy_file".to_owned(), why.clone()),
-        SendError::Refused { kind, message } => (kind.clone(), message.clone()),
+        SendError::Refused { kind, message } | SendError::Provider { kind, message } => {
+            (kind.clone(), message.clone())
+        }
         SendError::Timeout => ("timeout".to_owned(), "no answer came in time".to_owned()),
         SendError::Cancelled => ("cancelled".to_owned(), "the request was ended".to_owned()),
         SendError::Failed(why) => ("failed".to_owned(), why.clone()),
     }
 }
 
-/// `POST /api/testing/sheet-step/explain-send` `{ "n": <step>, "kind": "what" | "watch" | "result" }`: send the
-/// request about this step to the AI of the setting and answer with `{ "target": { "provider", "model" }, "text" }`.
-/// The body names which request is meant and carries no text: what is sent is the request the run built last
-/// (`explain` of `sheet-step/command`), the one the page was shown. Another step or kind, no request yet, or a run
-/// that is over is `409 stale`. One request at a time (`409 busy`).
+/// `POST /api/testing/sheet-step/explain-send`
+/// `{ "session": <run>, "seq": <line>, "n": <step>, "kind": "what" | "watch" | "result" }`: send the request about
+/// this step to the AI of the setting and answer with `{ "target": { "provider", "model" }, "text" }`. The body names
+/// which request is meant, by the line of the stream that brought it to the page, and carries no text: what is sent
+/// is the request the run built last (`explain` of `sheet-step/command`), and only when that is the one the page
+/// names. Another run, line, step or kind, no request yet, or a run that is over is `409 stale`. One request at a
+/// time (`409 busy`). What the entry refuses before it sends is `422 refused`; a provider that fails is
+/// `502 provider` (`504` when it took too long).
 pub(crate) async fn explain_send(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
     let map = match object_of(&body) {
         Ok(map) => map,
         Err(r) => return *r,
     };
-    let n = map
-        .get("n")
-        .and_then(Value::as_u64)
-        .filter(|n| (1..=MAX_STEP).contains(n));
+    let number = |name: &str| map.get(name).and_then(Value::as_u64);
+    let n = number("n").filter(|n| (1..=MAX_STEP).contains(n));
     let kind = map
         .get("kind")
         .and_then(Value::as_str)
         .and_then(|kind| EXPLAIN_KINDS.iter().find(|word| **word == kind));
-    let (Some(n), Some(kind), 2) = (n, kind, map.len()) else {
+    let (Some(session), Some(seq), Some(n), Some(kind), 4) =
+        (number("session"), number("seq"), n, kind, map.len())
+    else {
         return error_body(
             StatusCode::BAD_REQUEST,
             "bad_body",
-            "the body names a step (n) and a kind (what, watch or result), nothing else",
+            "the body names the request shown: session, seq, n and kind (what, watch or result), nothing else",
         );
     };
     let rt = st.rt();
@@ -374,7 +379,7 @@ pub(crate) async fn explain_send(State(st): State<Arc<Shared>>, body: Bytes) -> 
             "sending is not set up on this hub",
         );
     }
-    let Some((system, prompt)) = rt.sheet_step.explain_request(n, kind) else {
+    let Some((system, prompt)) = rt.sheet_step.explain_request(session, seq, n, kind) else {
         return error_body(
             StatusCode::CONFLICT,
             "stale",
@@ -382,29 +387,33 @@ pub(crate) async fn explain_send(State(st): State<Arc<Shared>>, body: Bytes) -> 
         );
     };
     drop(rt);
-    match sender.send(&system, &prompt).await {
+    match sender.send((session, seq), &system, &prompt).await {
         Ok(answer) => json_response(
             StatusCode::OK,
             json!({ "target": answer.target.to_json(), "text": answer.text }).to_string(),
             None,
         ),
         Err(error) => {
-            let status = match error {
+            let status = match &error {
                 SendError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
                 SendError::Busy | SendError::Cancelled => StatusCode::CONFLICT,
                 SendError::Refused { .. } | SendError::Policy(_) => {
                     StatusCode::UNPROCESSABLE_ENTITY
                 }
                 SendError::Timeout => StatusCode::GATEWAY_TIMEOUT,
-                SendError::Failed(_) => StatusCode::BAD_GATEWAY,
+                SendError::Provider { kind, .. } if kind == "timeout" => {
+                    StatusCode::GATEWAY_TIMEOUT
+                }
+                SendError::Provider { .. } | SendError::Failed(_) => StatusCode::BAD_GATEWAY,
             };
             let (kind, message) = refusal(&error);
-            let code = match error {
+            let code = match &error {
                 SendError::Busy => "busy",
                 SendError::Cancelled => "cancelled",
                 SendError::Timeout => "timeout",
                 SendError::Unavailable => "not_configured",
                 SendError::Refused { .. } | SendError::Policy(_) => "refused",
+                SendError::Provider { .. } => "provider",
                 SendError::Failed(_) => "send_failed",
             };
             let body = json!({ "error": { "code": code, "kind": kind, "message": message } });
@@ -413,16 +422,23 @@ pub(crate) async fn explain_send(State(st): State<Arc<Shared>>, body: Bytes) -> 
     }
 }
 
-/// `POST /api/testing/sheet-step/explain-cancel` `{}`: end the request under way; `{ "cancelled": true | false }`.
+/// `POST /api/testing/sheet-step/explain-cancel` `{ "session": <run>, "seq": <line> }`: end the request under way,
+/// when it is the one these name (as `explain-send` names it); `{ "cancelled": true | false }`. A cancel that comes
+/// late, for a request that is over, ends no other one.
 pub(crate) async fn explain_cancel(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
-    match object_of(&body) {
-        Ok(map) if map.is_empty() => {}
-        Ok(_) => {
-            return error_body(StatusCode::BAD_REQUEST, "bad_body", "the body is empty: {}");
-        }
+    let map = match object_of(&body) {
+        Ok(map) => map,
         Err(r) => return *r,
-    }
-    let cancelled = st.rt().explain_send.cancel();
+    };
+    let number = |name: &str| map.get(name).and_then(Value::as_u64);
+    let (Some(session), Some(seq), 2) = (number("session"), number("seq"), map.len()) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_body",
+            "the body names the request to end: session and seq, nothing else",
+        );
+    };
+    let cancelled = st.rt().explain_send.cancel(Some((session, seq)));
     json_response(
         StatusCode::OK,
         json!({ "cancelled": cancelled }).to_string(),

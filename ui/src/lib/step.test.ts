@@ -214,7 +214,7 @@ describe('the model of a stepped run', () => {
   it('reads the request for an AI out of a line of the stream, and nothing that is not one', () => {
     const line = (event: unknown, session: unknown = 7) => JSON.stringify({ session, seq: 9, event });
     const request = ev('explain', { size: '80x24', n: 2, kind: 'result', system: 'You explain one step.', prompt: 'Sheet x\nQuestion: ...' });
-    expect(explainOf(line(request))).toEqual({ session: 7, size: '80x24', n: 2, kind: 'result', system: 'You explain one step.', prompt: 'Sheet x\nQuestion: ...' });
+    expect(explainOf(line(request))).toEqual({ session: 7, seq: 9, size: '80x24', n: 2, kind: 'result', system: 'You explain one step.', prompt: 'Sheet x\nQuestion: ...' });
     for (const bad of [
       'not json',
       '[]',
@@ -226,6 +226,7 @@ describe('the model of a stepped run', () => {
       line({ ...request, n: 'two' }),
       line(request, null),
       JSON.stringify({ seq: 9, event: request }),
+      JSON.stringify({ session: 7, event: request }),
     ]) {
       expect(explainOf(bad), bad).toBeNull();
     }

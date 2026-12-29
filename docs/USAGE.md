@@ -415,6 +415,8 @@ The hub can send the shown request through the headless entry of
   gets: where the key of the provider is (`ANTHROPIC_API_KEY`), or its host. The hub itself reads none of them. A
   name beginning with `AI_HEADLESS` is refused: the policy comes from the file alone.
 - The hub reads the setting when it starts. A path that is not whole, or a word that is not plain, stops the start.
+- On the workstation (`NVIM_MACHINE_ROLE=workstation`) the setting does nothing: the hub starts nothing of ai.nvim
+  there, and the page says that it is not set up to send.
 
 What happens on **Send**: the hub starts the entry once with `dry_run` when the request is shown (that names the
 target, nothing is sent), and once for the send. It sends the request the run built last, the one on the page, and

@@ -135,7 +135,8 @@ describe('sending the request about a step', () => {
   it('sends on the call, names the step and the kind and no text, and holds the answer', async () => {
     const { app, calls } = await shown();
     await app.stepExplainSend();
-    expect(sends(calls)).toEqual([{ method: 'POST', path: 'explain-send', body: { n: 1, kind: 'what' } }]);
+    // the request is named by the run and the line that brought it (`line(4, ...)` of `shown`), never by a text
+    expect(sends(calls)).toEqual([{ method: 'POST', path: 'explain-send', body: { session: 7, seq: 4, n: 1, kind: 'what' } }]);
     expect(app.stepSent).toEqual({ n: 1, kind: 'what', provider: 'ollama', model: 'qwen3', text: 'It opens the float.' });
     expect(app.stepSending).toBe(false);
     expect(app.stepSendProblem).toBeNull();
@@ -172,7 +173,8 @@ describe('sending the request about a step', () => {
     answerWith(() => Promise.resolve(json({ error: { code: 'refused', kind: 'policy', message: 'class internal may not reach claude' } }, 422)));
     await app.stepExplainSend();
     expect(app.stepSent).toBeNull();
-    expect(app.stepSendProblem).toContain('may not reach claude');
+    // the words of the hub, without its code in front
+    expect(app.stepSendProblem).toBe('class internal may not reach claude');
 
     let release: (r: Response) => void = () => {};
     answerWith(() => new Promise<Response>((resolve) => (release = resolve)));
@@ -180,7 +182,7 @@ describe('sending the request about a step', () => {
     await settle();
     expect(app.stepSendProblem).toBeNull();
     await app.stepExplainCancel();
-    expect(calls.at(-1)).toEqual({ method: 'POST', path: 'explain-cancel', body: {} });
+    expect(calls.at(-1)).toEqual({ method: 'POST', path: 'explain-cancel', body: { session: 7, seq: 4 } });
     release(json({ error: { code: 'cancelled', kind: 'cancelled', message: 'the request was ended' } }, 409));
     await sending;
     expect(app.stepSending).toBe(false);
@@ -189,8 +191,8 @@ describe('sending the request about a step', () => {
     app.stop();
   });
 
-  it('drops an answer that comes after another request is shown', async () => {
-    const { app, json, answerWith } = await shown();
+  it('drops an answer that comes after another request is shown, and ends its send in the hub', async () => {
+    const { app, calls, json, answerWith } = await shown();
     let release: (r: Response) => void = () => {};
     answerWith(() => new Promise<Response>((resolve) => (release = resolve)));
     const sending = app.stepExplainSend();
@@ -198,6 +200,8 @@ describe('sending the request about a step', () => {
     // the run built another request meanwhile (a second window asked): the page shows that one
     await app.onMessage(line(5, request(2, 'watch')));
     expect(app.stepSending).toBe(false);
+    // no button is left to end the send of the request before: the page ended it, by its name
+    expect(calls.filter((c) => c.path === 'explain-cancel')).toEqual([{ method: 'POST', path: 'explain-cancel', body: { session: 7, seq: 4 } }]);
     release(json({ target: { provider: 'ollama', model: null }, text: 'about step 1' }));
     await sending;
     expect(app.stepExplain?.n).toBe(2);

@@ -6,6 +6,7 @@
   import type { App } from '../lib/app.svelte';
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
+  import { tick } from 'svelte';
   import { shown } from '../lib/model';
   import { rovingToolbar } from 'appkit-ui/rovingToolbar';
   import { EXPLAIN_KINDS, NOTE_MAX_BYTES, noteProblem, oneLine, sheetTitle, statusText as statusTextOf } from '../lib/step';
@@ -28,6 +29,13 @@
   let answer = $state('');
   let note = $state('');
   let noteField: HTMLInputElement | undefined = $state();
+  // The button that ends a send leaves the page with the send. A focus on it goes to the button beside it then,
+  // not to nowhere.
+  let sendButton: HTMLButtonElement | undefined = $state();
+  let cancelButton: HTMLButtonElement | undefined = $state();
+  $effect.pre(() => {
+    if (!app.stepSending && cancelButton && document.activeElement === cancelButton) void tick().then(() => sendButton?.focus());
+  });
 
   let sendingNote = $state(false);
   // An empty note is a problem only after the person tried to send it; the button stays usable while a run is on.
@@ -203,9 +211,9 @@
             {@const sent = app.stepSent && app.stepSent.n === request.n && app.stepSent.kind === request.kind ? app.stepSent : null}
             <p class="target">
               {#if target.state === 'ready'}
-                {t('explain.target_ready', { provider: target.provider, model: target.model ?? t('explain.model_default'), cls: target.dataClass })}
+                {t('explain.target_ready', { provider: shown(target.provider) ?? '', model: shown(target.model) ?? t('explain.model_default'), cls: shown(target.dataClass) ?? '' })}
               {:else if target.state === 'refused'}
-                {t('explain.target_refused', { message: target.message || target.kind })}
+                {t('explain.target_refused', { message: shown(target.message || target.kind) ?? '' })}
               {:else if target.state === 'unknown'}
                 {t('explain.target_asking')}
               {:else}
@@ -218,21 +226,21 @@
               <!-- Sent on this click only. While the answer is on its way the button stays where the focus is
                    (`aria-disabled`, not `disabled`), and a second click does nothing. -->
               <div class="controls">
-                <button type="button" aria-disabled={app.stepSending || !canExplain} onclick={() => canExplain && void app.stepExplainSend()}>
-                  {t('explain.send', { provider: target.provider })}
+                <button bind:this={sendButton} type="button" aria-disabled={app.stepSending || !canExplain} onclick={() => canExplain && void app.stepExplainSend()}>
+                  {t('explain.send', { provider: shown(target.provider) ?? '' })}
                 </button>
                 {#if app.stepSending}
-                  <button type="button" onclick={() => void app.stepExplainCancel()}>{t('explain.cancel')}</button>
+                  <button bind:this={cancelButton} type="button" onclick={() => void app.stepExplainCancel()}>{t('explain.cancel')}</button>
                 {/if}
               </div>
             {/if}
-            <!-- always on the page, so that a reader hears the text when it comes -->
-            <p class="muted" role="status">{app.stepSending ? t('explain.sending') : ''}</p>
+            <!-- always on the page, so that a reader hears that the request is on its way and that the answer came -->
+            <p class="muted" role="status">{app.stepSending ? t('explain.sending') : sent ? t('explain.answered') : ''}</p>
             {#if app.stepSendProblem !== null}
               <p class="bad" role="alert">{t('explain.send_failed', { message: shown(app.stepSendProblem) ?? '' })}</p>
             {/if}
             {#if sent}
-              <h3>{t('explain.answer', { provider: sent.provider })}</h3>
+              <h3>{t('explain.answer', { provider: shown(sent.provider) ?? '' })}</h3>
               <p class="muted">{t('explain.answer_note')}</p>
               <CopyText text={sent.text} label={t('explain.answer_label')} {t} block />
             {/if}

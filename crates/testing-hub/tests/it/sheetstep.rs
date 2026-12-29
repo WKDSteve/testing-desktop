@@ -1022,6 +1022,10 @@ fn send_program(fx: &Fixture, nvim: &Path, provider: &str) -> SendProgram {
         OsString::from("FAKE_HEADLESS_LOG"),
         fx.dir.join("headless.jsonl").into_os_string(),
     ));
+    env.push((
+        OsString::from("FAKE_HEADLESS_BEAT"),
+        fx.dir.join("headless.beat").into_os_string(),
+    ));
     SendProgram {
         program: nvim.to_path_buf(),
         args: ["-n", "-i", "NONE", "--headless", "-u", "NONE", "-l"]
@@ -1035,6 +1039,7 @@ fn send_program(fx: &Fixture, nvim: &Path, provider: &str) -> SendProgram {
         data_class: "internal".to_owned(),
         provider: provider.to_owned(),
         model: Some("qwen3".to_owned()),
+        hide: vec![fx.dir.to_path_buf()],
     }
 }
 
@@ -1047,8 +1052,22 @@ fn headless_calls(fx: &Fixture) -> Vec<Value> {
         .collect()
 }
 
-/// A hub with a paused run of `green` that built the request about step 1 (`what`), and the entry `provider`.
-async fn hub_with_request(fx: &Fixture, provider: &str) -> Option<(Hub, Stream)> {
+/// What names the request of the last `explain` line of the stream, as a page names it to send it.
+fn asked(seen: &str) -> Value {
+    let line = seen
+        .lines()
+        .rev()
+        .find(|l| l.starts_with("data:") && l.contains("\"event\":\"explain\""))
+        .expect("an explain line");
+    let doc: Value =
+        serde_json::from_str(line["data:".len()..].trim()).expect("a line of the stream");
+    assert!(doc["session"].is_u64() && doc["seq"].is_u64(), "{doc}");
+    json!({ "session": doc["session"], "seq": doc["seq"], "n": doc["event"]["n"], "kind": doc["event"]["kind"] })
+}
+
+/// A hub with a paused run of `green` that built the request about step 1 (`what`), and the entry `provider`; with
+/// what names that request.
+async fn hub_with_request(fx: &Fixture, provider: &str) -> Option<(Hub, Stream, Value)> {
     let program = program_or_skip()?;
     let send = send_program(fx, &program.program, provider);
     let hub = start_hub_with(fx, Some(program), Some(send)).await;
@@ -1060,11 +1079,16 @@ async fn hub_with_request(fx: &Fixture, provider: &str) -> Option<(Hub, Stream)>
         .command(json!({ "command": "explain", "n": 1, "kind": "what" }))
         .await;
     assert_eq!(r.status, 200, "{r:?}");
-    stream.until("\"event\":\"explain\"").await;
-    Some((hub, stream))
+    let seen = stream.until("\"event\":\"explain\"").await;
+    let ask = asked(&seen);
+    assert_eq!(ask["n"], 1, "{ask}");
+    assert_eq!(ask["kind"], "what", "{ask}");
+    Some((hub, stream, ask))
 }
 
-const SEND: &str = "{\"n\":1,\"kind\":\"what\"}";
+/// A well-formed body for a hub that holds no such request.
+const SEND: &str = "{\"session\":1,\"seq\":1,\"n\":1,\"kind\":\"what\"}";
+const CANCEL: &str = "{\"session\":1,\"seq\":1}";
 
 /// Without the setting the hub says so, asks no entry and sends nothing, whatever a page posts.
 #[tokio::test]
@@ -1080,7 +1104,7 @@ async fn without_the_setting_nothing_is_sent() {
     let r = hub.post("sheet-step/explain-send", SEND).await;
     assert_eq!(r.status, 503, "{r:?}");
     assert_eq!(r.json()["error"]["code"], "not_configured");
-    let r = hub.post("sheet-step/explain-cancel", "{}").await;
+    let r = hub.post("sheet-step/explain-cancel", CANCEL).await;
     assert_eq!(r.json(), json!({ "cancelled": false }));
     assert!(headless_calls(&fx).is_empty());
 }
@@ -1090,7 +1114,7 @@ async fn without_the_setting_nothing_is_sent() {
 #[tokio::test]
 async fn the_target_is_asked_of_the_entry_without_sending() {
     let fx = Fixture::new();
-    let Some((hub, _stream)) = hub_with_request(&fx, "ollama").await else {
+    let Some((hub, _stream, _ask)) = hub_with_request(&fx, "ollama").await else {
         return;
     };
     let r = hub.get(&route("sheet-step/explain-target")).await;
@@ -1128,10 +1152,10 @@ async fn the_target_is_asked_of_the_entry_without_sending() {
 #[tokio::test]
 async fn a_send_carries_the_shown_request_and_brings_the_answer() {
     let fx = Fixture::new();
-    let Some((hub, _stream)) = hub_with_request(&fx, "ollama").await else {
+    let Some((hub, mut stream, ask)) = hub_with_request(&fx, "ollama").await else {
         return;
     };
-    let r = hub.post("sheet-step/explain-send", SEND).await;
+    let r = hub.post("sheet-step/explain-send", &ask.to_string()).await;
     assert_eq!(r.status, 200, "{r:?}");
     assert_eq!(
         r.json(),
@@ -1165,29 +1189,57 @@ async fn a_send_carries_the_shown_request_and_brings_the_answer() {
         "{env:?}"
     );
 
-    // What names another request, or carries a text, is not sent.
+    // What names another request (another step or kind, an older or a later line, another run), or carries a
+    // text, is not sent.
+    let with = |name: &str, value: Value| {
+        let mut body = ask.clone();
+        body[name] = value;
+        body
+    };
+    let without = |name: &str| {
+        let mut body = ask.clone();
+        body.as_object_mut().unwrap().remove(name);
+        body
+    };
+    let seq = ask["seq"].as_u64().unwrap();
+    let session = ask["session"].as_u64().unwrap();
     for (body, status) in [
-        ("{\"n\":2,\"kind\":\"what\"}", 409),
-        ("{\"n\":1,\"kind\":\"watch\"}", 409),
-        ("{\"n\":1,\"kind\":\"why\"}", 400),
-        ("{\"n\":1}", 400),
-        ("{\"n\":0,\"kind\":\"what\"}", 400),
-        (
-            "{\"n\":1,\"kind\":\"what\",\"prompt\":\"send this instead\"}",
-            400,
-        ),
-        ("{\"n\":1,\"kind\":\"what\",\"provider\":\"claude\"}", 400),
-        ("[]", 400),
+        (with("n", json!(2)), 409),
+        (with("kind", json!("watch")), 409),
+        (with("seq", json!(seq - 1)), 409),
+        (with("seq", json!(seq + 1)), 409),
+        (with("session", json!(session + 1)), 409),
+        (with("kind", json!("why")), 400),
+        (with("n", json!(0)), 400),
+        (with("seq", json!("3")), 400),
+        (without("kind"), 400),
+        (without("seq"), 400),
+        (without("session"), 400),
+        (with("prompt", json!("send this instead")), 400),
+        (with("provider", json!("claude")), 400),
+        (json!([]), 400),
     ] {
-        let r = hub.post("sheet-step/explain-send", body).await;
+        let r = hub.post("sheet-step/explain-send", &body.to_string()).await;
         assert_eq!(r.status, status, "{body}: {r:?}");
     }
+    assert_eq!(headless_calls(&fx).len(), 1);
+
+    // The same question asked again is another request: the page that still shows the first one sends nothing.
+    let r = hub
+        .command(json!({ "command": "explain", "n": 1, "kind": "what" }))
+        .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let marker = format!("\"seq\":{}", seq + 1);
+    stream.until(&marker).await;
+    let r = hub.post("sheet-step/explain-send", &ask.to_string()).await;
+    assert_eq!(r.status, 409, "{r:?}");
+    assert_eq!(r.json()["error"]["code"], "stale");
     assert_eq!(headless_calls(&fx).len(), 1);
 
     // Once the run is over the hub holds no request any more.
     hub.command(json!({ "command": "abort" })).await;
     hub.ended().await;
-    let r = hub.post("sheet-step/explain-send", SEND).await;
+    let r = hub.post("sheet-step/explain-send", &ask.to_string()).await;
     assert_eq!(r.status, 409, "{r:?}");
     assert_eq!(r.json()["error"]["code"], "stale");
     assert_eq!(headless_calls(&fx).len(), 1);
@@ -1219,16 +1271,17 @@ async fn without_a_request_of_the_run_nothing_is_sent() {
 #[tokio::test]
 async fn a_refusal_of_the_entry_or_a_bad_policy_file_is_told() {
     let fx = Fixture::new();
-    let Some((hub, _stream)) = hub_with_request(&fx, "refuse").await else {
+    let Some((hub, _stream, ask)) = hub_with_request(&fx, "refuse").await else {
         return;
     };
+    let send = ask.to_string();
     let r = hub.get(&route("sheet-step/explain-target")).await;
     assert_eq!(r.status, 200, "{r:?}");
     assert_eq!(
         r.json()["refused"],
         json!({ "kind": "policy", "message": "class internal may not reach refuse" })
     );
-    let r = hub.post("sheet-step/explain-send", SEND).await;
+    let r = hub.post("sheet-step/explain-send", &send).await;
     assert_eq!(r.status, 422, "{r:?}");
     assert_eq!(r.json()["error"]["code"], "refused");
     assert_eq!(r.json()["error"]["kind"], "policy");
@@ -1236,7 +1289,7 @@ async fn a_refusal_of_the_entry_or_a_bad_policy_file_is_told() {
     let calls = headless_calls(&fx).len();
     for bad in ["[1, 2]", "not json"] {
         std::fs::write(fx.dir.join("policy.json"), bad).unwrap();
-        let r = hub.post("sheet-step/explain-send", SEND).await;
+        let r = hub.post("sheet-step/explain-send", &send).await;
         assert_eq!(r.status, 422, "{bad}: {r:?}");
         assert_eq!(r.json()["error"]["kind"], "policy_file");
     }
@@ -1257,42 +1310,105 @@ async fn a_refusal_of_the_entry_or_a_bad_policy_file_is_told() {
     hub.ended().await;
 }
 
-/// One request at a time; a cancel ends the one under way, and the place is free again.
+/// A provider that fails after the request went out is not a refusal: `502 provider`, with its reason and without
+/// a folder of this machine in it. An entry that ends without a line is `502 send_failed`.
+#[tokio::test]
+async fn a_provider_that_fails_is_told_without_a_folder_of_this_machine() {
+    let fx = Fixture::new();
+    let Some((hub, _stream, ask)) = hub_with_request(&fx, "fail").await else {
+        return;
+    };
+    let r = hub.post("sheet-step/explain-send", &ask.to_string()).await;
+    assert_eq!(r.status, 502, "{r:?}");
+    let error = r.json()["error"].clone();
+    assert_eq!(error["code"], "provider");
+    assert_eq!(error["kind"], "http");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("the provider answered 500, see <path>"),
+        "{message}"
+    );
+    for folder in [
+        fx.dir.display().to_string(),
+        fx.dir.display().to_string().replace('\\', "/"),
+    ] {
+        assert!(!r.body.contains(&folder), "{folder} in {}", r.body);
+    }
+    hub.command(json!({ "command": "abort" })).await;
+    hub.ended().await;
+
+    let fx = Fixture::new();
+    let Some((hub, _stream, ask)) = hub_with_request(&fx, "silent").await else {
+        return;
+    };
+    let r = hub.post("sheet-step/explain-send", &ask.to_string()).await;
+    assert_eq!(r.status, 502, "{r:?}");
+    assert_eq!(r.json()["error"]["code"], "send_failed");
+    hub.command(json!({ "command": "abort" })).await;
+    hub.ended().await;
+}
+
+/// How many times the child of a hanging send said that it lives.
+fn beats(fx: &Fixture) -> u64 {
+    std::fs::metadata(fx.dir.join("headless.beat")).map_or(0, |m| m.len())
+}
+
+/// One request at a time; a cancel ends the one under way and its child, a cancel for another request ends
+/// nothing, and the place is free again for the next send.
 #[tokio::test]
 async fn one_request_at_a_time_and_a_cancel_ends_it() {
     let fx = Fixture::new();
-    let Some((hub, _stream)) = hub_with_request(&fx, "hang").await else {
+    let Some((hub, _stream, ask)) = hub_with_request(&fx, "hang").await else {
         return;
     };
     let hub = Arc::new(hub);
-    let first = {
-        let hub = Arc::clone(&hub);
-        tokio::spawn(async move { hub.post("sheet-step/explain-send", SEND).await })
-    };
-    // the child of the first send is up once it wrote its log
-    let end = Instant::now() + Duration::from_secs(15);
-    while headless_calls(&fx).is_empty() {
-        assert!(Instant::now() < end, "the entry was not started");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    let send = ask.to_string();
+    let cancel = json!({ "session": ask["session"], "seq": ask["seq"] }).to_string();
+    let other =
+        json!({ "session": ask["session"], "seq": ask["seq"].as_u64().unwrap() + 1 }).to_string();
+    for round in 1..=2 {
+        let sent = {
+            let (hub, send) = (Arc::clone(&hub), send.clone());
+            tokio::spawn(async move { hub.post("sheet-step/explain-send", &send).await })
+        };
+        // the child of the send is up once it wrote its log
+        let end = Instant::now() + Duration::from_secs(15);
+        while headless_calls(&fx).len() < round {
+            assert!(
+                Instant::now() < end,
+                "round {round}: the entry was not started"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let r = hub.post("sheet-step/explain-send", &send).await;
+        assert_eq!(r.status, 409, "{r:?}");
+        assert_eq!(r.json()["error"]["code"], "busy");
+        for bad in ["{}", "{\"all\":true}", "{\"session\":1}"] {
+            let r = hub.post("sheet-step/explain-cancel", bad).await;
+            assert_eq!(r.status, 400, "{bad}: {r:?}");
+        }
+        // a cancel that names another request (one that is over, one of another window) ends nothing
+        let r = hub.post("sheet-step/explain-cancel", &other).await;
+        assert_eq!(r.json(), json!({ "cancelled": false }));
+        assert!(!sent.is_finished());
+        let r = hub.post("sheet-step/explain-cancel", &cancel).await;
+        assert_eq!(r.json(), json!({ "cancelled": true }));
+        let r = tokio::time::timeout(Duration::from_secs(15), sent)
+            .await
+            .expect("the cancelled send answers")
+            .unwrap();
+        assert_eq!(r.status, 409, "{r:?}");
+        assert_eq!(r.json()["error"]["code"], "cancelled");
+        // its child is gone: it says no more that it lives
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let before = beats(&fx);
+        assert!(before > 0, "the child lived");
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        assert_eq!(beats(&fx), before, "round {round}: the child still lives");
+        // nothing is under way; the second round shows that the place is free for a send
+        let r = hub.post("sheet-step/explain-cancel", &cancel).await;
+        assert_eq!(r.json(), json!({ "cancelled": false }));
     }
-    let r = hub.post("sheet-step/explain-send", SEND).await;
-    assert_eq!(r.status, 409, "{r:?}");
-    assert_eq!(r.json()["error"]["code"], "busy");
-    let r = hub
-        .post("sheet-step/explain-cancel", "{\"all\":true}")
-        .await;
-    assert_eq!(r.status, 400, "{r:?}");
-    let r = hub.post("sheet-step/explain-cancel", "{}").await;
-    assert_eq!(r.json(), json!({ "cancelled": true }));
-    let r = tokio::time::timeout(Duration::from_secs(15), first)
-        .await
-        .expect("the cancelled send answers")
-        .unwrap();
-    assert_eq!(r.status, 409, "{r:?}");
-    assert_eq!(r.json()["error"]["code"], "cancelled");
-    // the place is free: the next send starts a child again
-    let r = hub.post("sheet-step/explain-cancel", "{}").await;
-    assert_eq!(r.json(), json!({ "cancelled": false }));
     hub.command(json!({ "command": "abort" })).await;
     hub.ended().await;
 }
@@ -1301,7 +1417,7 @@ async fn one_request_at_a_time_and_a_cancel_ends_it() {
 #[tokio::test]
 async fn sending_needs_the_session_of_the_page() {
     let fx = Fixture::new();
-    let Some((hub, _stream)) = hub_with_request(&fx, "ollama").await else {
+    let Some((hub, _stream, _ask)) = hub_with_request(&fx, "ollama").await else {
         return;
     };
     let r = get(&hub.server, &route("sheet-step/explain-target"), None).await;

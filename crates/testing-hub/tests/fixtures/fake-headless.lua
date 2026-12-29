@@ -4,7 +4,9 @@
 -- that a test asserts what the child saw.
 --
 -- The provider of the request picks the behaviour: `refuse` answers with an error of the kind `policy` (exit 2),
--- `hang` never answers, `silent` ends without a line; anything else answers in pieces and then whole.
+-- `hang` never answers (and appends a byte to the file `FAKE_HEADLESS_BEAT` names for as long as it lives), `silent`
+-- ends without a line, `fail` is a provider that failed after the request went out (an error that names the folder
+-- of the log, exit 1); anything else answers in pieces and then whole.
 
 local function out(event)
   event.v = 1
@@ -50,9 +52,21 @@ if request.dry_run then
   out({ type = "done" })
   os.exit(0)
 end
+if request.provider == "fail" then
+  out({ type = "error", kind = "http", message = "the provider answered 500, see " .. tostring(log) })
+  os.exit(1)
+end
 if request.provider == "hang" then
+  local beat = os.getenv("FAKE_HEADLESS_BEAT")
   while true do
-    vim.uv.sleep(200)
+    if beat then
+      local f = io.open(beat, "a")
+      if f then
+        f:write(".")
+        f:close()
+      end
+    end
+    vim.uv.sleep(100)
   end
 end
 out({ type = "delta", text = "It opens " })

@@ -493,8 +493,9 @@ struct Session {
     stderr: String,
     /// Why the hub ended the child, for the page.
     astray: Option<String>,
-    /// The last request about a step the child built (`explain`), as the page was shown it: what a send sends.
-    explain: Option<Value>,
+    /// The last request about a step the child built (`explain`), as the page was shown it, with the number of the
+    /// line that brought it: what a send sends.
+    explain: Option<(u64, Value)>,
 }
 
 /// Why a run did not start.
@@ -562,14 +563,27 @@ impl SheetStep {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The request about step `n` of this kind, when it is the last one the run built and the run is under way:
-    /// its instruction and its question, as the page was shown them (the root of the repository hidden). A send
-    /// takes its text from here and from nowhere else.
+    /// The request the line `seq` of the run `session` brought to the page, about step `n` and of this kind, when
+    /// it is the last one the run built and the run is under way: its instruction and its question, as the page was
+    /// shown them (the root of the repository hidden). A send takes its text from here and from nowhere else; a page
+    /// that shows an older request (the same question asked again, a line it missed) names another line and gets
+    /// nothing.
     #[must_use]
-    pub fn explain_request(&self, n: u64, kind: &str) -> Option<(String, String)> {
+    pub fn explain_request(
+        &self,
+        session: u64,
+        seq: u64,
+        n: u64,
+        kind: &str,
+    ) -> Option<(String, String)> {
         let guard = self.lock();
-        let explain = guard.as_ref().filter(|s| s.running)?.explain.as_ref()?;
-        if explain["n"].as_u64() != Some(n) || explain["kind"].as_str() != Some(kind) {
+        let (at, explain) = guard
+            .as_ref()
+            .filter(|s| s.running && s.id == session)?
+            .explain
+            .as_ref()?;
+        if *at != seq || explain["n"].as_u64() != Some(n) || explain["kind"].as_str() != Some(kind)
+        {
             return None;
         }
         let prompt = explain["prompt"].as_str().filter(|p| !p.is_empty())?;
@@ -894,7 +908,8 @@ impl SheetStep {
                 };
             }
             "note" => s.replay.notes.push(value.clone()),
-            "explain" => s.explain = Some(value.clone()),
+            // the line of this event gets the next number (below)
+            "explain" => s.explain = Some((s.seq + 1, value.clone())),
             "end" => {
                 s.explain = None;
                 s.replay.current = None;
@@ -1104,7 +1119,7 @@ fn passed_through(env: &Env) -> Vec<(OsString, OsString)> {
 }
 
 /// `root` in a text becomes `<path>`, in both ways of writing it.
-fn hide_in_text(text: &str, root: &Path) -> String {
+pub(crate) fn hide_in_text(text: &str, root: &Path) -> String {
     let shown = root.display().to_string();
     if shown.len() <= 3 {
         return text.to_owned();

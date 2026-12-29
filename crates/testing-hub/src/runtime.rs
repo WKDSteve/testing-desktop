@@ -255,7 +255,7 @@ impl Runtime for TestingRuntime {
     fn stop(&self) {
         // A run under way ends with the hub: nothing stays behind.
         self.sheet_step.stop();
-        self.explain_send.cancel();
+        self.explain_send.cancel(None);
         self.launch.stop();
         let mut jobs = self
             .jobs

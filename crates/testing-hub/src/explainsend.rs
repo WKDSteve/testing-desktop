@@ -13,8 +13,12 @@
 //! - The child gets the allow-listed environment of any child of the hub, plus the variables the setting names
 //!   (`pass_env`: where the key of a provider is, or its host). A name that would replace the policy is refused.
 //! - One request at a time, with a time limit; a cancel or the end of the hub ends the child and what it started.
+//! - On the workstation (`NVIM_MACHINE_ROLE`) there is no program either, whatever the setting says: nothing of
+//!   ai.nvim is started there.
+//! - A message of the child is shown without the folders of this machine it may name.
 
 use std::ffi::OsString;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -40,8 +44,9 @@ pub const TARGET_TIMEOUT: Duration = Duration::from_secs(20);
 /// What the hub adds to a limit of the request before it ends the child itself: the start of Neovim.
 const START_SLACK: Duration = Duration::from_secs(15);
 
-/// The largest policy file.
-pub const MAX_POLICY_BYTES: u64 = 64 * 1024;
+/// The largest policy file. It goes to the child as one variable of its environment, and Windows takes no variable
+/// beyond 32 767 characters.
+pub const MAX_POLICY_BYTES: u64 = 16 * 1024;
 
 /// The most the child may write: an answer comes twice (in pieces and whole).
 const MAX_STDOUT: usize = 4 * 1024 * 1024;
@@ -128,7 +133,7 @@ impl ExplainSend {
 
 /// How the entry is started and what every request carries. The program is Neovim with the script of ai.nvim; a test
 /// gives a script of its own.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SendProgram {
     pub program: PathBuf,
     pub args: Vec<OsString>,
@@ -139,12 +144,50 @@ pub struct SendProgram {
     pub data_class: String,
     pub provider: String,
     pub model: Option<String>,
+    /// Folders of this machine a message of the child may name: shown as `<path>`.
+    pub hide: Vec<PathBuf>,
+}
+
+/// Without the values of the environment: a variable of `pass_env` may be a key.
+impl std::fmt::Debug for SendProgram {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&OsString> = self.env.iter().map(|(name, _)| name).collect();
+        f.debug_struct("SendProgram")
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("env", &names)
+            .field("data_class", &self.data_class)
+            .field("provider", &self.provider)
+            .field("model", &self.model)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Whether this machine is the workstation, by the variable every tool of the person reads.
+fn on_workstation(env: &Env) -> bool {
+    env.get("NVIM_MACHINE_ROLE")
+        .and_then(|role| role.to_str())
+        .is_some_and(|role| role.trim().eq_ignore_ascii_case("workstation"))
 }
 
 impl SendProgram {
-    /// The program for what the search for the engine found (Neovim, lib.nvim) and the setting.
+    /// The program for what the search for the engine found (Neovim, lib.nvim) and the setting. None on the
+    /// workstation: ai.nvim is never started there, so a setting copied from another machine sends nothing.
     #[must_use]
-    pub fn from_setup(setup: &Setup, env: &Env, setting: &ExplainSend) -> Self {
+    pub fn from_setup(setup: &Setup, env: &Env, setting: &ExplainSend) -> Option<Self> {
+        if on_workstation(env) {
+            return None;
+        }
+        let mut hide = vec![setting.ai_nvim_dir.clone()];
+        hide.extend(setup.lib_dir.as_ref().map(|lib| lib.value.clone()));
+        hide.extend(setting.policy_file.parent().map(Path::to_path_buf));
+        hide.extend(
+            ["USERPROFILE", "HOME"]
+                .iter()
+                .filter_map(|name| env.get(name).map(PathBuf::from)),
+        );
+        // the longest first: a folder inside the home folder is hidden as a whole
+        hide.sort_by_key(|path| std::cmp::Reverse(path.as_os_str().len()));
         let mut vars = child_env(env, None);
         // the policy comes from the file alone, whatever the environment of the hub holds
         vars.retain(|(name, _)| !name.eq_ignore_ascii_case(POLICY_VAR));
@@ -161,7 +204,7 @@ impl SendProgram {
             }
         }
         let script = setting.ai_nvim_dir.join("scripts").join("headless.lua");
-        Self {
+        Some(Self {
             program: setup.nvim.value.clone(),
             args: ["-n", "-i", "NONE", "--headless", "-u", "NONE", "-l"]
                 .iter()
@@ -174,7 +217,15 @@ impl SendProgram {
             data_class: setting.data_class.clone(),
             provider: setting.provider.clone(),
             model: setting.model.clone(),
-        }
+            hide,
+        })
+    }
+
+    /// A message of the child without the folders of this machine.
+    fn hidden(&self, text: &str) -> String {
+        self.hide.iter().fold(text.to_owned(), |text, folder| {
+            crate::sheetstep::hide_in_text(&text, folder)
+        })
     }
 }
 
@@ -209,8 +260,13 @@ pub enum SendError {
     Busy,
     /// The policy file cannot be used; the reason names no path.
     Policy(String),
-    /// The entry said no (its `error` line): the policy, the request, the provider.
+    /// The entry said no before anything was sent (its `error` line, exit 2): the policy, the request.
     Refused {
+        kind: String,
+        message: String,
+    },
+    /// The request went out and the provider failed (the `error` line of the entry, any other exit).
+    Provider {
         kind: String,
         message: String,
     },
@@ -232,14 +288,17 @@ fn clean(text: &str) -> String {
 
 /// The policy of the file, as one line for the environment of the child.
 fn read_policy(file: &Path) -> Result<String, SendError> {
-    let size = std::fs::metadata(file)
-        .map_err(|_| SendError::Policy("the policy file cannot be read".to_owned()))?
-        .len();
-    if size > MAX_POLICY_BYTES {
+    let unreadable = || SendError::Policy("the policy file cannot be read".to_owned());
+    // never more than the limit is read, whatever the file is or becomes while it is read
+    let mut text = String::new();
+    std::fs::File::open(file)
+        .map_err(|_| unreadable())?
+        .take(MAX_POLICY_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| unreadable())?;
+    if u64::try_from(text.len()).unwrap_or(u64::MAX) > MAX_POLICY_BYTES {
         return Err(SendError::Policy("the policy file is too large".to_owned()));
     }
-    let text = std::fs::read_to_string(file)
-        .map_err(|_| SendError::Policy("the policy file cannot be read".to_owned()))?;
     match serde_json::from_str::<Value>(&text) {
         Ok(policy @ Value::Object(_)) => Ok(policy.to_string()),
         _ => Err(SendError::Policy(
@@ -266,13 +325,8 @@ fn read_lines(stdout: &[u8]) -> Result<(Option<Target>, Option<String>), SendErr
                 }
             }
             Some("done") => {
-                text = Some(
-                    event
-                        .get("text")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned(),
-                );
+                // a `done` without a text (a dry run) is no answer
+                text = event.get("text").and_then(Value::as_str).map(str::to_owned);
             }
             Some("error") => {
                 return Err(SendError::Refused {
@@ -287,14 +341,27 @@ fn read_lines(stdout: &[u8]) -> Result<(Option<Target>, Option<String>), SendErr
     Ok((target, text))
 }
 
+/// Which request a send is for: the run and the number of the line that brought the request to the page.
+pub type Tag = (u64, u64);
+
+/// The request under way. Its place is taken until its call is over: a cancel ends it and does not free the place,
+/// so that no second request starts beside a child that is still ending.
+struct Running {
+    tag: Tag,
+    /// Ends the request; gone once it was used.
+    cancel: Option<oneshot::Sender<()>>,
+}
+
 /// The one sender of the hub.
 pub struct Sender {
     program: Option<SendProgram>,
-    /// Ends the request under way.
-    running: Mutex<Option<oneshot::Sender<()>>>,
+    running: Mutex<Option<Running>>,
+    /// One question for the target at a time: each is a child.
+    asking: tokio::sync::Mutex<()>,
 }
 
-/// Frees the place of the request under way when its call is over, however it ends.
+/// Frees the place of the request under way when its call is over, however it ends. Only the call that took the
+/// place holds one.
 struct Slot<'a>(&'a Sender);
 
 impl Drop for Slot<'_> {
@@ -309,10 +376,11 @@ impl Sender {
         Self {
             program,
             running: Mutex::new(None),
+            asking: tokio::sync::Mutex::new(()),
         }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<oneshot::Sender<()>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Running>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -360,7 +428,18 @@ impl Sender {
         .await;
         match output {
             Ok(output) => {
-                let said = read_lines(&output.stdout)?;
+                let said = read_lines(&output.stdout).map_err(|error| match error {
+                    SendError::Refused { kind, message } => {
+                        let message = program.hidden(&message);
+                        // exit 2: the entry said no before it sent anything; else the provider failed
+                        if output.code == Some(2) {
+                            SendError::Refused { kind, message }
+                        } else {
+                            SendError::Provider { kind, message }
+                        }
+                    }
+                    other => other,
+                })?;
                 if said.0.is_none() && said.1.is_none() {
                     let code = output
                         .code
@@ -390,6 +469,7 @@ impl Sender {
         let Some(program) = &self.program else {
             return Err(SendError::Unavailable);
         };
+        let _one = self.asking.lock().await;
         let mut request = Self::request(program);
         request.insert("dry_run".to_owned(), json!(true));
         let (target, _) = Self::call(program, request, TARGET_TIMEOUT).await?;
@@ -401,7 +481,7 @@ impl Sender {
     /// # Errors
     ///
     /// [`SendError`]; `Busy` while another request is under way.
-    pub async fn send(&self, system: &str, prompt: &str) -> Result<Answer, SendError> {
+    pub async fn send(&self, tag: Tag, system: &str, prompt: &str) -> Result<Answer, SendError> {
         let Some(program) = &self.program else {
             return Err(SendError::Unavailable);
         };
@@ -411,7 +491,10 @@ impl Sender {
                 return Err(SendError::Busy);
             }
             let (tx, rx) = oneshot::channel::<()>();
-            *guard = Some(tx);
+            *guard = Some(Running {
+                tag,
+                cancel: Some(tx),
+            });
             rx
         };
         let _slot = Slot(self);
@@ -437,9 +520,17 @@ impl Sender {
         }
     }
 
-    /// End the request under way; was there one?
-    pub fn cancel(&self) -> bool {
-        self.lock().take().is_some_and(|tx| tx.send(()).is_ok())
+    /// End the request under way: the one with this tag, or whichever it is (`None`, the end of the hub). Was one
+    /// ended? A cancel that names another request than the one under way ends nothing: it came late.
+    pub fn cancel(&self, tag: Option<Tag>) -> bool {
+        let mut guard = self.lock();
+        let Some(running) = guard.as_mut() else {
+            return false;
+        };
+        if tag.is_some_and(|tag| tag != running.tag) {
+            return false;
+        }
+        running.cancel.take().is_some_and(|tx| tx.send(()).is_ok())
     }
 }
 
@@ -524,6 +615,107 @@ mod tests {
             Err(SendError::Cancelled)
         );
         assert_eq!(read_lines(b""), Ok((None, None)));
+        // a `done` without a text is the end of a dry run, not an empty answer
+        assert_eq!(read_lines(b"{\"type\":\"done\"}\n"), Ok((None, None)));
+    }
+
+    fn setup() -> Setup {
+        let resolved = |path: &str| appkit_hub::config::Resolved {
+            value: PathBuf::from(path),
+            source: appkit_hub::config::Source::Setting,
+        };
+        Setup {
+            nvim: resolved("/opt/nvim/bin/nvim"),
+            nvim_version: (0, 12, 2),
+            engine_dir: resolved("/src/testing.nvim"),
+            lib_dir: Some(resolved("/src/lib.nvim")),
+            lib_problem: None,
+            vault: resolved("/repos"),
+            extra_areas: Vec::new(),
+        }
+    }
+
+    fn value<'a>(program: &'a SendProgram, name: &str) -> Option<&'a OsString> {
+        program
+            .env
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v)
+    }
+
+    #[test]
+    fn the_program_gets_the_named_variables_and_never_a_policy_of_the_hub() {
+        let env = Env::from_pairs([
+            ("PATH", "/bin"),
+            ("AI_HEADLESS_POLICY", "{\"classes\":{}}"),
+            ("AI_OLLAMA_HOST", "http://127.0.0.1:11434"),
+            ("SOME_OTHER_KEY", "secret"),
+        ]);
+        let program = SendProgram::from_setup(&setup(), &env, &setting()).expect("a program");
+        assert_eq!(value(&program, POLICY_VAR), None);
+        assert_eq!(
+            value(&program, "AI_OLLAMA_HOST"),
+            Some(&OsString::from("http://127.0.0.1:11434"))
+        );
+        assert_eq!(value(&program, "SOME_OTHER_KEY"), None);
+        assert_eq!(
+            value(&program, "AI_LIB_NVIM_DIR"),
+            Some(&OsString::from("/src/lib.nvim"))
+        );
+        assert!(program
+            .args
+            .last()
+            .is_some_and(|script| Path::new(script).ends_with("scripts/headless.lua")));
+        // what is printed of it holds no value of a variable
+        let printed = format!("{program:?}");
+        assert!(!printed.contains("11434"), "{printed}");
+        assert!(printed.contains("AI_OLLAMA_HOST"), "{printed}");
+    }
+
+    #[test]
+    fn on_the_workstation_there_is_no_program() {
+        for role in ["workstation", "Workstation", " WORKSTATION "] {
+            let env = Env::from_pairs([("NVIM_MACHINE_ROLE", role)]);
+            assert!(
+                SendProgram::from_setup(&setup(), &env, &setting()).is_none(),
+                "{role}"
+            );
+        }
+        for role in ["default", ""] {
+            let env = Env::from_pairs([("NVIM_MACHINE_ROLE", role)]);
+            assert!(
+                SendProgram::from_setup(&setup(), &env, &setting()).is_some(),
+                "{role}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_message_of_the_child_names_no_folder_of_this_machine() {
+        let env = Env::from_pairs([("USERPROFILE", "/home/me")]);
+        let program = SendProgram::from_setup(&setup(), &env, &setting()).expect("a program");
+        let ai = setting().ai_nvim_dir.display().to_string();
+        let said = format!("{ai}/lua/ai/x.lua:3: no key in /home/me/.keys, see /src/lib.nvim/lua");
+        assert_eq!(
+            program.hidden(&said),
+            "<path>/lua/ai/x.lua:3: no key in <path>/.keys, see <path>/lua"
+        );
+    }
+
+    #[test]
+    fn a_policy_file_beyond_the_limit_is_not_used() {
+        let dir = std::env::temp_dir().join(format!("explainsend-policy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("policy.json");
+        let filler = "x".repeat(usize::try_from(MAX_POLICY_BYTES).unwrap());
+        std::fs::write(&file, format!("{{\"classes\":{{}},\"x\":\"{filler}\"}}")).unwrap();
+        assert_eq!(
+            read_policy(&file),
+            Err(SendError::Policy("the policy file is too large".to_owned()))
+        );
+        std::fs::write(&file, "{ \"classes\": {} }").unwrap();
+        assert_eq!(read_policy(&file), Ok("{\"classes\":{}}".to_owned()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -536,8 +728,11 @@ mod tests {
     async fn without_a_program_nothing_is_sent() {
         let sender = Sender::new(None);
         assert_eq!(sender.target().await, Err(SendError::Unavailable));
-        assert_eq!(sender.send("s", "p").await, Err(SendError::Unavailable));
-        assert!(!sender.cancel());
+        assert_eq!(
+            sender.send((1, 1), "s", "p").await,
+            Err(SendError::Unavailable)
+        );
+        assert!(!sender.cancel(None));
         assert_eq!(sender.data_class(), None);
     }
 }

@@ -107,6 +107,8 @@ export class App extends Reader {
   /** Counts the sends and the questions for the target: an answer to an older one is dropped. */
   private sendSeq = 0;
   private targetSeq = 0;
+  /** The request that is with the AI, as the hub was named it: what a cancel names. */
+  private sendingFor: { session: number; seq: number } | null = null;
   /** The question that is on its way to the run and not answered yet. */
   stepExplainAsked = $state<{ n: number; kind: ExplainKind } | null>(null);
 
@@ -784,7 +786,6 @@ export class App extends Reader {
   async stepExplainAsk(n: number, kind: ExplainKind): Promise<void> {
     if (!this.step.running || (this.step.paused === null && this.step.question === null)) return;
     // a new question ends the one before it: its answer would stand under another request
-    if (this.stepSending) void this.stepExplainCancel();
     this.dropSend();
     this.stepExplain = null;
     this.stepExplainAsked = { n, kind };
@@ -794,8 +795,14 @@ export class App extends Reader {
     if (this.stepFailure !== null) this.stepExplainAsked = null;
   }
 
-  /** Forget the answer and a send under way: what comes back later belongs to no shown request. */
+  /**
+   * Forget the answer and a send under way: what comes back later belongs to no shown request. The send is ended in
+   * the hub too. Without that it would go on for a request nobody looks at, with no button left to end it, and hold
+   * the place of the next one.
+   */
   private dropSend(): void {
+    if (this.stepSending) void this.cancelSend();
+    this.sendingFor = null;
     this.sendSeq += 1;
     this.stepSending = false;
     this.stepSent = null;
@@ -826,16 +833,20 @@ export class App extends Reader {
     this.dropSend();
     const seq = this.sendSeq;
     this.stepSending = true;
+    this.sendingFor = { session: request.session, seq: request.seq };
     let sent: ExplainAnswer | null = null;
     let problem: string | null = null;
     try {
-      sent = answerOf(await this.env.hub.explainSend(request.n, request.kind), request.n, request.kind);
+      sent = answerOf(await this.env.hub.explainSend(request.session, request.seq, request.n, request.kind), request.n, request.kind);
       if (sent === null) problem = 'the hub answered with something else than an answer';
     } catch (error) {
-      // ended by the person: no answer and nothing to report
-      problem = error instanceof ApiError && error.code === 'cancelled' ? null : messageOf(error);
+      // Ended by the person: no answer and nothing to report. A refusal of the hub is said in its own words, without
+      // its code in front (the line on the page already says that no answer came).
+      if (error instanceof ApiError) problem = error.code === 'cancelled' ? null : error.message;
+      else problem = messageOf(error);
     }
     if (!this.live || seq !== this.sendSeq) return;
+    this.sendingFor = null;
     this.stepSending = false;
     this.stepSent = sent;
     this.stepSendProblem = problem;
@@ -843,9 +854,15 @@ export class App extends Reader {
 
   /** End the request that is with the AI. The send itself then comes back as ended. */
   async stepExplainCancel(): Promise<void> {
-    if (!this.stepSending) return;
+    if (this.stepSending) await this.cancelSend();
+  }
+
+  /** Tell the hub to end the request this page sent; it ends no other one. */
+  private async cancelSend(): Promise<void> {
+    const which = this.sendingFor;
+    if (which === null) return;
     try {
-      await this.env.hub.explainCancel();
+      await this.env.hub.explainCancel(which.session, which.seq);
     } catch {
       // the send says what became of it
     }

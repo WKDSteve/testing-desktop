@@ -242,6 +242,9 @@ test('a hub that is set up to send says where the request goes, sends on the cli
   const seen = await watch(page);
   const sent: unknown[] = [];
   let refuse = true;
+  // the first send is held until the test lets it go: the page is seen while it waits
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(
     (url) => url.pathname.endsWith('/sheet-step/explain-target'),
     (route) => route.fulfill({ json: { configured: true, data_class: 'internal', provider: 'ollama', model: null } }),
@@ -252,6 +255,7 @@ test('a hub that is set up to send says where the request goes, sends on the cli
       sent.push(route.request().postDataJSON());
       if (refuse) {
         refuse = false;
+        await held;
         await route.fulfill({ status: 422, json: { error: { code: 'refused', kind: 'policy', message: 'data of the class internal may not go to ollama' } } });
         return;
       }
@@ -275,6 +279,16 @@ test('a hub that is set up to send says where the request goes, sends on the cli
   // A refusal is said with its reason, and the request stays to be copied.
   const send = explain.getByRole('button', { name: 'Send to ollama' });
   await send.click();
+  // While the answer is on its way the page says so, and the request can be ended. The button for that leaves with
+  // the send: the focus it had goes to the button beside it, not to nowhere.
+  await expect(explain.getByText('Waiting for the answer…')).toBeVisible();
+  await expect(send).toHaveAttribute('aria-disabled', 'true');
+  const cancel = explain.getByRole('button', { name: 'Cancel', exact: true });
+  await cancel.focus();
+  await expect(cancel).toBeFocused();
+  release();
+  await expect(cancel).toHaveCount(0);
+  await expect(send).toBeFocused();
   await expect(explain.getByRole('alert')).toContainText('No answer: data of the class internal may not go to ollama');
   await expect(page.getByLabel('The whole request, instruction and question')).toContainText('Question: What does this step do?');
 
@@ -284,10 +298,10 @@ test('a hub that is set up to send says where the request goes, sends on the cli
   await expect(page.getByLabel('The answer of the AI')).toContainText('It sets the value the next step reads.');
   await expect(explain.getByText('The text of an AI: it can be wrong.')).toBeVisible();
   await expect(explain.getByRole('alert')).toHaveCount(0);
-  expect(sent).toEqual([
-    { n: 1, kind: 'what' },
-    { n: 1, kind: 'what' },
-  ]);
+  await expect(explain.getByText('The answer is there.')).toBeVisible();
+  // the request is named by its run and its line of the stream
+  const named = { session: expect.any(Number), seq: expect.any(Number), n: 1, kind: 'what' };
+  expect(sent).toEqual([named, named]);
   await expectAccessible(page, 'the answer of an AI');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page, 'the answer of an AI (dark)');

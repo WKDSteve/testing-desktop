@@ -33,6 +33,8 @@ export type ExplainKind = (typeof EXPLAIN_KINDS)[number];
 export interface ExplainRequest {
   /** The run of the hub it belongs to. */
   session: number;
+  /** The line of the stream that brought it: with the run, how a send names this request to the hub. */
+  seq: number;
   size: string;
   n: number;
   kind: ExplainKind;
@@ -365,11 +367,12 @@ export function explainOf(data: string): ExplainRequest | null {
   const line = obj(parsed);
   const e = obj(line?.['event']);
   const session = num(line?.['session']);
-  if (!e || session === null || e['schema'] !== SCHEMA || e['event'] !== 'explain') return null;
+  const seq = num(line?.['seq']);
+  if (!e || session === null || seq === null || e['schema'] !== SCHEMA || e['event'] !== 'explain') return null;
   const [size, n, kind, system, prompt] = [str(e['size']), num(e['n']), str(e['kind']), str(e['system']), str(e['prompt'])];
   const known = EXPLAIN_KINDS.find((k) => k === kind);
   if (size === null || n === null || known === undefined || !system || !prompt) return null;
-  return { session, size, n, kind: known, system, prompt };
+  return { session, seq, size, n, kind: known, system, prompt };
 }
 
 /** Whether a line of another run came: the page reads the state of the hub again. */

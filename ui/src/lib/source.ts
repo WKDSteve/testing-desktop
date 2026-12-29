@@ -197,16 +197,16 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
   }
 
   /**
-   * Send the request about step `n` the run built last. The page names it and sends no text: the hub sends what
-   * it holds, or refuses (`stale`) when that is another request.
+   * Send the request about step `n` that the line `seq` of the run `session` brought. The page names it and sends
+   * no text: the hub sends what it holds, or refuses (`stale`) when that is another request.
    */
-  explainSend(n: number, kind: 'what' | 'watch' | 'result'): Promise<unknown> {
-    return this.postJson<unknown>(this.route('sheet-step/explain-send'), { n, kind });
+  explainSend(session: number, seq: number, n: number, kind: 'what' | 'watch' | 'result'): Promise<unknown> {
+    return this.postJson<unknown>(this.route('sheet-step/explain-send'), { session, seq, n, kind });
   }
 
-  /** End the request to the AI that is under way. */
-  explainCancel(): Promise<unknown> {
-    return this.postJson<unknown>(this.route('sheet-step/explain-cancel'), {});
+  /** End the request to the AI that is under way, when it is this one. */
+  explainCancel(session: number, seq: number): Promise<unknown> {
+    return this.postJson<unknown>(this.route('sheet-step/explain-cancel'), { session, seq });
   }
 
   /** tasks-desktop on this machine, and the tasks that name the findings of a repository (`lib/handover.ts`). */

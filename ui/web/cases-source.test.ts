@@ -233,6 +233,7 @@ describe.runIf(built)('the overview and the check over a large folder', () => {
       'float.case.json': '',
       'in-tmux.case.json': '',
       'login.module.json': folder.files.get('login.module.json'),
+      'order.case.json': '',
       'sign-in.case.json': '',
       'smoke.list.json': '',
     });

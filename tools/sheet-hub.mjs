@@ -1,14 +1,14 @@
 // The app "hub" of the test sheets (.testing.lua): a testing-hub of the run on an empty machine, started the way
 // ui/e2e/hub.ts starts one (the real binary, the real engine), with nothing of the person's settings, repositories or
 // runs. Prints the pairing link on its stdout once the engine answers, and ends the hub when its stdin closes.
-//   node tools/sheet-hub.mjs <folder of the run> <port> [fixture|live|release]
+//   node tools/sheet-hub.mjs <folder of the run> <port> [fixture|live|release|usage]
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const [folder, port, mode] = process.argv.slice(2);
-if (!folder || !/^\d+$/.test(port ?? '') || (mode !== undefined && !['fixture', 'live', 'release'].includes(mode))) {
-  console.error('usage: node tools/sheet-hub.mjs <folder of the run> <port> [fixture|live|release]');
+if (!folder || !/^\d+$/.test(port ?? '') || (mode !== undefined && !['fixture', 'live', 'release', 'usage'].includes(mode))) {
+  console.error('usage: node tools/sheet-hub.mjs <folder of the run> <port> [fixture|live|release|usage]');
   process.exit(2);
 }
 
@@ -128,20 +128,27 @@ if (seeded) {
 // release` to the stand-in of the Rust tests (crates/testing-hub/tests/fixtures/fake-release.lua: two repositories,
 // their commits, a review aid, a release with one re-run) and everything else to the real engine. The stand-in keeps
 // what it was asked in a folder of the run; the hub passes no variable of its own on to it, so the script names it.
+// With `usage` (the app "hub-usage") the same for `call usage`: the counts need docmap.nvim, runtime-analysis.nvim and
+// what this machine recorded, so the stand-in answers with the golden document of the pinned engine
+// (tests/fixtures/fake-usage.lua). That the real engine takes the question is tests/engine.rs.
 let engineDir = engine;
-if (mode === 'release') {
-  const asked = join(folder, 'release');
+const standIn = {
+  release: { command: ['ci', 'release'], script: 'fake-release.lua', folder: 'FAKE_RELEASE_DIR' },
+  usage: { command: ['call', 'usage'], script: 'fake-usage.lua', folder: 'FAKE_USAGE_DIR' },
+}[mode];
+if (standIn) {
+  const asked = join(folder, mode);
   const scripts = join(folder, 'engine', 'testing.nvim', 'scripts');
   for (const dir of [asked, scripts]) mkdirSync(dir, { recursive: true });
   const lua = (path) => JSON.stringify(path.replaceAll('\\', '/'));
   writeFileSync(
     join(scripts, 'testing.lua'),
     [
-      '-- the engine of the hub of the release sheet (tools/sheet-hub.mjs release): `ci release` is the stand-in\'s',
-      `vim.env.FAKE_RELEASE_DIR = ${lua(asked)}`,
+      `-- the engine of the hub of a sheet (tools/sheet-hub.mjs ${mode}): \`${standIn.command.join(' ')}\` is the stand-in's`,
+      `vim.env.${standIn.folder} = ${lua(asked)}`,
       'local a = _G.arg or {}',
-      'if a[1] == "ci" and a[2] == "release" then',
-      `  dofile(${lua(resolve('crates', 'testing-hub', 'tests', 'fixtures', 'fake-release.lua'))})`,
+      `if a[1] == "${standIn.command[0]}" and a[2] == "${standIn.command[1]}" then`,
+      `  dofile(${lua(resolve('crates', 'testing-hub', 'tests', 'fixtures', standIn.script))})`,
       'else',
       `  dofile(${lua(join(engine, 'scripts', 'testing.lua'))})`,
       'end',
@@ -154,6 +161,12 @@ if (mode === 'release') {
   mkdirSync(join(repos, 'alpha.nvim'), { recursive: true });
   writeFileSync(join(repos, 'alpha.nvim', '.testing.lua'), 'return {}\n');
   areas['alpha.nvim'] = { class: 'public', repo: 'alpha.nvim' };
+  if (mode === 'usage') {
+    copyFileSync(resolve('crates', 'testing-hub', 'tests', 'fixtures', 'golden', 'usage.json'), join(asked, 'doc.json'));
+    const at = { file: 'lua/demo/math.lua', line: 12 };
+    const finding = { schema: 'testing-finding/1', kind: 'usage', fp: '0131da64ae656bac', title: 'M.mul: no spec names it', class: 'public', repo: 'alpha.nvim', excerpt: 'fixture-here: 100 calls in 4 sessions', where: at };
+    writeFileSync(join(asked, 'finding.json'), JSON.stringify(finding));
+  }
 }
 writeFileSync(join(folder, 'areas.json'), JSON.stringify({ schema: 1, areas }));
 writeFileSync(
@@ -177,9 +190,9 @@ const env = {
 for (const name of ['TESTING_DESKTOP_STATE_DIR', 'TESTING_DESKTOP_AREAS', 'TESTING_REPOS_ROOT', 'TESTING_HEAVY_RUN']) {
   delete env[name];
 }
-// lib.nvim is looked for next to the engine's checkout: the one of the release sheet has none beside it
+// lib.nvim is looked for next to the engine's checkout: one with a stand-in has none beside it
 const lib = join(dirname(engine), 'lib.nvim');
-if (mode === 'release' && !env.LIB_NVIM_DIR && !env.LIB_NVIM_PATH && existsSync(lib)) env.LIB_NVIM_DIR = lib;
+if (standIn && !env.LIB_NVIM_DIR && !env.LIB_NVIM_PATH && existsSync(lib)) env.LIB_NVIM_DIR = lib;
 // The repositories of the fixture are trusted for a stepped run of a sheet (the hub passes the trust on to `testing
 // sheets step`), as ui/e2e/hub.ts does; nothing else of the machine is.
 if (seeded) env.TESTING_TRUST_ROOTS = repos;

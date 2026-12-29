@@ -218,6 +218,16 @@ return {
         ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
         env = { NVIM_MACHINE_ROLE = "workstation" },
       },
+      -- The same with one repository whose functions were counted: `testing call usage` is answered by a stand-in with
+      -- the golden document of the pinned engine, since the counts need plugins and records a runner does not have.
+      ["hub-usage"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "testing-hub", "--locked" },
+        },
+        run = { "node", "tools/sheet-hub.mjs", "${temp}", "47391", "usage" },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=%x+$", as = "link" },
+      },
       -- The page of testing mobil (ui/dist-mobile) in the browser, with a stand-in for its Tauri shell put in before
       -- it (tools/sheet-phone.mjs): the sheet picks the state of the stand-in (nobody paired, or paired over the
       -- tailnet with push), no hub is reached.

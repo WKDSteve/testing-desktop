@@ -295,7 +295,7 @@ test('a hub that is set up to send says where the request goes, sends on the cli
   // The second click is answered: the page sent the step and the kind and no text, and shows the answer as a text.
   await send.click();
   await expect(explain.getByRole('heading', { name: 'Answer of ollama' })).toBeVisible();
-  await expect(page.getByLabel('The answer of the AI')).toContainText('It sets the value the next step reads.');
+  await expect(page.getByLabel('Answer of ollama')).toContainText('It sets the value the next step reads.');
   await expect(explain.getByText('The text of an AI: it can be wrong.')).toBeVisible();
   await expect(explain.getByRole('alert')).toHaveCount(0);
   await expect(explain.getByText('The answer is there.')).toBeVisible();

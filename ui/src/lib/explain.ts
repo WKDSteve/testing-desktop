@@ -24,33 +24,33 @@ export interface ExplainAnswer {
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+/** The fields of an object, or `null` for anything else. */
+const fields = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
+/** Who answers: the provider and its model, `null` for the default one. */
+const who = (doc: Record<string, unknown>): { provider: string; model: string | null } => ({
+  provider: text(doc['provider']),
+  model: text(doc['model']) || null,
+});
 
 /** The document of `sheet-step/explain-target`; anything else is a refusal, never a target. */
 export function targetOf(doc: unknown): ExplainTarget {
-  if (typeof doc !== 'object' || doc === null) return { state: 'refused', dataClass: '', kind: 'protocol', message: '' };
-  const d = doc as Record<string, unknown>;
-  if (d['configured'] !== true) return { state: 'off' };
-  const dataClass = text(d['data_class']);
-  const refused = d['refused'];
-  if (typeof refused === 'object' && refused !== null) {
-    const r = refused as Record<string, unknown>;
-    return { state: 'refused', dataClass, kind: text(r['kind']), message: text(r['message']) };
+  const d = fields(doc);
+  if (d && d['configured'] !== true) return { state: 'off' };
+  const dataClass = text(d?.['data_class']);
+  const refused = fields(d?.['refused']);
+  const to = d && who(d);
+  if (refused || !to?.provider || dataClass === '') {
+    return { state: 'refused', dataClass, kind: refused ? text(refused['kind']) : 'protocol', message: text(refused?.['message']) };
   }
-  const provider = text(d['provider']);
-  if (provider === '' || dataClass === '') return { state: 'refused', dataClass, kind: 'protocol', message: '' };
-  const model = text(d['model']);
-  return { state: 'ready', dataClass, provider, model: model === '' ? null : model };
+  return { state: 'ready', dataClass, ...to };
 }
 
 /** The document of `sheet-step/explain-send`, for the request about step `n`; `null` when it is not one. */
 export function answerOf(doc: unknown, n: number, kind: ExplainKind): ExplainAnswer | null {
-  if (typeof doc !== 'object' || doc === null) return null;
-  const d = doc as Record<string, unknown>;
-  const target = d['target'];
-  if (typeof d['text'] !== 'string' || typeof target !== 'object' || target === null) return null;
-  const t = target as Record<string, unknown>;
-  const provider = text(t['provider']);
-  if (provider === '') return null;
-  const model = text(t['model']);
-  return { n, kind, provider, model: model === '' ? null : model, text: d['text'] };
+  const d = fields(doc);
+  const target = fields(d?.['target']);
+  const from = target && who(target);
+  if (typeof d?.['text'] !== 'string' || !from?.provider) return null;
+  return { n, kind, ...from, text: d['text'] };
 }

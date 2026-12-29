@@ -240,9 +240,10 @@
               <p class="bad" role="alert">{t('explain.send_failed', { message: shown(app.stepSendProblem) ?? '' })}</p>
             {/if}
             {#if sent}
-              <h3>{t('explain.answer', { provider: shown(sent.provider) ?? '' })}</h3>
+              {@const title = t('explain.answer', { provider: shown(sent.provider) ?? '' })}
+              <h3>{title}</h3>
               <p class="muted">{t('explain.answer_note')}</p>
-              <CopyText text={sent.text} label={t('explain.answer_label')} {t} block />
+              <CopyText text={sent.text} label={title} {t} block />
             {/if}
           {/if}
         </details>

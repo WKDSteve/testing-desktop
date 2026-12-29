@@ -193,6 +193,10 @@
     font-size: 0.85em;
     font-weight: 400;
   }
+  /* a long sentence would else take the width of the functions, whose paths may break anywhere */
+  .said {
+    max-inline-size: 40ch;
+  }
   .where,
   .muted {
     color: var(--muted);

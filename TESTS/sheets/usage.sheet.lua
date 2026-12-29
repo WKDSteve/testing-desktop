@@ -56,6 +56,10 @@ return {
       timeout = 30000,
       note = "the row says what came of it (no tasks-desktop is installed here)",
     },
+    {
+      expect = ROWS .. "[0].querySelector('.where.mono').getBoundingClientRect().height < 24",
+      note = "the sentence leaves the functions their width: the path stays on one line",
+    },
     { scheme = "dark" },
     { shot = "usage-dark" },
     { scheme = "light" },

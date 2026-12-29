@@ -13,6 +13,7 @@ import { commitsFrom, emptyWizard, isFullSha, outcomeFrom, reposFrom, reviewFrom
 import { fileTextProblem, runFrom, type RunView } from './run';
 import type { CommitName, RunLink } from './runlink';
 import type { Editor } from './editor.svelte';
+import { answerOf, targetOf, type ExplainAnswer, type ExplainTarget } from './explain';
 import { emptyStep, explainOf, fromDocument, fromStream, isStale, noteProblem, STREAM_EVENT, type ExplainKind, type ExplainRequest, type StepState } from './step';
 
 export type { Phase } from './reader.svelte';
@@ -91,9 +92,21 @@ export class App extends Reader {
   stepChosen = $state<number | null>(null);
   /**
    * The request an AI would get about a step, as testing.nvim built it when the person asked (`stepExplainAsk`). The
-   * page shows it; nothing here sends it anywhere.
+   * page shows it; it is sent only when the person says so (`stepExplainSend`), and then by the hub, which sends the
+   * request it holds and never a text of this page.
    */
   stepExplain = $state<ExplainRequest | null>(null);
+  /** Where the shown request would go, as the hub says it; asked when a request is shown. */
+  stepTarget = $state<ExplainTarget>({ state: 'unknown' });
+  /** A request is with the AI and its answer has not come. */
+  stepSending = $state(false);
+  /** The answer to the shown request. */
+  stepSent = $state<ExplainAnswer | null>(null);
+  /** Why the last send brought no answer. */
+  stepSendProblem = $state<string | null>(null);
+  /** Counts the sends and the questions for the target: an answer to an older one is dropped. */
+  private sendSeq = 0;
+  private targetSeq = 0;
   /** The question that is on its way to the run and not answered yet. */
   stepExplainAsked = $state<{ n: number; kind: ExplainKind } | null>(null);
 
@@ -312,8 +325,11 @@ export class App extends Reader {
       // which a read of the hub replaces.
       const request = explainOf(message.data);
       if (request !== null && request.session === this.step.session) {
+        this.dropSend();
         this.stepExplain = request;
         this.stepExplainAsked = null;
+        // where it would go is shown with the request, before anything can be sent
+        void this.readExplainTarget();
       }
       const before = this.step.error;
       const next = fromStream(this.step, message.data);
@@ -353,6 +369,7 @@ export class App extends Reader {
     if (next.session === this.step.session) next.breaks = this.step.breaks;
     // A request for an AI belongs to the run it was built from.
     if (next.session !== this.step.session) {
+      this.dropSend();
       this.stepExplain = null;
       this.stepExplainAsked = null;
     }
@@ -766,12 +783,72 @@ export class App extends Reader {
    */
   async stepExplainAsk(n: number, kind: ExplainKind): Promise<void> {
     if (!this.step.running || (this.step.paused === null && this.step.question === null)) return;
+    // a new question ends the one before it: its answer would stand under another request
+    if (this.stepSending) void this.stepExplainCancel();
+    this.dropSend();
     this.stepExplain = null;
     this.stepExplainAsked = { n, kind };
     // What the run refused before is not the answer to this question: the same words again must count as new.
     if (this.step.error !== null) this.step = { ...this.step, error: null };
     await this.stepCommand({ command: 'explain', n, kind });
     if (this.stepFailure !== null) this.stepExplainAsked = null;
+  }
+
+  /** Forget the answer and a send under way: what comes back later belongs to no shown request. */
+  private dropSend(): void {
+    this.sendSeq += 1;
+    this.stepSending = false;
+    this.stepSent = null;
+    this.stepSendProblem = null;
+  }
+
+  /** Ask the hub where the shown request would go. It asks the entry of ai.nvim without sending anything. */
+  async readExplainTarget(): Promise<void> {
+    const seq = ++this.targetSeq;
+    this.stepTarget = { state: 'unknown' };
+    let target: ExplainTarget;
+    try {
+      target = targetOf(await this.env.hub.explainTarget());
+    } catch (error) {
+      target = { state: 'refused', dataClass: '', kind: 'failed', message: messageOf(error) };
+    }
+    if (this.live && seq === this.targetSeq) this.stepTarget = target;
+  }
+
+  /**
+   * Send the shown request to the AI the hub named, on a click and never by itself. The page names the step and
+   * the kind; the hub sends the request the run built for them, or refuses when it holds another one. Nothing
+   * while no target is known, while a send is under way, or without a shown request.
+   */
+  async stepExplainSend(): Promise<void> {
+    const request = this.stepExplain;
+    if (request === null || this.stepSending || this.stepTarget.state !== 'ready') return;
+    this.dropSend();
+    const seq = this.sendSeq;
+    this.stepSending = true;
+    let sent: ExplainAnswer | null = null;
+    let problem: string | null = null;
+    try {
+      sent = answerOf(await this.env.hub.explainSend(request.n, request.kind), request.n, request.kind);
+      if (sent === null) problem = 'the hub answered with something else than an answer';
+    } catch (error) {
+      // ended by the person: no answer and nothing to report
+      problem = error instanceof ApiError && error.code === 'cancelled' ? null : messageOf(error);
+    }
+    if (!this.live || seq !== this.sendSeq) return;
+    this.stepSending = false;
+    this.stepSent = sent;
+    this.stepSendProblem = problem;
+  }
+
+  /** End the request that is with the AI. The send itself then comes back as ended. */
+  async stepExplainCancel(): Promise<void> {
+    if (!this.stepSending) return;
+    try {
+      await this.env.hub.explainCancel();
+    } catch {
+      // the send says what became of it
+    }
   }
 
   /** Run on from a stop; nothing while a step runs or a question waits. */
@@ -995,6 +1072,7 @@ export class App extends Reader {
     this.etag = null;
     this.step = emptyStep();
     this.stepFailure = null;
+    this.dropSend();
     this.stepExplain = null;
     this.stepExplainAsked = null;
     this.run = null;

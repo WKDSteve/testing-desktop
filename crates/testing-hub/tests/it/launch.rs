@@ -213,6 +213,7 @@ async fn start_hub_for(
         rerun: None,
         login: None,
         tasks_app,
+        explain_send: None,
     })
     .await
     .expect("the hub starts");

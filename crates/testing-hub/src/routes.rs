@@ -47,6 +47,13 @@ pub const ROUTES: &[(&str, MakeRoute)] = &[
     ("sheet-step/start", || post(stepping::start)),
     ("sheet-step/command", || post(stepping::command)),
     ("sheet-step/image", || get(stepping::image)),
+    ("sheet-step/explain-target", || {
+        get(stepping::explain_target)
+    }),
+    ("sheet-step/explain-send", || post(stepping::explain_send)),
+    ("sheet-step/explain-cancel", || {
+        post(stepping::explain_cancel)
+    }),
     ("ci-rerun", || post(crate::rerun::ci_rerun)),
     ("run", || get(launching::state)),
     ("run/start", || post(launching::start)),
@@ -381,6 +388,9 @@ mod tests {
                 "sheet-step/start",
                 "sheet-step/command",
                 "sheet-step/image",
+                "sheet-step/explain-target",
+                "sheet-step/explain-send",
+                "sheet-step/explain-cancel",
                 "ci-rerun",
                 "run",
                 "run/start",

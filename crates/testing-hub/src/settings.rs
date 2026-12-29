@@ -15,6 +15,10 @@
 //! --task <id> --tasks <vault>`, `launch`); without it such a run writes into no task. `TESTING_DESKTOP_TASKS_VAULT`
 //! overrides the file. Like the other paths it is a statement of the person, never of a request.
 //!
+//! `explain_send` says how the request about a step of a sheet is sent to an AI (`explainsend`): the checkout of
+//! ai.nvim, the policy file, the data class, the provider. Without it nothing is ever sent. No variable overrides
+//! it.
+//!
 //! `github_token_file` holds the token the hub asks GitHub with (`github`); without it the hub takes
 //! `gh auth token` once. `ask_github = false` asks GitHub with neither.
 
@@ -46,6 +50,9 @@ pub struct TestingSettings {
     /// phones; none: a phone comes only through an SSH tunnel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tailnet_name: Option<String>,
+    /// How the request about a step of a sheet is sent to an AI; none: the page offers no sending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explain_send: Option<crate::explainsend::ExplainSend>,
 }
 
 /// Is this a path the hub may hand to the engine? Whole (absolute), no `..`, no control character.
@@ -88,6 +95,9 @@ impl AppSettings for TestingSettings {
         }
         if let Some(path) = &self.tasks_vault {
             check_path("tasks_vault", path)?;
+        }
+        if let Some(send) = &self.explain_send {
+            send.validate()?;
         }
         Ok(())
     }
@@ -239,6 +249,7 @@ mod tests {
             tasks_vault: Some(root().join("tasks-vault")),
             ask_github: Some(true),
             tailnet_name: Some("pc.example.ts.net".to_owned()),
+            explain_send: None,
         };
         assert!(ok.validate().is_ok());
         assert!(TestingSettings::default().validate().is_ok());

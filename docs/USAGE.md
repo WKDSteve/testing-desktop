@@ -83,6 +83,8 @@ one replaces it.
 - **The vault of the tasks** (optional): `tasks_vault` of `config.json` or `TESTING_DESKTOP_TASKS_VAULT`, a whole
   path. There is no default: only with it a run of a task's test sheets writes its result into the task
   ([below](#the-result-of-a-tasks-sheets-in-the-task)).
+- **Sending the request about a step to an AI** (optional, off without it): the key `explain_send` of `config.json`.
+  There is no variable for it and no default. See [Sending the request to an AI](#sending-the-request-to-an-ai).
 
 What is missing, the page says. `about` says where each setting came from, never the path.
 
@@ -378,10 +380,47 @@ the view says that the sheet starts; a start the hub refuses says why in the sam
   of `E` in the editor's panel: what the step does, what to watch out for, and (once the step ran) what its result
   means. A click asks the run for the request an AI would get: testing.nvim builds it from what the run reported about
   the step (the sheet, its steps, what this one did, the screen of the child editor as text, its notes; no picture),
-  and the page shows all of it with where it goes. From this page it goes nowhere: the hub cannot send a request yet
-  (it will go through ai.nvim, once that can be asked without an editor). **Copy** hands it to the AI you choose. A
-  request is built while the run is paused or waits for an answer, which is where a failed step stops. After the end
-  of a run there is none, and the web variant builds none from a recording.
+  and the page shows all of it with where it goes. Without the setting `explain_send` it goes nowhere from this page,
+  and **Copy** hands it to the AI you choose. With the setting the page names the provider, the model and the data
+  class first, and **Send** sends it on that click ([below](#sending-the-request-to-an-ai)). A request is built
+  while the run is paused or waits for an answer, which is where a failed step stops. After the end of a run there
+  is none, and the web variant builds none from a recording and sends none.
+
+### Sending the request to an AI
+
+The hub can send the shown request through the headless entry of
+[ai.nvim](https://github.com/WKDSteve/ai.nvim) (`scripts/headless.lua`, its `docs/headless.md`). It is off until
+`config.json` of the hub says how:
+
+```json
+{
+  "explain_send": {
+    "ai_nvim_dir": "/home/me/repos/ai.nvim",
+    "policy_file": "/home/me/.config/testing-desktop/ai-policy.json",
+    "data_class": "internal",
+    "provider": "ollama",
+    "model": "qwen3",
+    "pass_env": ["AI_OLLAMA_HOST"]
+  }
+}
+```
+
+- `policy_file` is the allow-list of ai.nvim (`AI_HEADLESS_POLICY`): which data class may reach which provider. You
+  write it; the hub reads it for every request and hands it to the entry unchanged. A request whose class may not
+  reach the provider is refused by ai.nvim, and the page says so instead of offering **Send**.
+- `data_class` is what a request about a step of your sheets counts as. It holds text of the sheet and of the screen
+  of the program under test, so choose the class of the most sensitive repository you step through.
+- `provider` and `model` (optional) name where it goes. There is no fallback to another provider.
+- `pass_env` names variables of the hub's own environment the entry gets on top of the few every child of the hub
+  gets: where the key of the provider is (`ANTHROPIC_API_KEY`), or its host. The hub itself reads none of them. A
+  name beginning with `AI_HEADLESS` is refused: the policy comes from the file alone.
+- The hub reads the setting when it starts. A path that is not whole, or a word that is not plain, stops the start.
+
+What happens on **Send**: the hub starts the entry once with `dry_run` when the request is shown (that names the
+target, nothing is sent), and once for the send. It sends the request the run built last, the one on the page, and
+never a text of the page. One request at a time, at most two minutes; **Cancel** ends it. The answer appears under
+the request as plain text. It is the text of an AI and can be wrong. The hub keeps neither the request nor the
+answer, and a phone cannot reach these routes.
 
 A failed step pauses so you can look at it; a browser sheet opens its window beside the page. The run writes no state
 and no snapshot. What testing.nvim refuses (the workstation rule, a root that is not trusted), the page shows with the

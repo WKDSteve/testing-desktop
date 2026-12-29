@@ -199,9 +199,43 @@
           {/if}
           {#if request}
             <h3>{t('explain.request', { n: request.n, question: t(`explain.kind.${request.kind}` as Key) })}</h3>
-            <p class="target">{t('explain.target')}</p>
+            {@const target = app.stepTarget}
+            {@const sent = app.stepSent && app.stepSent.n === request.n && app.stepSent.kind === request.kind ? app.stepSent : null}
+            <p class="target">
+              {#if target.state === 'ready'}
+                {t('explain.target_ready', { provider: target.provider, model: target.model ?? t('explain.model_default'), cls: target.dataClass })}
+              {:else if target.state === 'refused'}
+                {t('explain.target_refused', { message: target.message || target.kind })}
+              {:else if target.state === 'unknown'}
+                {t('explain.target_asking')}
+              {:else}
+                {t('explain.target')}
+              {/if}
+            </p>
             <p class="label">{t('explain.prompt')}</p>
             <CopyText text={`${request.system}\n\n${request.prompt}`} label={t('explain.copy_label')} {t} block />
+            {#if target.state === 'ready'}
+              <!-- Sent on this click only. While the answer is on its way the button stays where the focus is
+                   (`aria-disabled`, not `disabled`), and a second click does nothing. -->
+              <div class="controls">
+                <button type="button" aria-disabled={app.stepSending || !canExplain} onclick={() => canExplain && void app.stepExplainSend()}>
+                  {t('explain.send', { provider: target.provider })}
+                </button>
+                {#if app.stepSending}
+                  <button type="button" onclick={() => void app.stepExplainCancel()}>{t('explain.cancel')}</button>
+                {/if}
+              </div>
+            {/if}
+            <!-- always on the page, so that a reader hears the text when it comes -->
+            <p class="muted" role="status">{app.stepSending ? t('explain.sending') : ''}</p>
+            {#if app.stepSendProblem !== null}
+              <p class="bad" role="alert">{t('explain.send_failed', { message: shown(app.stepSendProblem) ?? '' })}</p>
+            {/if}
+            {#if sent}
+              <h3>{t('explain.answer', { provider: sent.provider })}</h3>
+              <p class="muted">{t('explain.answer_note')}</p>
+              <CopyText text={sent.text} label={t('explain.answer_label')} {t} block />
+            {/if}
           {/if}
         </details>
       {/snippet}

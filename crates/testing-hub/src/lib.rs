@@ -24,6 +24,7 @@ pub mod background;
 mod cases;
 pub mod commits;
 pub mod engine;
+pub mod explainsend;
 pub mod github;
 pub mod handover;
 pub mod launch;
@@ -140,6 +141,9 @@ pub struct Start {
     pub login: Option<Arc<dyn loginentry::LoginEntry>>,
     /// tasks-desktop on this machine, for a finding handed to it (`handover`); `None`: the hub looks for none.
     pub tasks_app: Option<Arc<dyn handover::TasksApp>>,
+    /// How the request about a step of a sheet is sent to an AI (the setting `explain_send`); `None`: nothing is
+    /// ever sent.
+    pub explain_send: Option<explainsend::SendProgram>,
 }
 
 /// Starts the hub.
@@ -189,7 +193,8 @@ pub async fn start_with_work(s: Start) -> std::io::Result<(RunningServer, Work)>
         },
     )
     .with_login(s.login)
-    .with_tasks_app(s.tasks_app);
+    .with_tasks_app(s.tasks_app)
+    .with_explain_send(s.explain_send);
     let work = Work {
         launch: Arc::clone(&runtime.launch),
     };

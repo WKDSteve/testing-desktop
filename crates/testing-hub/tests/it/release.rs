@@ -197,6 +197,7 @@ async fn start_hub_with(program: Option<StepProgram>, engine: FleetEngine, ask: 
         rerun: None,
         login: None,
         tasks_app: None,
+        explain_send: None,
     })
     .await
     .expect("the hub starts");

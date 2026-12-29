@@ -57,7 +57,7 @@ releases a commit. See [docs/MOBILE.md](docs/MOBILE.md).
 | run | a run through the engine from the page and the hub (`/api/testing/run`): the suite of a repository, its spec files of one name, or the test sheets bound to a task (the one a phone may start) |
 | guard-mode | how the runner guard treats each repository (solo, guarded, off, and why solo mode ended), on the fleet and the page of a repository (`/api/testing/guard`); shown only |
 | release-assistant | the steps of `testing ci release` on the page (`/api/testing/release/*`): repository, commit, what changed, the release and the runs started again; the web variant names the command |
-| ai | under a step of a stepped run, the request an AI would get to explain it (what it does, what to watch out for, what its result means), built by testing.nvim, shown and copied. A request is built only while the run is paused or waits for an answer, not after its end and not from a recording (decided 2026-11-14). Sending it will go through ai.nvim without an editor, once ai.nvim has that entry |
+| ai | under a step of a stepped run, the request an AI would get to explain it (what it does, what to watch out for, what its result means), built by testing.nvim, shown and copied. A request is built only while the run is paused or waits for an answer, not after its end and not from a recording (decided 2026-11-14). With the setting `explain_send` the hub sends it on a click through the headless entry of ai.nvim and shows the answer; without the setting nothing is sent ([docs/USAGE.md](docs/USAGE.md#sending-the-request-to-an-ai)) |
 | later | a panel in the central hub |
 
 The planning notes live outside this repository, in the maintainer's task vault.
@@ -200,6 +200,9 @@ The engine runs as a child with only a few variables of the environment, so the 
 - `tasks_vault` (or `TESTING_DESKTOP_TASKS_VAULT`, optional, no default): the vault of the tasks. With it a run of
   the test sheets of a task writes its result into that task (`testing sheets run --tasks`, see
   [docs/USAGE.md](docs/USAGE.md#the-result-of-a-tasks-sheets-in-the-task)).
+- `explain_send` (a key of `config.json` only, optional, no default): how the request about a step of a sheet is
+  sent to an AI through ai.nvim: its checkout, your policy file, the data class, the provider. Without it nothing
+  is sent ([docs/USAGE.md](docs/USAGE.md#sending-the-request-to-an-ai)).
 
 A `config.json` that cannot be read, or a path in it or in one of these variables that is not whole, stops the start.
 `about` says where each came from (`environment`, `setting`, `default`), never the path.

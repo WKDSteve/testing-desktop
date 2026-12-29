@@ -17,10 +17,11 @@ use testcase_core::check::Kind;
 
 use crate::answer::{engine_failure, engine_unavailable};
 use crate::engine::{is_repo_key, Calls, EngineError};
+use crate::explainsend::SendError;
 use crate::routes::Shared;
 use crate::sheetstep::{
-    is_sheet_name, is_size, list_sheets, stop_of, Command, CommandError, StartError,
-    MAX_IMAGE_BYTES,
+    is_sheet_name, is_size, list_sheets, stop_of, Command, CommandError, StartError, EXPLAIN_KINDS,
+    MAX_IMAGE_BYTES, MAX_STEP,
 };
 
 /// The longest body of a POST here: a key, a name and a word; a line of an answer.
@@ -283,6 +284,150 @@ pub(crate) async fn command(State(st): State<Arc<Shared>>, body: Bytes) -> Respo
             "the run does not wait for this command at this stop any more",
         ),
     }
+}
+
+/// `GET /api/testing/sheet-step/explain-target`: where the request about a step would go. `{ "configured": false }`
+/// without the setting `explain_send`; else the data class of the setting with the provider and the model the entry of
+/// ai.nvim names for it (asked with `dry_run`: nothing is sent), or `refused` with its reason (the policy does not let
+/// the class reach the provider, the policy file is missing). The page shows this before it offers to send.
+pub(crate) async fn explain_target(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if let Some(r) = no_query(query.as_deref()) {
+        return r;
+    }
+    let sender = Arc::clone(&st.rt().explain_send);
+    let Some(class) = sender.data_class().map(str::to_owned) else {
+        return json_response(
+            StatusCode::OK,
+            json!({ "configured": false }).to_string(),
+            None,
+        );
+    };
+    let doc = match sender.target().await {
+        Ok(target) => json!({
+            "configured": true,
+            "data_class": class,
+            "provider": target.provider,
+            "model": target.model,
+        }),
+        Err(error) => {
+            let (kind, message) = refusal(&error);
+            json!({
+                "configured": true,
+                "data_class": class,
+                "refused": { "kind": kind, "message": message },
+            })
+        }
+    };
+    json_response(StatusCode::OK, doc.to_string(), None)
+}
+
+/// The kind and the text of a failed send, for the page.
+fn refusal(error: &SendError) -> (String, String) {
+    match error {
+        SendError::Unavailable => (
+            "not_configured".to_owned(),
+            "sending is not set up on this hub".to_owned(),
+        ),
+        SendError::Busy => ("busy".to_owned(), "a request is under way".to_owned()),
+        SendError::Policy(why) => ("policy_file".to_owned(), why.clone()),
+        SendError::Refused { kind, message } => (kind.clone(), message.clone()),
+        SendError::Timeout => ("timeout".to_owned(), "no answer came in time".to_owned()),
+        SendError::Cancelled => ("cancelled".to_owned(), "the request was ended".to_owned()),
+        SendError::Failed(why) => ("failed".to_owned(), why.clone()),
+    }
+}
+
+/// `POST /api/testing/sheet-step/explain-send` `{ "n": <step>, "kind": "what" | "watch" | "result" }`: send the
+/// request about this step to the AI of the setting and answer with `{ "target": { "provider", "model" }, "text" }`.
+/// The body names which request is meant and carries no text: what is sent is the request the run built last
+/// (`explain` of `sheet-step/command`), the one the page was shown. Another step or kind, no request yet, or a run
+/// that is over is `409 stale`. One request at a time (`409 busy`).
+pub(crate) async fn explain_send(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let map = match object_of(&body) {
+        Ok(map) => map,
+        Err(r) => return *r,
+    };
+    let n = map
+        .get("n")
+        .and_then(Value::as_u64)
+        .filter(|n| (1..=MAX_STEP).contains(n));
+    let kind = map
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(|kind| EXPLAIN_KINDS.iter().find(|word| **word == kind));
+    let (Some(n), Some(kind), 2) = (n, kind, map.len()) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_body",
+            "the body names a step (n) and a kind (what, watch or result), nothing else",
+        );
+    };
+    let rt = st.rt();
+    let sender = Arc::clone(&rt.explain_send);
+    if sender.data_class().is_none() {
+        return error_body(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "not_configured",
+            "sending is not set up on this hub",
+        );
+    }
+    let Some((system, prompt)) = rt.sheet_step.explain_request(n, kind) else {
+        return error_body(
+            StatusCode::CONFLICT,
+            "stale",
+            "the run holds no request about this step any more",
+        );
+    };
+    drop(rt);
+    match sender.send(&system, &prompt).await {
+        Ok(answer) => json_response(
+            StatusCode::OK,
+            json!({ "target": answer.target.to_json(), "text": answer.text }).to_string(),
+            None,
+        ),
+        Err(error) => {
+            let status = match error {
+                SendError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+                SendError::Busy | SendError::Cancelled => StatusCode::CONFLICT,
+                SendError::Refused { .. } | SendError::Policy(_) => {
+                    StatusCode::UNPROCESSABLE_ENTITY
+                }
+                SendError::Timeout => StatusCode::GATEWAY_TIMEOUT,
+                SendError::Failed(_) => StatusCode::BAD_GATEWAY,
+            };
+            let (kind, message) = refusal(&error);
+            let code = match error {
+                SendError::Busy => "busy",
+                SendError::Cancelled => "cancelled",
+                SendError::Timeout => "timeout",
+                SendError::Unavailable => "not_configured",
+                SendError::Refused { .. } | SendError::Policy(_) => "refused",
+                SendError::Failed(_) => "send_failed",
+            };
+            let body = json!({ "error": { "code": code, "kind": kind, "message": message } });
+            (status, axum::Json(body)).into_response()
+        }
+    }
+}
+
+/// `POST /api/testing/sheet-step/explain-cancel` `{}`: end the request under way; `{ "cancelled": true | false }`.
+pub(crate) async fn explain_cancel(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    match object_of(&body) {
+        Ok(map) if map.is_empty() => {}
+        Ok(_) => {
+            return error_body(StatusCode::BAD_REQUEST, "bad_body", "the body is empty: {}");
+        }
+        Err(r) => return *r,
+    }
+    let cancelled = st.rt().explain_send.cancel();
+    json_response(
+        StatusCode::OK,
+        json!({ "cancelled": cancelled }).to_string(),
+        None,
+    )
 }
 
 /// The media type of a picture by the name of its file; only these two are served.

@@ -208,6 +208,8 @@ pub struct EngineState {
     pub engine: Option<Arc<dyn Engine>>,
     /// How a stepped run of a sheet is started with that engine; with `engine`.
     pub step: Option<StepProgram>,
+    /// How the request about a step is sent to an AI: with `engine` and the setting `explain_send`.
+    pub explain_send: Option<crate::explainsend::SendProgram>,
     /// A longer text for the terminal of whoever started the hub (it may hold paths; `hello` gets
     /// only the short code of `status`).
     pub note: Option<String>,
@@ -238,6 +240,7 @@ pub async fn engine_state(file: &FileConfig<TestingSettings>, env: &Env) -> Engi
         },
         engine: None,
         step: None,
+        explain_send: None,
         note: Some(note),
     };
     let file = with_root_default(file, env);
@@ -256,6 +259,11 @@ pub async fn engine_state(file: &FileConfig<TestingSettings>, env: &Env) -> Engi
             },
             engine: Some(engine as Arc<dyn Engine>),
             step: Some(StepProgram::from_setup(&setup, env)),
+            explain_send: file
+                .app
+                .explain_send
+                .as_ref()
+                .map(|send| crate::explainsend::SendProgram::from_setup(&setup, env, send)),
             note: setup
                 .lib_problem
                 .as_ref()
@@ -463,6 +471,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         origins,
         watch: watch.clone(),
         step: state.step.clone(),
+        explain_send: state.explain_send.clone(),
         tasks_vault: tasks_vault.map(|(p, _)| p.clone()),
         ui: ui.clone(),
         warm: true,

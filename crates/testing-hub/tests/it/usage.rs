@@ -114,6 +114,7 @@ async fn start(nvim: PathBuf, capabilities: &[&str]) -> Hub {
         rerun: None,
         login: None,
         tasks_app: None,
+        explain_send: None,
     })
     .await
     .expect("the hub starts");

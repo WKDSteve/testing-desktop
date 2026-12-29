@@ -122,6 +122,7 @@ impl Subject for TestingPhone {
             rerun: Some(Arc::clone(&self.reruns) as Arc<dyn testing_hub::rerun::Rerunner>),
             login: None,
             tasks_app: None,
+            explain_send: None,
         }))
     }
 

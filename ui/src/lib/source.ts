@@ -191,6 +191,24 @@ export class HubSource extends HubClient<Fleet> implements TestingSource {
     return this.postJson<unknown>(this.route('sheet-step/command'), command);
   }
 
+  /** Where the request about a step would go (`lib/explain.ts` folds it); the hub asks without sending. */
+  explainTarget(): Promise<unknown> {
+    return this.json<unknown>(this.route('sheet-step/explain-target'));
+  }
+
+  /**
+   * Send the request about step `n` the run built last. The page names it and sends no text: the hub sends what
+   * it holds, or refuses (`stale`) when that is another request.
+   */
+  explainSend(n: number, kind: 'what' | 'watch' | 'result'): Promise<unknown> {
+    return this.postJson<unknown>(this.route('sheet-step/explain-send'), { n, kind });
+  }
+
+  /** End the request to the AI that is under way. */
+  explainCancel(): Promise<unknown> {
+    return this.postJson<unknown>(this.route('sheet-step/explain-cancel'), {});
+  }
+
   /** tasks-desktop on this machine, and the tasks that name the findings of a repository (`lib/handover.ts`). */
   handover(key: string): Promise<unknown> {
     return this.json<unknown>(`${this.route('handover')}?key=${encodeURIComponent(key)}`);

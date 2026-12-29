@@ -493,6 +493,8 @@ struct Session {
     stderr: String,
     /// Why the hub ended the child, for the page.
     astray: Option<String>,
+    /// The last request about a step the child built (`explain`), as the page was shown it: what a send sends.
+    explain: Option<Value>,
 }
 
 /// Why a run did not start.
@@ -558,6 +560,23 @@ impl SheetStep {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Session>> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The request about step `n` of this kind, when it is the last one the run built and the run is under way:
+    /// its instruction and its question, as the page was shown them (the root of the repository hidden). A send
+    /// takes its text from here and from nowhere else.
+    #[must_use]
+    pub fn explain_request(&self, n: u64, kind: &str) -> Option<(String, String)> {
+        let guard = self.lock();
+        let explain = guard.as_ref().filter(|s| s.running)?.explain.as_ref()?;
+        if explain["n"].as_u64() != Some(n) || explain["kind"].as_str() != Some(kind) {
+            return None;
+        }
+        let prompt = explain["prompt"].as_str().filter(|p| !p.is_empty())?;
+        Some((
+            explain["system"].as_str().unwrap_or("").to_owned(),
+            prompt.to_owned(),
+        ))
     }
 
     /// Where the run stands, for a page that reads before it follows the stream.
@@ -655,6 +674,7 @@ impl SheetStep {
                 pictures: BTreeMap::new(),
                 stderr: String::new(),
                 astray: None,
+                explain: None,
             });
             drop(guard);
             self.spawn_tasks(id, child, stdin, stdout, stderr, stdin_rx, kill_rx);
@@ -874,12 +894,14 @@ impl SheetStep {
                 };
             }
             "note" => s.replay.notes.push(value.clone()),
+            "explain" => s.explain = Some(value.clone()),
             "end" => {
+                s.explain = None;
                 s.replay.current = None;
                 s.stop.open = false;
                 s.replay.end = Some(value.clone());
             }
-            // `task`, `error` and `explain` (the answer to a question of the page) are of the moment; an unknown
+            // `task` and `error` are of the moment (as `explain`, which is kept for a send only); an unknown
             // event is for a newer reader.
             _ => {}
         }
@@ -1417,6 +1439,7 @@ mod tests {
             pictures: BTreeMap::new(),
             stderr: String::new(),
             astray: None,
+            explain: None,
         });
         let mut rx = step.subscribe();
         step.on_line(
@@ -1468,6 +1491,7 @@ mod tests {
             pictures: BTreeMap::new(),
             stderr: String::new(),
             astray: None,
+            explain: None,
         });
         let lines = [
             r#"{"schema":"testing-sheet-session/1","event":"start","id":"s","steps":[]}"#,

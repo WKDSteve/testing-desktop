@@ -235,6 +235,78 @@ test('the tile of a step that left a picture shows it, and says so when it canno
   expect(await violations(page)).toEqual([]);
 });
 
+test('a hub that is set up to send says where the request goes, sends on the click only and shows the answer', async ({ page }) => {
+  // The hub of the tests is not set up to send (the test above reads that line), and no test asks an AI: the routes of
+  // sending are answered here. What the hub does behind them is tested in its crate, against an entry that stands in
+  // for the one of ai.nvim. The run, the request and its text are the real hub and the real engine.
+  const seen = await watch(page);
+  const sent: unknown[] = [];
+  let refuse = true;
+  await page.route(
+    (url) => url.pathname.endsWith('/sheet-step/explain-target'),
+    (route) => route.fulfill({ json: { configured: true, data_class: 'internal', provider: 'ollama', model: null } }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/sheet-step/explain-send'),
+    async (route) => {
+      sent.push(route.request().postDataJSON());
+      if (refuse) {
+        refuse = false;
+        await route.fulfill({ status: 422, json: { error: { code: 'refused', kind: 'policy', message: 'data of the class internal may not go to ollama' } } });
+        return;
+      }
+      await route.fulfill({ json: { target: { provider: 'ollama', model: 'qwen3' }, text: 'It sets the value the next step reads.' } });
+    },
+  );
+  await openRepository(page);
+  await page.getByRole('button', { name: 'Step through smoke' }).click();
+  await expect(page.getByRole('status')).toContainText('paused before step 1', ENGINE);
+
+  const explain = page.locator('details.explain');
+  await explain.locator('summary').click();
+  await page.getByRole('button', { name: 'What does this step do?' }).click();
+  await expect(page.getByRole('heading', { name: 'Request about step 1: What does this step do?' })).toBeVisible(ENGINE);
+  // Where it would go, before anything goes: the provider, the model and the class, as the hub names them.
+  await expect(explain).toContainText('Goes to: ollama, model the default of the provider, as data of the class “internal”.');
+  await expect(explain).toContainText('Nothing is sent before you press Send.');
+  expect(sent).toEqual([]);
+  await expectAccessible(page, 'the request with a target');
+
+  // A refusal is said with its reason, and the request stays to be copied.
+  const send = explain.getByRole('button', { name: 'Send to ollama' });
+  await send.click();
+  await expect(explain.getByRole('alert')).toContainText('No answer: data of the class internal may not go to ollama');
+  await expect(page.getByLabel('The whole request, instruction and question')).toContainText('Question: What does this step do?');
+
+  // The second click is answered: the page sent the step and the kind and no text, and shows the answer as a text.
+  await send.click();
+  await expect(explain.getByRole('heading', { name: 'Answer of ollama' })).toBeVisible();
+  await expect(page.getByLabel('The answer of the AI')).toContainText('It sets the value the next step reads.');
+  await expect(explain.getByText('The text of an AI: it can be wrong.')).toBeVisible();
+  await expect(explain.getByRole('alert')).toHaveCount(0);
+  expect(sent).toEqual([
+    { n: 1, kind: 'what' },
+    { n: 1, kind: 'what' },
+  ]);
+  await expectAccessible(page, 'the answer of an AI');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'the answer of an AI (dark)');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // Another question drops the answer: it belonged to the request before.
+  await page.getByRole('button', { name: 'What should I watch out for?' }).click();
+  await expect(page.getByRole('heading', { name: /^Request about step 1: What should I watch/ })).toBeVisible(ENGINE);
+  await expect(explain.getByRole('heading', { name: 'Answer of ollama' })).toHaveCount(0);
+  // The run did not move, and ends as any other.
+  await expect(page.getByRole('status').first()).toContainText('paused before step 1');
+  await page.getByRole('button', { name: 'Abort', exact: true }).click();
+  await expect(page.getByRole('status').first()).toContainText('finished: aborted', ENGINE);
+
+  expect(seen.errors.filter((line) => !isMachineFault(line) && !/422/.test(line))).toEqual([]);
+  expect(seen.foreign).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('a run can be aborted, and a sheet the engine does not know is refused with its reason', async ({ page }) => {
   const seen = await watch(page);
   await openRepository(page);

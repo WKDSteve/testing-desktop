@@ -162,6 +162,7 @@ async fn start_hub_with(fx: &Fixture, cases: Option<Value>, slow: bool) -> Hub {
         rerun: None,
         login: None,
         tasks_app: None,
+        explain_send: None,
     })
     .await
     .expect("the hub starts");

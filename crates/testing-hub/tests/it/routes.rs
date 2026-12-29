@@ -239,6 +239,7 @@ async fn start_rerunning(
         rerun,
         login: None,
         tasks_app: None,
+        explain_send: None,
     })
     .await
     .expect("the hub starts");

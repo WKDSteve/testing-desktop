@@ -32,6 +32,8 @@ pub struct TestingRuntime {
     pub(crate) streams: Arc<StreamCounter>,
     /// The one stepped run of a test sheet, and what the page may ask of it.
     pub(crate) sheet_step: Arc<SheetStep>,
+    /// How the request about a step is sent to an AI; without a program it sends nothing.
+    pub(crate) explain_send: Arc<crate::explainsend::Sender>,
     /// The one run through the engine (a suite, a file, the sheets of a task).
     pub(crate) launch: Arc<crate::launch::Launch>,
     /// How a red CI run is started again; `None`: it is not.
@@ -101,6 +103,13 @@ impl TestingRuntime {
     #[must_use]
     pub fn with_login(mut self, login: Option<Arc<dyn crate::loginentry::LoginEntry>>) -> Self {
         self.login = login;
+        self
+    }
+
+    /// How the request about a step of a sheet is sent to an AI (`explainsend`).
+    #[must_use]
+    pub fn with_explain_send(mut self, program: Option<crate::explainsend::SendProgram>) -> Self {
+        self.explain_send = Arc::new(crate::explainsend::Sender::new(program));
         self
     }
 
@@ -219,6 +228,7 @@ impl TestingRuntime {
             store,
             streams: Arc::default(),
             sheet_step,
+            explain_send: Arc::new(crate::explainsend::Sender::new(None)),
             launch,
             rerun,
             release,
@@ -245,6 +255,7 @@ impl Runtime for TestingRuntime {
     fn stop(&self) {
         // A run under way ends with the hub: nothing stays behind.
         self.sheet_step.stop();
+        self.explain_send.cancel();
         self.launch.stop();
         let mut jobs = self
             .jobs

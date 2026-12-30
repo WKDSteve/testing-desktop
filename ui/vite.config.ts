@@ -1,10 +1,11 @@
 // The Vite and Vitest setup of the page: one config per build mode (hub page, web variant, mobile page) and the unit
 // tests they share.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { parseAst } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { hubOnlyViewsPlugin } from './build/hubOnlyViews.ts';
 import { packWordsPlugin } from './build/packWords.ts';
 import { buildInfo } from './src/lib/buildInfo.ts';
 
@@ -34,7 +35,11 @@ const test = {
 // `web/pack.mjs` turns that into the single `testing.html`. Nothing in it may fetch: no preload, no split chunk, no file
 // next to the page, so an icon is a data: URL.
 const web = defineConfig({
-  plugins: [svelte(), packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-versions.ts', 'src/lib/i18n-web.ts'], parseAst)],
+  plugins: [
+    svelte(),
+    packWordsPlugin(['src/lib/i18n.ts', 'src/lib/i18n-editor.ts', 'src/lib/i18n-machines.ts', 'src/lib/i18n-versions.ts', 'src/lib/i18n-web.ts'], parseAst),
+    hubOnlyViewsPlugin(['Code', 'Usage'], (view) => existsSync(new URL(`src/views/${view}.svelte`, import.meta.url))),
+  ],
   base: './',
   define: {
     ...define,

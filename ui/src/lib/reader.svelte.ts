@@ -81,6 +81,8 @@ export class Reader {
 
   /** The runner guard of the repositories (the page on the hub only); `null`: nothing to show, the views leave it out. */
   guards = $state<Guards | null>(null);
+  /** The first answer about the guard is still out: the fleet keeps its column, or the others move when it comes. */
+  guardsPending = $state(false);
 
   /** What this build and its engine are (the help menu); `null` until read, and when the source does not say. */
   about = $state<About | null>(null);

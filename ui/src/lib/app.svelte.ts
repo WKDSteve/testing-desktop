@@ -222,6 +222,7 @@ export class App extends Reader {
     if (this.stopped || !this.env.hub.hasToken) return;
     void this.readAbout();
     void this.readAutostart();
+    this.guardsPending = this.guards === null;
     void this.readGuards();
     // It runs for as long as the page: `start` does not wait for it. A start after a stop (a pairing link pasted into
     // the tab) finds the one that ran still going: the kit keeps it and it reads on with the new token.
@@ -244,6 +245,7 @@ export class App extends Reader {
       // A hub or an engine that cannot say: nothing new to show.
     } finally {
       this.guardsReading = false;
+      this.guardsPending = false;
     }
   }
 

@@ -74,7 +74,7 @@
             {#each SYSTEMS as system (system)}
               <th scope="col">{t('col.ci')} {system}</th>
             {/each}
-            {#if app.guards}<th scope="col">{t('col.guard')}</th>{/if}
+            {#if app.guards || app.guardsPending}<th scope="col" class="guard">{t('col.guard')}</th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -122,6 +122,8 @@
                     <span class:muted={!guard?.mode} class:warn={ended !== '' || guard?.mode === 'off'}>{t(guardWord(guard))}</span>
                   </Tip>
                 </td>
+              {:else if app.guardsPending}
+                <td></td>
               {/if}
             </tr>
           {/each}
@@ -195,6 +197,10 @@
     text-align: left;
     padding: 0.35rem 0.6rem;
     border-bottom: 1px solid var(--line);
+  }
+  /* A width of its own: the word that arrives later does not take room from the columns before it. */
+  th.guard {
+    width: 12rem;
   }
   thead th {
     color: var(--muted);

@@ -63,6 +63,25 @@ async function openPaired(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
 }
 
+test('no column of the overview moves when the answer of the runner guard comes', async ({ page }) => {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/testing/guard', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openPaired(page);
+  const headers = page.getByRole('columnheader');
+  await expect(headers).toHaveCount(6);
+  const places = (): Promise<number[]> => headers.evaluateAll((all) => all.map((h) => Math.round(h.getBoundingClientRect().left)));
+  const before = await places();
+  const answered = page.waitForResponse('**/api/testing/guard');
+  release();
+  await answered;
+  await expect(page.getByRole('row', { name: /beta\.nvim/ }).getByRole('cell').last()).not.toHaveText('');
+  expect(await places()).toEqual(before);
+});
+
 test('the overview shows the released repositories, red first, and leaves the private one out', async ({ page }) => {
   const seen = await watch(page);
   await openPaired(page);
@@ -86,8 +105,6 @@ test('the overview shows the released repositories, red first, and leaves the pr
   await expect(cell).toContainText(sentence);
   const popup = page.locator('#hint-tip');
   await expect(popup).toBeHidden();
-  // the column of the runner guard comes with its answer and moves the others: a pointer that is there before loses the word
-  await expect(page.getByRole('columnheader', { name: 'Runner guard' })).toBeVisible();
   await tip.hover();
   await expect(popup).toHaveText(sentence);
   expect(await wholeInView(popup)).toBe(true);
@@ -99,7 +116,7 @@ test('the overview shows the released repositories, red first, and leaves the pr
   const tips = page.getByRole('row', { name: /beta\.nvim/ }).locator('.tip');
   const notAsked = 'GitHub was not asked about beta.nvim: no token, or switched off (see Help).';
   await expect(tips.and(page.locator(`[data-hint="${notAsked}"]`))).toHaveCount(3); // one for each system
-  // the column of the runner guard is the last one, once the hub has read it
+  // the column of the runner guard is the last one
   const last = tips.last();
   const noMode = 'No mode is known: GitHub does not know this repository or was not asked, or testing.nvim does not say.';
   await expect(last).toHaveAttribute('data-hint', noMode);

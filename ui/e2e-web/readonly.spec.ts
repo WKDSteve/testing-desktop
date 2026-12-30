@@ -31,9 +31,8 @@ test.beforeEach(async ({ page }) => {
   await withoutPicker(page);
 });
 
-// Firefox now and then stands still until the time is over, and a second try that passes leaves no trace behind
-// (`web.yml` uploads only for a red run). So a failed attempt says in the log itself whether the page still answers,
-// which tells a browser that froze from a page without what the test waited for.
+// Firefox now and then stands still until the time is over. A failed attempt says in the log itself whether the page
+// still answers, which tells a browser that froze from a page without what the test waited for.
 test.afterEach(async ({ page }, info) => {
   if (info.status === info.expectedStatus) return;
   let timer: NodeJS.Timeout | undefined;

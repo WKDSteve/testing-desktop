@@ -1,7 +1,7 @@
 // What a browser test that ran out of time waited for, said in the log of the run.
 //
-// Playwright's Firefox stands still now and then on the self-hosted runner. A second try that passes makes the run
-// green, and then nothing keeps the trace of the first (`web.yml` uploads only for a red run). A hook of the test cannot
+// Playwright's Firefox stands still now and then on the self-hosted runner, and a second try that passes makes the run
+// green. The log says what the first one waited for, also when its trace is gone (14 days). A hook of the test cannot
 // tell: of the hangs seen most stood where no hook runs any more or yet (`browserContext.close` after a test that had
 // passed, `newPage` before one). Playwright's reporter hears of every attempt with all its steps, so the call that never
 // came back is named here, with the age of the browser it was put to.

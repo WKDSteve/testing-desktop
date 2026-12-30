@@ -166,8 +166,12 @@ jobs:
           pnpm web:e2e
       - name: The tests left nothing in the temp dir
         run: python tools/check-temp-leftovers.py --dir "$JOB_TEMP"
+      # In a green run too: a test whose second try passed (Firefox, ui/playwright.web.config.ts) leaves the trace of the
+      # first. A run without a failed attempt leaves only a hidden file, which is not uploaded, so it gets no artifact. An
+      # upload that fails does not keep a tested page from being published.
       - name: Traces of failed browser tests
-        if: failure()
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1 (node24)
         with:
           name: playwright-traces

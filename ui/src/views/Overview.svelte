@@ -217,8 +217,8 @@
     cursor: pointer;
     font: inherit;
     text-align: start;
-    /* not `anywhere`: that lets the table squeeze the column and break a name in the middle of a word */
-    overflow-wrap: break-word;
+    /* On one line: the table scrolls sideways anyway, and a name may otherwise break after its hyphen. */
+    white-space: nowrap;
     text-decoration: underline;
   }
   .empty {

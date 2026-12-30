@@ -442,13 +442,17 @@ test('the export of the view is a download made in the page and a copy, under it
   await clean(page, seen);
 });
 
-test('at the width of a phone no name of a repository breaks in the middle, and one run is one run', async ({ page }) => {
+test('at the width of a phone every name of a repository stays on one line, and one run is one run', async ({ page }) => {
   const seen = await watchPage(page);
   await page.setViewportSize({ width: 375, height: 812 });
-  await fakePicker(page, exportFiles());
+  // the longest name with a hyphen: a browser may break a line after it, and the table then squeezes the column to that
+  const files = changed(exportFiles(), 'fleet.json', (doc) => {
+    (doc['repos'] as { name: string }[]).find((r) => r.name === 'beta.nvim')!.name = 'runtime-analysis.nvim';
+  });
+  await fakePicker(page, files);
   await openExport(page);
   const names = page.getByRole('rowheader').getByRole('button');
-  await expect(names.first()).toBeVisible();
+  await expect(names.filter({ hasText: 'runtime-analysis.nvim' })).toBeVisible();
   // one line each: a range over the text has one rect per line (the button itself always has one)
   const lines = await names.evaluateAll((all) =>
     all.map((el) => {

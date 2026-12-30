@@ -32,6 +32,8 @@ if (runner) for (const { line } of own.skipped) console.log(line);
 export default defineConfig({
   testDir: './e2e-web',
   testMatch: /.*\.spec\.ts/,
+  // Normal CPU priority, as for the tests of the hub: the browsers of a run started lower inherit it and get no CPU.
+  globalSetup: './build/testPriority.ts',
   workers: 1,
   fullyParallel: false,
   timeout: 60_000,

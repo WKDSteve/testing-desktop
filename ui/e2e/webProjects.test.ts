@@ -81,4 +81,8 @@ describe('the projects of playwright.web.config.ts', () => {
     for (const project of config.projects ?? []) expect(project.retries ?? 0, project.name).toBe(project.name === 'firefox' ? 1 : 0);
     expect(config.retries ?? 0).toBe(0);
   });
+
+  it('run at normal priority, as the tests of the hub do', () => {
+    expect(config.globalSetup).toBe('./build/testPriority.ts');
+  });
 });

@@ -157,7 +157,7 @@ async function openAssistant(page: Page): Promise<void> {
   await page.addInitScript((t) => sessionStorage.setItem('testing-desktop.session', t), token());
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
-  await chooseView(page, 'Release a commit for the runner…');
+  await chooseView(page, 'Release');
   await expect(page.getByRole('heading', { name: 'Release a commit for the runner', level: 1 })).toBeVisible();
 }
 
@@ -294,7 +294,7 @@ test('a release the hub refuses stays at the question and says why; one whose re
   await page.unroute(`**${API}**`);
   await standIn(page, { rerunFails: true });
   await page.getByRole('button', { name: /All repositories/ }).click();
-  await chooseView(page, 'Release a commit for the runner…');
+  await chooseView(page, 'Release');
   await walk();
   await expect(page.getByRole('heading', { name: 'Result' })).toBeVisible();
   await expect(page.getByText('released', { exact: true })).toBeVisible();
@@ -376,9 +376,8 @@ test('a commit the runner guard refused waits for its release: counted, filtered
   const waits = page.locator('[data-waits]');
   await expect(waits).toHaveCount(1);
   await expect(waits).toHaveText('waits for release');
-  // counted once on the overview: as the button of the fleet that shows them alone
-  const count = page.locator('[data-waiting-count]');
-  await expect(count).toHaveCount(0);
+  const count = page.locator('[data-status="waiting"]');
+  await expect(count).toContainText('Repositories waiting for release: 1');
   const filter = page.locator('[data-waiting]');
   await expect(filter).toHaveText('Repositories waiting for release: 1');
   // the table of the repositories (the page has others below it)
@@ -393,13 +392,13 @@ test('a commit the runner guard refused waits for its release: counted, filtered
   await filter.click();
   await expect(rows).toHaveCount(all);
 
-  // away from the overview the bar of the page counts them, and leads back to them alone
+  // the status bar counts them in every view, and leads back to them alone
   await rows.first().getByRole('button').first().click();
-  await expect(count).toHaveText('Repositories waiting for release: 1');
+  await expect(count).toContainText('Repositories waiting for release: 1');
   await expectAccessible(page, 'a repository with the count of the waiting in the bar');
   await count.click();
   await expect(rows).toHaveCount(1);
-  await expect(count).toHaveCount(0);
+  await expect(filter).toHaveAttribute('aria-pressed', 'true');
   await filter.click();
 
   // one click: the review aid of exactly this commit. Nothing is ticked, nothing was sent.
@@ -460,7 +459,7 @@ test('a refused commit says why: a reason that is not known is said calmly, and 
   await expect(page.getByRole('heading', { name: 'Refused by the runner guard', exact: true })).toBeVisible();
   await expect(page.locator('p[data-refused]')).toHaveText('Reason: GitHub did not answer the guard. Starting the run again is enough; no release is needed.');
   await expect(page.getByRole('button', { name: /Release (this|a) commit…/ })).toHaveCount(0);
-  await expect(page.locator('[data-waiting-count]')).toHaveCount(0);
+  await expect(page.locator('[data-status="waiting"]')).toHaveCount(0);
   await page.locator('p[data-refused]').scrollIntoViewIfNeeded();
   await expectAccessible(page, 'a run the guard refused without an answer of GitHub');
   if (shot) await page.screenshot({ path: `${shot}-noanswer-light.png` });

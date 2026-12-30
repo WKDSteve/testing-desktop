@@ -96,7 +96,7 @@ test('the fleet, a repository and the assistant show how the runner guard treats
   await page.getByRole('button', { name: /All repositories/ }).click();
 
   // The assistant names it and does not offer it.
-  await chooseView(page, 'Release a commit for the runner…');
+  await chooseView(page, 'Release');
   await expect(page.getByRole('button', { name: new RegExp(LOST) })).toBeEnabled();
   await expect(page.getByText('solo mode: your pushes run without a release, so there is nothing to release.')).toBeVisible();
   await expect(page.getByRole('button', { name: new RegExp(SOLO) })).toHaveCount(0);

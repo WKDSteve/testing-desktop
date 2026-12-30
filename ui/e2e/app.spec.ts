@@ -86,6 +86,8 @@ test('the overview shows the released repositories, red first, and leaves the pr
   await expect(cell).toContainText(sentence);
   const popup = page.locator('#hint-tip');
   await expect(popup).toBeHidden();
+  // the column of the runner guard comes with its answer and moves the others: a pointer that is there before loses the word
+  await expect(page.getByRole('columnheader', { name: 'Runner guard' })).toBeVisible();
   await tip.hover();
   await expect(popup).toHaveText(sentence);
   expect(await wholeInView(popup)).toBe(true);
@@ -204,8 +206,8 @@ test('the slowest cases and the reasons of the skips are those of the run that i
   await expect(skips).toHaveCount(0);
   // the page reads the repository anew: the chosen run stays
   const again = page.waitForResponse('**/api/testing/repo?*', { timeout: ENGINE.timeout });
-  await page.getByRole('menubar').getByRole('menuitem', { name: 'Options' }).click();
-  await page.getByRole('menu', { name: 'Options' }).getByRole('menuitem', { name: 'Read again' }).click();
+  await page.getByRole('menubar').getByRole('menuitem', { name: 'Actions' }).click();
+  await page.getByRole('menu', { name: 'Actions' }).getByRole('menuitem', { name: 'Read again' }).click();
   await again;
   await expect(slowest).toContainText('only this one');
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
@@ -308,39 +310,41 @@ test('the palette opens a repository by its name and filters the red ones', asyn
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: /All repositories/ }).click();
   await expect(page.getByLabel('Only red')).toBeChecked();
-  // The help menu says which engine answers.
-  await page.getByRole('menubar').getByRole('menuitem', { name: 'Help' }).click();
-  await expect(page.getByRole('menu')).toContainText('testing.nvim', ENGINE);
+  // The status bar says which engine answers.
+  await page.locator('[data-status="engine"] button').click();
+  const about = page.getByRole('group', { name: 'Engine' });
+  await expect(about).toContainText('testing.nvim', ENGINE);
   // And why the CI columns say "not asked": this hub is told not to ask (`ask_github`).
-  await expect(page.getByRole('menu')).toContainText('not asked, switched off');
+  await expect(about).toContainText('not asked, switched off');
   // And that a run of a task's sheets writes into no task here: this hub was given no vault of the tasks.
-  await expect(page.getByRole('menu')).toContainText('write into no task');
-  await expectAccessible(page, 'the help menu');
-  await testInfo.attach('help', { body: await page.screenshot(), contentType: 'image/png' });
-  // The same in dark: the menu is open and nothing has the focus that would be caught mid-change.
+  await expect(about).toContainText('write into no task');
+  await expectAccessible(page, 'what the hub says of its engine');
+  await testInfo.attach('engine', { body: await page.screenshot(), contentType: 'image/png' });
+  // The same in dark: the field is open and nothing has the focus that would be caught mid-change.
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(async () => (await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await testInfo.attach('help-dark', { body: await page.screenshot(), contentType: 'image/png' });
+  await testInfo.attach('engine-dark', { body: await page.screenshot(), contentType: 'image/png' });
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
 
-test('Help opens the versions: the build, its pins and the engine that answers', async ({ page }, testInfo) => {
+test('Help opens the options at About: the build, its pins and the engine that answers', async ({ page }, testInfo) => {
   const seen = await watch(page);
   await openPaired(page);
   const help = page.getByRole('menubar').getByRole('menuitem', { name: 'Help' });
   // a chunk that does not come is said, and asking again opens the window
-  await page.route(/\/assets\/Versions-.*\.js$/, (route) => route.abort());
+  await page.route(/\/assets\/Options-.*\.js$/, (route) => route.abort());
   await help.click();
   await page.getByRole('menuitem', { name: 'Versions', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'The versions could not be loaded.' })).toBeVisible();
-  await page.unroute(/\/assets\/Versions-.*\.js$/);
+  await expect(page.getByRole('status').filter({ hasText: 'The options could not be loaded.' })).toBeVisible();
+  await page.unroute(/\/assets\/Options-.*\.js$/);
   seen.errors.length = 0;
 
   await help.click();
   await page.getByRole('menuitem', { name: 'Versions', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Versions' });
+  const dialog = page.getByRole('dialog', { name: 'Options' });
+  await expect(dialog.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
   await expect(dialog).toBeVisible(ENGINE);
   await expect(page.locator('.said')).toHaveText('', { timeout: 1_000 });
   // the engine that answers is a real one here, and the pin is the one of engine.lock
@@ -356,7 +360,7 @@ test('Help opens the versions: the build, its pins and the engine that answers',
     await testInfo.attach(`versions-${scheme}`, { body: await page.screenshot(), contentType: 'image/png' });
   }
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toBeHidden();
   // the keyboard is back at the menu it came from
   await expect(help).toBeFocused();
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
@@ -384,7 +388,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test('a tab without a session asks for the pairing, and a pairing link brings the fleet', async ({ page }) => {
   const seen = await watch(page);
   await page.goto('/');
-  await expect(page.getByRole('status')).toContainText('not paired');
+  await expect(page.getByRole('main').getByRole('status')).toContainText('not paired');
   const link = pairingLink(state().config);
   await page.goto(link);
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
@@ -402,7 +406,7 @@ test('the sign-out button ends the session of the tab: the page is unpaired and 
   const token = await page.evaluate(() => sessionStorage.getItem('testing-desktop.session'));
   expect(token).toMatch(/^[0-9a-f]+$/);
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('status')).toContainText('not paired');
+  await expect(page.getByRole('main').getByRole('status')).toContainText('not paired');
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem('testing-desktop.session'))).toBeNull();
   const dead = await request.get(`${origin()}/api/testing/fleet`, { headers: { Authorization: `Bearer ${token}` } });
@@ -419,5 +423,5 @@ test('a used pairing link is refused and says so', async ({ page }) => {
     body: JSON.stringify({ code }),
   });
   await page.goto(link);
-  await expect(page.getByRole('status')).toContainText('used already');
+  await expect(page.getByRole('main').getByRole('status')).toContainText('used already');
 });

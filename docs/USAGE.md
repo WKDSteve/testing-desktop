@@ -76,7 +76,7 @@ one replaces it.
   of tasks-desktop. Only the `public` and `internal` repositories it names are shown; without the file none is.
 - **A GitHub token, for the CI columns** (optional): `github_token_file` of `config.json` names a file with a read-only
   token (Actions and Metadata read; Actions write too if a phone is to start a red run again; on Linux and macOS the
-  file must be for you only), else the hub takes `gh auth token` once at its start (`gh` from a folder of `PATH`). Without either the columns say "not asked", and Help says why. `"ask_github": false` switches it off.
+  file must be for you only), else the hub takes `gh auth token` once at its start (`gh` from a folder of `PATH`). Without either the columns say "not asked", and the field **Engine** of the status bar says why. `"ask_github": false` switches it off.
   The hub asks GitHub at most once a minute per repository, however often a page reads.
 - **The state of testing.nvim**: `state_dir` of `config.json` or `TESTING_DESKTOP_STATE_DIR`, by default the state folder
   of Neovim (`%XDG_STATE_HOME%\nvim-data`, without the variable `%LOCALAPPDATA%\nvim-data`).
@@ -125,8 +125,8 @@ the tile **Testing**: one click starts it and opens it.
 `testing-desktop link` without a running hub says so and names `testing-desktop open`, which starts it and opens the
 page in one go.
 
-Whether the hub starts with your login is one state, switched in three places that always show the same: the menu
-**Options › Behavior › Start with the login** of the page (on the PC only, never on a phone), `testing-hub autostart on|off|status`
+Whether the hub starts with your login is one state, switched in three places that always show the same:
+**Options › General › Start with the login** of the page (on the PC only, never on a phone), `testing-hub autostart on|off|status`
 and the menu of the tile in hub-desktop. While hub-desktop starts with your login it starts the hub
 (`start_with_hub` of its settings), and the hub stays without a page; otherwise the hub has its own login entry.
 
@@ -148,18 +148,30 @@ screen reader reads the sentence after the word. A field of a form (a search, a 
 the history, a note) explains what it takes in a small popup when the pointer rests on it, when the keyboard moves the
 focus to it and when a finger taps it.
 
-The menu bar has three menus, as in tasks-desktop. **View** holds the views only: **All repositories**, and on the hub
-the submenu **Runs and release** with **Step by step** and **Release a commit for the runner…** (the web variant has
-neither, so it shows the overview alone); the menu's name says which view is shown ("View, current: All
-repositories"), and so does a submenu. **Options** holds **Appearance** (**Only red**), **Behavior** (**Start with the
-login**, on the PC only; it was in **Help** before) and **Page** (**Read again**). **Help** names the keys, the engine and
-what the hub reads, and opens **Versions**: the version, commit and release of this app, the kit and the engine it was
-built and tested with, and the engine that answers (in the web variant: the one that wrote the export), with a word when
-the two differ; **Copy as text** takes all of it for a report, without a path of the machine. On the phone it is in the
-settings. The keys stay as they were: Ctrl+K opens the palette.
-On the overview and on a repository's page **View** also has the submenu **Export** for the view shown, as it shows it
-(filter and search applied): **Save** as CSV or JSON (a download), **Copy** as CSV or JSON (when the browser refuses
-the clipboard, the text shows to be selected) and **Print** (the print rules hide the bar).
+The page stands in the same frame as the other apps of the family:
+
+- **Tabs** over the content are the views: **All repositories**, **Machines**, **Step by step** and **Release**. The web
+  variant can fill the first one only, so it has no other. The page of a repository and its test cases open in the tab
+  **All repositories**. A tab is a link to the address of its view. The rail at the left (at the lower edge of a narrow
+  window) has the one area of this app and the **Options**.
+- **The panel on the right** of a wide window shows the chosen step of a stepped run; its edge sets its width, and it
+  folds away. In a narrower window the step stands beside the steps, or under them, so that it covers none of the
+  buttons of the run.
+- **The status bar** says how the page stands with the hub, which engine answers (a press shows what it reads and how it
+  asks GitHub), and how many repositories wait for a release (a press shows them alone). In the web variant it names the
+  folder and says how old the export is.
+- **Actions** has **Read again**, **Options…** and, on the overview and on a repository's page, **Export** of the view as
+  it shows it (filter and search applied): **Save** as CSV or JSON (a download), **Copy** as CSV or JSON (when the browser
+  refuses the clipboard, the text shows to be selected) and **Print** (the view alone, without the frame). The web variant
+  has **Other folder…** there too.
+- **Options** open over the page, which stays usable. **General** has **Only red** and, on the PC, **Start with the
+  login**. **About** has the version, commit and release of this app, the kit and the engine it was built and tested with,
+  and the engine that answers (in the web variant: the one that wrote the export), with a word when the two differ;
+  **Copy as text** takes all of it for a report, without a path of the machine. **Help › Versions** opens it too. On the
+  phone it is in the settings.
+
+Ctrl+K opens the palette, F6 goes to the next part of the page and Shift+F6 to the one before. A view comes back where it
+was scrolled to.
 
 #### The address of a place
 
@@ -326,7 +338,7 @@ the sheets into the generated block of that task through tasks.nvim, exactly as 
 mobil and tasks-web then show it in the task. A program that started the run reads the task again when the run has
 ended.
 
-- Help says whether a vault is named, and where (`setting`, `environment`), never its path.
+- The field **Engine** of the status bar says whether a vault is named, and where (`setting`, `environment`), never its path.
 - The vault is named by you, on this PC: no request can name one, and a suite or a file never gets it. A path that
   is not a folder is said at the start of the hub and not used.
 - testing.nvim finds tasks.nvim as in a terminal: `TASKS_NVIM_DIR`, `<vault>/.deps/tasks.nvim`,
@@ -354,11 +366,11 @@ and the page is its client, the same as `:Testing sheet step` in the editor, wit
 hub. Until the run sends its first event (a browser sheet starts Neovim, node and Chrome first, which takes seconds),
 the view says that the sheet starts; a start the hub refuses says why in the same line.
 
-- Left: the steps of the size that runs, each with its state (not yet, next, runs, pass, fail, skipped here: a step that could not be done on this
+- The steps of the size that runs, each with its state (not yet, next, runs, pass, fail, skipped here: a step that could not be done on this
   machine, such as a `shot` without a browser; unknown status: a word of a newer testing.nvim the page does not know,
   never shown as one of the others; not run), its number,
   its action and its note, and a breakpoint dot in front of it. A click on a step chooses it.
-- Right: the tile of the chosen step (else of the last one that did something or got a note): what it does, how long
+- Beside them (in a wide window the panel on the right): the tile of the chosen step (else of the last one that did something or got a note): what it does, how long
   it took, its notes, the reason of a failure, for a Neovim sheet the screen of the child editor as text, for a browser or desktop sheet the
   picture of the target after the step.
 - The buttons, and the same keys as in the editor: **Next** (`n`) runs this step; **Continue** (`c`) runs on to the
@@ -426,9 +438,8 @@ answer, and a phone cannot reach these routes.
 
 A failed step pauses so you can look at it; a browser sheet opens its window beside the page. The run writes no state
 and no snapshot. What testing.nvim refuses (the workstation rule, a root that is not trusted), the page shows with the
-reason: trust comes from `TESTING_TRUST_ROOTS` of the hub's environment, as in a terminal. Leaving the page (the menu
-**View › All repositories**) does not end the run; **View › Runs and release › Step by step** comes back to it, and the hub's own stop
-ends it.
+reason: trust comes from `TESTING_TRUST_ROOTS` of the hub's environment, as in a terminal. Going to another view
+does not end the run; the tab **Step by step** comes back to it, and the hub's own stop ends it.
 
 ### Test cases of the editor
 
@@ -606,7 +617,7 @@ runs. For a large repository that takes some seconds, on a busy machine up to a 
 
 ### The machines of the pool
 
-The tab View has **Machines** (on the PC and, through the hub, on the phone). It lists the computers that can take
+The tab **Machines** is there on the PC and, through the hub, on the phone. It lists the computers that can take
 test runs of testing.nvim: for each its state (online, asleep, not reachable, written out and marked, never by colour
 alone), what runs on it now, its load, its last five results and the figures of the last seven days: how many runs,
 how much time it used and the share that ended green. That tells how much a machine gets done.
@@ -671,8 +682,8 @@ yet, a repository that is not on the list reads as unknown. A phone and the web 
 ### Releasing a commit for the runner
 
 The runner guard of testing.nvim keeps foreign code off a self-hosted runner: a job of a public repository runs only
-for a commit you released (`docs/RUNNER-GUARD.md` of testing.nvim). A job it refused shows as a red CI run. **View › Runs
-and release › Release a commit for the runner…** (or **Release a commit…** on the page of a repository whose CI run failed) walks
+for a commit you released (`docs/RUNNER-GUARD.md` of testing.nvim). A job it refused shows as a red CI run. The tab
+**Release** (or **Release a commit…** on the page of a repository whose CI run failed) walks
 through the steps of `testing ci release`, the same as in a terminal:
 
 1. **Repository**: the repositories of the fleet that GitHub knows and those on the guard's list, a red CI first. One in solo mode is
@@ -694,7 +705,7 @@ only shows what it says. A release takes the full commit id of the review aid yo
 steps as documents (`testing-ci-release/1`); an older one makes the page say so. A phone never reaches the assistant.
 
 **Waits for release.** When testing.nvim says that the guard refused the run of a repository's newest pushed commit
-(no test ran), the fleet marks the repository **waits for release**, and the bar of the page counts them (**Repositories
+(no test ran), the fleet marks the repository **waits for release**, and the status bar counts them (**Repositories
 waiting for release: 2**): the count shows these repositories alone, the same button in the fleet takes the choice back.
 **Release this commit…** beside the mark, and on the page of the repository, opens the assistant at step 3 with the
 repository and the full commit id of the refused run filled in. Nothing else is done for you: the tick is yours, the

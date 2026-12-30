@@ -7,6 +7,7 @@ import type { EditorKey } from './i18n-editor';
 import type { MachinesKey } from './i18n-machines';
 import type { MobileKey } from './i18n-mobile';
 import type { CodeKey } from './i18n-code';
+import type { ShellWord } from './i18n-shell';
 import type { UsageKey } from './i18n-usage';
 import type { VersionsKey } from './i18n-versions';
 import type { WebKey } from './i18n-web';
@@ -388,7 +389,6 @@ const en = {
   'explain.answer': 'Answer of {provider}',
   'explain.answer_note': 'The text of an AI: it can be wrong. Check it against the step.',
   'menu.label': 'Menu',
-  'menu.view': 'View',
   'menu.help': 'Help',
   'menu.versions': 'Versions',
   'menu.versions_failed': 'The versions could not be loaded.',
@@ -396,12 +396,8 @@ const en = {
   'menu.reload': 'Read again',
   'menu.autostart': 'Start with the login',
   'menu.options': 'Options',
-  'menu.current': '{label}, current: {current}',
-  'menu.sec.daily': 'Daily',
-  'menu.sub.run': 'Runs and release',
   'menu.sec.appearance': 'Appearance',
   'menu.sec.behavior': 'Behavior',
-  'menu.sec.page': 'Page',
   'menu.sub.export': 'Export',
   'menu.export_of': 'Export of: {view}',
   'menu.sec.save': 'Save',
@@ -565,7 +561,7 @@ const en = {
 /** The keys of the start of the page (`DICTIONARIES`). */
 export type PageKey = keyof typeof en;
 /** Every key: those of the page and those of the words that come with a chunk (`addWords`, i18n-editor.ts). */
-export type Key = PageKey | CodeKey | CommitsKey | EditorKey | MachinesKey | MobileKey | UsageKey | VersionsKey | WebKey;
+export type Key = PageKey | CodeKey | CommitsKey | EditorKey | MachinesKey | MobileKey | ShellWord | UsageKey | VersionsKey | WebKey;
 
 const de: Record<PageKey, string> = {
   'app.title': 'Testing',
@@ -944,7 +940,6 @@ const de: Record<PageKey, string> = {
   'explain.answer': 'Antwort von {provider}',
   'explain.answer_note': 'Der Text einer KI: er kann falsch sein. Am Schritt prüfen.',
   'menu.label': 'Menü',
-  'menu.view': 'Ansicht',
   'menu.help': 'Hilfe',
   'menu.versions': 'Versionen',
   'menu.versions_failed': 'Die Versionen konnten nicht geladen werden.',
@@ -952,12 +947,8 @@ const de: Record<PageKey, string> = {
   'menu.reload': 'Neu lesen',
   'menu.autostart': 'Mit der Anmeldung starten',
   'menu.options': 'Optionen',
-  'menu.current': '{label}, aktuell: {current}',
-  'menu.sec.daily': 'Täglich',
-  'menu.sub.run': 'Läufe und Freigabe',
   'menu.sec.appearance': 'Darstellung',
   'menu.sec.behavior': 'Verhalten',
-  'menu.sec.page': 'Seite',
   'menu.sub.export': 'Exportieren',
   'menu.export_of': 'Export von: {view}',
   'menu.sec.save': 'Speichern',

@@ -63,7 +63,7 @@ test('the fleet and a repository are those of the export, with how old it is and
   await clean(page, seen);
 });
 
-test('the palette and the menus are those of the hub, and Help names the folder', async ({ page }) => {
+test('the palette and the frame are those of the hub, and the status bar names the folder', async ({ page }) => {
   const seen = await watchPage(page);
   await fakePicker(page, exportFiles());
   await openExport(page);
@@ -71,9 +71,9 @@ test('the palette and the menus are those of the hub, and Help names the folder'
   await page.getByRole('combobox').fill('beta');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'beta.nvim' })).toBeVisible();
-  await page.getByRole('menubar').getByRole('menuitem', { name: 'Help' }).click();
-  await expect(page.getByRole('menu')).toContainText('Folder: testing-results');
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tab')).toHaveText(['All repositories']);
+  await expect(page.locator('[data-status="folder"]')).toContainText('testing-results');
+  await expect(page.locator('[data-status="export"]')).toContainText('Export of');
   await clean(page, seen);
 });
 
@@ -86,14 +86,14 @@ test('Help opens the versions: the pins of the page and the engine that wrote th
   await openExport(page);
   await page.getByRole('menubar').getByRole('menuitem', { name: 'Help' }).click();
   await page.getByRole('menuitem', { name: 'Versions', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Versions' });
+  const dialog = page.getByRole('dialog', { name: 'Options' });
   const engine = dialog.locator('[data-group="engine-0"]');
   await expect(engine.locator('[data-row="running"]')).toHaveText(/Wrote the export\s*1234567/);
   await expect(engine).toContainText('is not the one this page was tested with');
   await expect(dialog.locator('[data-group="env"]')).toContainText('Web page, without a program behind it');
   await expectAccessible(page, 'the versions');
-  await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(dialog).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close the options' }).click();
+  await expect(dialog).toBeHidden();
   await clean(page, seen);
 });
 
@@ -159,12 +159,8 @@ test('a red CI run names the command that releases its commit, to copy; the page
   await expect(page.getByText(/^(Copied\.|The browser did not allow the clipboard)/)).toBeVisible();
   // No assistant and no release from a page without a hub.
   await expect(page.getByRole('button', { name: /Release/ })).toHaveCount(0);
-  await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click();
-  await expect(page.getByRole('menu').getByRole('menuitemradio', { name: /Release a commit/ })).toHaveCount(0);
-  // Neither a stepped run nor a release here: the tab View holds the overview alone, without the submenu of the runs.
-  await expect(page.getByRole('menu').getByRole('menuitemradio')).toHaveText(['All repositories']);
-  await expect(page.getByRole('menu').getByRole('menuitem', { name: /^Runs and release/ })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  // Neither a stepped run nor a release here: the overview is the only tab.
+  await expect(page.getByRole('tab')).toHaveText(['All repositories']);
   // A repository whose CI is green names none.
   await page.getByRole('button', { name: /All repositories/ }).click();
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
@@ -427,8 +423,8 @@ test('the export of the view is a download made in the page and a copy, under it
   });
   await fakePicker(page, exportFiles());
   await openExport(page);
-  const view = page.getByRole('menubar').getByRole('menuitem', { name: /^View/ });
-  await view.click();
+  const actions = page.getByRole('menubar').getByRole('menuitem', { name: 'Actions' });
+  await actions.click();
   await page.getByRole('menuitem', { name: /^Export/ }).click();
   const menu = page.getByRole('menu', { name: /^Export/ });
   await expect(menu.getByText('Export of: All repositories')).toBeVisible();
@@ -437,7 +433,7 @@ test('the export of the view is a download made in the page and a copy, under it
   expect(readFileSync(await download.path(), 'utf8').split('\r\n').slice(1, -1).map((l) => l.split(',')[0])).toEqual(['beta.nvim', 'alpha.nvim', 'gamma.nvim']);
   await page.getByRole('button', { name: 'beta.nvim' }).click();
   await expect(page.getByRole('heading', { name: 'beta.nvim' })).toBeVisible();
-  await view.click();
+  await actions.click();
   await page.getByRole('menuitem', { name: /^Export/ }).click();
   await menu.getByRole('menuitem', { name: 'Copy as CSV' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Copied.' })).toBeVisible();

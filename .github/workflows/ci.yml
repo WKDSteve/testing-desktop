@@ -261,6 +261,7 @@ jobs:
       # with their words, a chunk of its own, loaded with the editor); the start did not grow.
       # 2026-12-29, 585 -> 680 kB (Stefan's decision, a fixed number with room on purpose): 584.8 kB, the budget was used
       # up with the place of the page in its address and the request about a step that can be sent to an AI.
+      # 2026-12-30, still 680 kB: 645 kB with the shell of the kit (tabs, panel, status bar, options as a float).
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ../tools/check-dist-size.py dist --budget 680
       - id: mobile_build
@@ -517,7 +518,9 @@ jobs:
           # 96 kB: the check of the cases as the hub runs it, crates/testcase-wasm), a tenth of room.
           # 2026-12-07, 675 -> 775 kB: 703 kB with the editor of the test cases itself on the page (its views +74 kB of
           # script, +13 kB of style; the core +11 kB for the rename), a tenth of room.
-          python ../tools/check-dist-size.py dist-web/testing.html --budget 775
+          # 2026-12-30, 775 -> 850 kB (a fixed number with room on purpose, as for the page of the hub): 807 kB with the
+          # shell of the kit (tabs, status bar, options as a float), which the web variant shares with the hub.
+          python ../tools/check-dist-size.py dist-web/testing.html --budget 850
           # The page of testing mobil is tested in a phone's window, served from this folder.
           pnpm mobile:build
           pnpm web:e2e

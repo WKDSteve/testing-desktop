@@ -11,7 +11,7 @@
 import { readRoute, routeHash } from 'appkit-ui/route';
 import type { App } from './app.svelte';
 import { isRepoKey } from './runlink';
-import { shownView } from './viewTabMenu';
+import { shownView } from './views';
 
 const VIEWS = ['machines', 'step', 'release'] as const;
 type PlaceView = (typeof VIEWS)[number];

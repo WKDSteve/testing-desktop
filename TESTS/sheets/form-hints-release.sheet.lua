@@ -44,23 +44,11 @@ local steps = {
   { scheme = "light" },
   { open = "${link}", note = "the pairing link the hub printed" },
   {
-    wait = "document.querySelector('button.mb-trigger[data-for=\"view\"]') !== null",
+    wait = "document.querySelector('[role=tab][href=\"#view=release\"]') !== null",
     timeout = 30000,
-    note = "paired, and the page is ready: the bar has its menus",
+    note = "paired, and the page has the tab of the release",
   },
-  { click = 'button.mb-trigger[data-for="view"]', note = "the menu View" },
-  { wait = "document.querySelector('.mb-popup') !== null", timeout = 10000 },
-  -- the stepped run and the release sit in the submenu Runs and release (src/lib/viewTabMenu.ts); the release is the
-  -- last view of the tab
-  {
-    expect = "(document.querySelector('.mb-popup button.mb-parent')?.click(), true)",
-    note = "the submenu Runs and release",
-  },
-  { wait = "document.querySelectorAll('.mb-popup [role=menuitemradio]').length >= 3", timeout = 10000 },
-  {
-    expect = "([...document.querySelectorAll('.mb-popup [role=menuitemradio]')].at(-1).click(), true)",
-    note = "Release a commit for the runner…",
-  },
+  { click = '[role=tab][href="#view=release"]', note = "the tab Release" },
   { wait = "document.getElementById('release-heading') !== null", timeout = 10000, note = "the assistant" },
   { wait = "document.querySelectorAll('ul.choices button.choice').length === 2", timeout = 30000 },
   {

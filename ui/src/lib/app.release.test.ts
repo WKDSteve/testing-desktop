@@ -294,12 +294,11 @@ describe('the release assistant on the page', () => {
     app.showRelease(RED, GONE);
     // B: opened again meanwhile, by hand, and gone on to the commits of its repository
     app.showRelease(RED);
-    await settled(app);
-    expect(app.release).toMatchObject({ stage: 'commit', repo: RED, moved: null });
-    expect(app.release.commits?.length).toBe(2);
-    // now A's answer comes: B stands as it stood
+    // the hub does one step at a time: B takes the reading A began, and only B goes on from it
+    expect(releaseAsked().filter((p) => p.endsWith('release/repos'))).toHaveLength(1);
     letGo();
     await settled(app);
+    expect(app.release.commits?.length).toBe(2);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(app.release).toMatchObject({ stage: 'commit', repo: RED, sha: null, moved: null, absent: null });
     expect(releaseAsked().some((p) => p.includes('release/show'))).toBe(false);
@@ -310,13 +309,16 @@ describe('the release assistant on the page', () => {
     const second = await started({ holdFirstRepos: new Promise<void>((resolve) => (free = resolve)) });
     second.app.showRelease(RED, S2);
     second.app.showRelease();
-    await settled(second.app);
-    expect(second.app.release).toMatchObject({ stage: 'repo', repo: null });
+    expect(second.app.release).toMatchObject({ stage: 'repo', repo: null, busy: true });
     free();
     await settled(second.app);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(second.app.release).toMatchObject({ stage: 'repo', repo: null, sha: null, moved: null, absent: null });
     expect(second.releaseAsked().some((p) => p.includes('release/commits'))).toBe(false);
+    // a reading that is over is not kept: the next opening asks the hub anew
+    second.app.showRelease();
+    await settled(second.app);
+    expect(second.releaseAsked().filter((p) => p.endsWith('release/repos'))).toHaveLength(2);
     second.app.stop();
   });
 

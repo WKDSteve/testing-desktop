@@ -91,7 +91,7 @@ return {
   },
   {
     id = "testing-desktop.menu-bar",
-    title = "The menu bar: View holds the views (a submenu for the runs) and names the one shown, Options the rest",
+    title = "The frame of the page: the views as tabs, the menus for actions, the options as a float, the status bar",
     docs = "docs/USAGE.md",
   },
   {

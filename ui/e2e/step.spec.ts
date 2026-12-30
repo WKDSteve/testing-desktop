@@ -50,7 +50,7 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
 
   // The run: the page shows the sheet and waits before its first step.
   await expect(page.getByRole('heading', { name: /alpha smoke/ })).toBeVisible(ENGINE);
-  await expect(page.getByRole('status')).toContainText('paused before step 1', ENGINE);
+  await expect(page.getByRole('main').getByRole('status')).toContainText('paused before step 1', ENGINE);
   const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
   await expect(steps).toHaveCount(2);
   await expect(steps.nth(0)).toContainText('set the value');
@@ -80,12 +80,12 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   await explain.getByRole('button', { name: 'Copy' }).click();
   await expect(explain.getByText('Copied.')).toBeVisible();
   // The run did not move.
-  await expect(page.getByRole('status').first()).toContainText('paused before step 1');
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('paused before step 1');
   await expectAccessible(page, 'the request for an AI');
 
   // One step: it passes, and the tile shows the screen of the child editor as text.
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText('paused before step 2', ENGINE);
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('paused before step 2', ENGINE);
   await expect(steps.nth(0)).toContainText('pass');
   await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible();
   await expect(page.getByText('Screen', { exact: true })).toBeVisible();
@@ -133,7 +133,7 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   await page.keyboard.press('ArrowRight');
   await expect(bar.getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status')).toContainText('finished: pass', ENGINE);
+  await expect(page.getByRole('main').getByRole('status')).toContainText('finished: pass', ENGINE);
   await expect(bar.getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
   await expect(steps.nth(1)).toContainText('pass');
   await expect(page.getByText('This run counts as a verdict.')).toBeVisible();
@@ -144,7 +144,7 @@ test('a sheet of a repository runs step by step from the page, and its steps sho
   await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible();
   await chooseView(page, 'Step by step');
   await expect(page.getByRole('heading', { name: /alpha smoke/ })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('finished: pass');
+  await expect(page.getByRole('main').getByRole('status')).toContainText('finished: pass');
 
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
@@ -185,9 +185,9 @@ test('the tile of a step that left a picture shows it, and says so when it canno
   );
   await openRepository(page);
   await page.getByRole('button', { name: 'Step through smoke' }).click();
-  await expect(page.getByRole('status')).toContainText('paused before step 1', ENGINE);
+  await expect(page.getByRole('main').getByRole('status')).toContainText('paused before step 1', ENGINE);
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText('paused before step 2', ENGINE);
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('paused before step 2', ENGINE);
   // The stream named no picture: the tile of step 1 has its screen alone, and nothing was asked for.
   await expect(page.getByRole('heading', { name: 'Step 1, lua' })).toBeVisible();
   const picture = page.getByRole('img', { name: 'Picture of the target after this step' });
@@ -227,7 +227,7 @@ test('the tile of a step that left a picture shows it, and says so when it canno
 
   // The run goes on to its end. The line about the picture is a status too, while its tile stays open.
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'finished: pass' })).toBeVisible(ENGINE);
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'finished: pass' })).toBeVisible(ENGINE);
 
   // The 404 for the picture is the one error the console may name.
   expect(seen.errors.filter((line) => !isMachineFault(line) && !/404/.test(line))).toEqual([]);
@@ -264,7 +264,7 @@ test('a hub that is set up to send says where the request goes, sends on the cli
   );
   await openRepository(page);
   await page.getByRole('button', { name: 'Step through smoke' }).click();
-  await expect(page.getByRole('status')).toContainText('paused before step 1', ENGINE);
+  await expect(page.getByRole('main').getByRole('status')).toContainText('paused before step 1', ENGINE);
 
   const explain = page.locator('details.explain');
   await explain.locator('summary').click();
@@ -312,9 +312,9 @@ test('a hub that is set up to send says where the request goes, sends on the cli
   await expect(page.getByRole('heading', { name: /^Request about step 1: What should I watch/ })).toBeVisible(ENGINE);
   await expect(explain.getByRole('heading', { name: 'Answer of ollama' })).toHaveCount(0);
   // The run did not move, and ends as any other.
-  await expect(page.getByRole('status').first()).toContainText('paused before step 1');
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('paused before step 1');
   await page.getByRole('button', { name: 'Abort', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText('finished: aborted', ENGINE);
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('finished: aborted', ENGINE);
 
   expect(seen.errors.filter((line) => !isMachineFault(line) && !/422/.test(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
@@ -325,9 +325,9 @@ test('a run can be aborted, and a sheet the engine does not know is refused with
   const seen = await watch(page);
   await openRepository(page);
   await page.getByRole('button', { name: 'Step through smoke' }).click();
-  await expect(page.getByRole('status')).toContainText('paused before step 1', ENGINE);
+  await expect(page.getByRole('main').getByRole('status')).toContainText('paused before step 1', ENGINE);
   await page.getByRole('button', { name: 'Abort', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('finished: aborted', ENGINE);
+  await expect(page.getByRole('main').getByRole('status')).toContainText('finished: aborted', ENGINE);
   await expect(page.getByText('does not count as a verdict')).toBeVisible();
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);
@@ -338,7 +338,7 @@ test('a stop takes one command: a second window that is behind sends nothing on,
   const seen = await watch(page);
   await openRepository(page);
   await page.getByRole('button', { name: 'Step through smoke' }).click();
-  await expect(page.getByRole('status').first()).toContainText('paused before step 1', ENGINE);
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('paused before step 1', ENGINE);
 
   // A second window on the same run, without the stream: it knows only what it read when it opened, as a window
   // does whose line has not come yet.
@@ -348,29 +348,29 @@ test('a stop takes one command: a second window that is behind sends nothing on,
   await second.goto('/');
   await expect(second.getByRole('heading', { name: 'Repositories' })).toBeVisible();
   await chooseView(second, 'Step by step');
-  await expect(second.getByRole('status').first()).toContainText('paused before step 1', ENGINE);
+  await expect(second.getByRole('main').getByRole('status').first()).toContainText('paused before step 1', ENGINE);
 
   // The first window goes one step on; the run waits before step 2.
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText('paused before step 2', ENGINE);
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('paused before step 2', ENGINE);
 
   // The second window still shows the stop before step 1 and says Next for it. The engine queues what it reads:
   // passed on, this Next would run step 2, which nobody asked for. The hub refuses it; the window says what
   // happened and shows the stop of now.
-  await expect(second.getByRole('status').first()).toContainText('paused before step 1');
+  await expect(second.getByRole('main').getByRole('status').first()).toContainText('paused before step 1');
   await second.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(second.getByText('Another window was faster')).toBeVisible(ENGINE);
-  await expect(second.getByRole('status').first()).toContainText('paused before step 2');
+  await expect(second.getByRole('main').getByRole('status').first()).toContainText('paused before step 2');
   await expectAccessible(second, 'a command another window gave first');
   // Step 2 did not run: both windows wait before it, and it has no result.
   const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
-  await expect(page.getByRole('status').first()).toContainText('paused before step 2');
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('paused before step 2');
   await expect(steps.nth(0)).toContainText('pass');
   await expect(steps.nth(1)).not.toContainText('pass');
 
   // From the stop it shows now the second window sends the run on, and the line is gone.
   await second.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText('finished: pass', ENGINE);
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('finished: pass', ENGINE);
   await expect(second.getByText('Another window was faster')).toHaveCount(0);
   await second.close();
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
@@ -391,11 +391,11 @@ test('until the hub answers the start, the view says which sheet starts; a refus
   await openRepository(page);
   await page.getByRole('button', { name: 'Step through smoke' }).click();
   await expect(page.getByRole('heading', { name: 'smoke' })).toBeVisible();
-  await expect(page.getByRole('status').first()).toHaveText('smoke starts …');
+  await expect(page.getByRole('main').getByRole('status').first()).toHaveText('smoke starts …');
   await expect(page.getByText('No run yet')).toHaveCount(0);
   await expectAccessible(page, 'a sheet that starts');
   release();
-  await expect(page.getByRole('status').first()).toContainText('the engine refused the sheet');
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('the engine refused the sheet');
   await expect(page.getByText('smoke starts …')).toHaveCount(0);
   expect(seen.errors.filter((e) => !e.includes('422'))).toEqual([]);
   expect(seen.foreign).toEqual([]);
@@ -485,7 +485,7 @@ test('the question of a sheet is a popover that stays until it is answered, and 
   await question.getByRole('button', { name: 'Yes' }).focus();
   await page.keyboard.press('a');
   await expect(question).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('asks: Does the value look right?');
+  await expect(page.getByRole('main').getByRole('status')).toContainText('asks: Does the value look right?');
 
   // The focus is visible on its buttons
   expect(await question.getByRole('button', { name: 'Yes' }).evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
@@ -494,7 +494,7 @@ test('the question of a sheet is a popover that stays until it is answered, and 
   // The answer closes it and gives the focus back
   await question.getByRole('button', { name: 'Yes' }).click();
   await expect(question).toHaveCount(0);
-  await expect(page.getByRole('status')).toContainText('finished', ENGINE);
+  await expect(page.getByRole('main').getByRole('status')).toContainText('finished', ENGINE);
 
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.foreign).toEqual([]);

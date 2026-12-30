@@ -6,6 +6,7 @@
   import type { App } from '../lib/app.svelte';
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
+  import { shellOf } from 'appkit-ui/shell';
   import { tick } from 'svelte';
   import { shown } from '../lib/model';
   import { rovingToolbar } from 'appkit-ui/rovingToolbar';
@@ -24,6 +25,9 @@
   // The run reads a question about a step while it waits: paused, or for an answer.
   const canExplain = $derived(run.running && (run.paused !== null || run.question !== null));
 
+  // Before there is a run there is no step to show beside it (StepView announces the view with its panel).
+  const shell = shellOf();
+  $effect(() => (doc ? undefined : shell?.show({ id: 'step', label: t('menu.step') })));
   const canBreak = $derived(app.stepChosen !== null && run.running);
 
   let answer = $state('');

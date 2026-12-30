@@ -1,24 +1,18 @@
-// The menu bar from the tests: the tab View names the view that is shown ("View, current: All repositories"), so it is
-// found by the start of its name; the stepped run and the release sit in its submenu Runs and release
-// (src/lib/viewTabMenu.ts).
+// The frame of the page from the tests: its menus, its tabs, which are the views (src/lib/views.ts), and the fields of
+// the status bar.
 import type { Locator, Page } from '@playwright/test';
 
-const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The menu of the bar named `name`. */
+export const menuTab = (page: Page, name: string): Locator => page.getByRole('menubar').getByRole('menuitem', { name, exact: true });
 
-/** The tab of the bar named `name`, with or without the word of its `current`. */
-export const menuTab = (page: Page, name: string): Locator =>
-  page.getByRole('menubar').getByRole('menuitem', { name: new RegExp(`^${escape(name)}(,|$)`) });
+/** A submenu of the open menu. */
+export const submenu = (page: Page, name: string): Locator => page.getByRole('menuitem', { name, exact: true });
 
-/** A submenu of the open menu, with or without the word of its `current`. */
-export const submenu = (page: Page, name: string): Locator =>
-  page.getByRole('menuitem', { name: new RegExp(`^${escape(name)}(,|$)`) });
+/** The tab of a view: All repositories, Machines, Step by step, Release. */
+export const viewTab = (page: Page, name: string): Locator => page.getByRole('tab', { name, exact: true });
 
-/** The views of the submenu Runs and release. */
-const IN_RUNS = ['Step by step', 'Release a commit for the runner…'];
+/** Go to a view by its tab. */
+export const chooseView = (page: Page, name: string): Promise<void> => viewTab(page, name).click();
 
-/** Open the tab View and choose the view `name`, in the submenu it sits in. */
-export async function chooseView(page: Page, name: string): Promise<void> {
-  await menuTab(page, 'View').click();
-  if (IN_RUNS.includes(name)) await submenu(page, 'Runs and release').click();
-  await page.getByRole('menuitemradio', { name, exact: true }).click();
-}
+/** A field of the status bar, by its id. */
+export const statusField = (page: Page, id: string): Locator => page.locator(`[data-status="${id}"]`);

@@ -135,6 +135,8 @@ export class App extends Reader {
   private releaseAsked = 0;
   /** The opening of the assistant that counts: an earlier one whose answers come late does nothing more. */
   private releaseOpened = 0;
+  /** The reading of the repositories of the assistant that is under way (`releaseRepos`). */
+  private releaseReading: Promise<unknown> | null = null;
 
   /** The editor of the test cases of the open repository (`lib/editor.svelte.ts`); `null` while it is not shown. */
   editor = $state<Editor | null>(null);
@@ -927,6 +929,15 @@ export class App extends Reader {
     }
   }
 
+  /**
+   * The repositories of the first step. The hub does one step at a time and refuses a second one: the assistant opened
+   * again while it still reads (another tab and back) takes the reading that is under way.
+   */
+  private releaseRepos(): Promise<unknown> {
+    this.releaseReading ??= this.env.hub.releaseRepos().finally(() => (this.releaseReading = null));
+    return this.releaseReading;
+  }
+
   /** What the engine says when a step did not go through; `null` when it did. */
   private static releaseProblem(read: { exit: number | null; problem: string | null }): string | null {
     return read.exit === 0 ? null : (read.problem ?? `exit ${read.exit ?? '?'}`);
@@ -940,7 +951,7 @@ export class App extends Reader {
   private async releaseStart(opened: number, repo?: string, sha?: string): Promise<void> {
     const current = (): boolean => this.live && opened === this.releaseOpened;
     await this.releaseStep(
-      () => this.env.hub.releaseRepos(),
+      () => this.releaseRepos(),
       (doc) => {
         const read = reposFrom(doc);
         this.release = { ...this.release, repos: read.repos, failure: App.releaseProblem(read) };

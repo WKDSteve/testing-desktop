@@ -5,8 +5,7 @@
 -- crates/testing-hub/tests/it/release.rs what the hub asks of the engine; this sheet goes the whole way through the hub
 -- and leaves a shot of each step and the questions for what only a person judges.
 -- The steps find what they need by its place, its class and its role, not its words: the page speaks the browser's
--- language. The assistant is the third choice of the menu View (overview, stepped run, release) on a hub that runs
--- steps.
+-- language. The assistant is the last of the tabs, on a hub that runs steps.
 --   testing sheets step release-assistant --headed
 local stage = function(n)
   return (
@@ -14,10 +13,6 @@ local stage = function(n)
     .. " === %d"
   ):format(n)
 end
-
--- the entry of the assistant in the open submenu of the runs, by its word, in English or German
-local RELEASE_ITEM = "[...document.querySelectorAll('.mb-subpopup [role=menuitemradio]')]"
-  .. ".find((b) => /runner/i.test(b.textContent))"
 
 return {
   id = "testing-desktop.release-assistant",
@@ -32,26 +27,11 @@ return {
     { scheme = "light" },
     { open = "${link}", note = "the pairing link the hub printed" },
     {
-      wait = "document.querySelector('button.mb-trigger[data-for=\"view\"]') !== null",
+      wait = "document.querySelector('[role=tab][href=\"#view=release\"]') !== null",
       timeout = 30000,
-      note = "paired, and the page is ready: the bar has its menus",
+      note = "paired, and the hub runs steps: the page has the tab of the release",
     },
-    { click = 'button.mb-trigger[data-for="view"]', note = "the menu View" },
-    -- the assistant sits in the submenu Runs and release of View (ui/src/lib/viewTabMenu.ts), shown only where the
-    -- hub runs steps; its entry is found by the word both languages share ("… for the runner…", "… für den Runner …"),
-    -- not by its place in the list
-    {
-      wait = "document.querySelector('.mb-popup button.mb-parent[aria-haspopup=menu]') !== null",
-      timeout = 10000,
-      note = "the hub runs steps: the submenu of the runs is offered",
-    },
-    { click = ".mb-popup button.mb-parent[aria-haspopup=menu]", note = "the submenu Runs and release" },
-    {
-      wait = RELEASE_ITEM .. " !== undefined",
-      timeout = 10000,
-      note = "the assistant is offered in it",
-    },
-    { expect = "(" .. RELEASE_ITEM .. ".click(), true)", note = "Release a commit for the runner…" },
+    { click = '[role=tab][href="#view=release"]', note = "the tab Release" },
     { wait = "document.getElementById('release-heading') !== null", timeout = 10000 },
 
     -- 1. The repository: what the engine names (the stand-in: two), each with what the list says of it

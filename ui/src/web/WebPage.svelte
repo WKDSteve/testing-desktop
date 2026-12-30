@@ -3,7 +3,7 @@
   // export is. It looks at the folder when the window gets the focus back and every 30 seconds (the kit's watch). A
   // folder that is the recording of a stepped run is played back instead (Replay.svelte). The test cases of a folder open
   // in the hub's editor (views/Editor.svelte), over the folder and the core the file carries (cases-source.ts, core.ts).
-  import type { MenuItem } from 'appkit-ui/MenuBar.svelte';
+  import type { StatusField } from 'appkit-ui/shell';
   import { watchFolder, type Watcher } from 'appkit-web/watch';
   import { untrack } from 'svelte';
   // The mark of the page, from assets/icons of this repository (rule APP-11); a data: URL in the single file.
@@ -185,13 +185,6 @@
     document.title = openFolder ? `${t('app.title')} - ${openFolder}` : t('app.title');
   });
 
-  const help = $derived<MenuItem[]>([
-    { kind: 'separator' },
-    { kind: 'info', label: t('web.folder', { name: shown(folderName) ?? '' }) },
-    { kind: 'action', label: t('web.other_folder'), onselect: otherFolder },
-    ...(build ? [{ kind: 'info' as const, label: t('web.build', { build }) }] : []),
-  ]);
-
   function ageWord(iso: string | null): string {
     const age = iso ? ageOf(iso, now) : null;
     return age ? t(`web.ago.${age.unit}` as Key, { n: age.n }) : '';
@@ -200,15 +193,32 @@
   function timeWord(iso: string | null): string {
     return iso ? formatsOf(langOf(languages)).moment(iso) : '';
   }
+
+  const status = $derived.by((): StatusField[] => {
+    if (!reader) return [];
+    const time = timeWord(reader.generatedAt);
+    const ago = ageWord(reader.generatedAt);
+    return [
+      { id: 'folder', label: t('status.folder'), text: shown(folderName) ?? '', ...(build ? { popover: page } : {}) },
+      { id: 'export', label: t('status.export'), text: ago ? t('web.exported', { time, ago }) : t('web.exported_at', { time }) },
+    ];
+  });
 </script>
 
+{#snippet page()}
+  <p>{t('web.folder', { name: shown(folderName) ?? '' })}</p>
+  <p>{t('web.build', { build: build ?? '' })}</p>
+{/snippet}
+
 {#if reader}
-  <Frame app={reader} {t} {logo} {help} versions={async () => askedOfExport(reader?.fleet?.engine ?? null, 'web')}>
-    <p class="export" role="status">
-      {ageWord(reader.generatedAt)
-        ? t('web.exported', { time: timeWord(reader.generatedAt), ago: ageWord(reader.generatedAt) })
-        : t('web.exported_at', { time: timeWord(reader.generatedAt) })}
-    </p>
+  <Frame
+    app={reader}
+    {t}
+    {logo}
+    {status}
+    actions={[{ kind: 'action', label: t('web.other_folder'), onselect: otherFolder }]}
+    versions={async () => askedOfExport(reader?.fleet?.engine ?? null, 'web')}
+  >
     {#if reader.stale}
       <p class="stale" role="alert">
         {t('web.stale')}
@@ -239,10 +249,6 @@
 {/if}
 
 <style>
-  .export {
-    color: var(--muted);
-    margin: 0 0 0.5rem;
-  }
   .stale {
     color: var(--bad);
     overflow-wrap: anywhere;

@@ -50,6 +50,11 @@ return {
 
     -- the word of a cell, explained on hover: the sentence shows whole in the popup and is read out after it
     { expect = POPUP .. ".hidden", note = "no sentence before the pointer is there" },
+    {
+      wait = "document.querySelectorAll('section[aria-labelledby=\"fleet-heading\"] > .scroll thead th').length === 6",
+      timeout = 10000,
+      note = "the column of the runner guard comes with its answer and moves the others",
+    },
     { hover = LOCAL_TIP, note = "the pointer on the local result of alpha.nvim" },
     { wait = sentence_whole(LOCAL_TIP), timeout = 5000, note = "the sentence that explains the word, whole" },
     {

@@ -4,6 +4,7 @@ import { COMMITS_DICTIONARIES } from './i18n-commits';
 import { EDITOR_DICTIONARIES } from './i18n-editor';
 import { MACHINES_DICTIONARIES } from './i18n-machines';
 import { CODE_DICTIONARIES } from './i18n-code';
+import { SHELL_DICTIONARIES } from './i18n-shell';
 import { USAGE_DICTIONARIES } from './i18n-usage';
 import { VERSIONS_DICTIONARIES } from './i18n-versions';
 import { MOBILE_DICTIONARIES } from './i18n-mobile';
@@ -26,6 +27,7 @@ describe('the words of the page', () => {
     ['the machines', MACHINES_DICTIONARIES],
     ['the code of a repository', CODE_DICTIONARIES],
     ['the functions that ran', USAGE_DICTIONARIES],
+    ['the frame', SHELL_DICTIONARIES],
     ['the versions', VERSIONS_DICTIONARIES],
     ['the web variant', WEB_DICTIONARIES],
     ['the phone', MOBILE_DICTIONARIES],
@@ -89,6 +91,7 @@ describe('the words of the page', () => {
       eager: true,
     }) as Record<string, string>;
     const users = (file: string) => Object.keys(sources).filter((path) => (sources[path] ?? '').includes(`/${file}'`)).sort();
+    expect(users('i18n-shell')).toEqual(['../views/Frame.svelte']);
     expect(users('i18n-web')).toEqual(['../web/WebPage.svelte']);
     expect(users('i18n-mobile')).toEqual(['../mobile/MobilePage.svelte', '../mobile/said.ts', '../mobile/update.svelte.ts']);
   });
@@ -103,6 +106,7 @@ describe('the words of the page', () => {
       "import type { MachinesKey } from './i18n-machines';",
       "import type { MobileKey } from './i18n-mobile';",
       "import type { CodeKey } from './i18n-code';",
+      "import type { ShellWord } from './i18n-shell';",
       "import type { UsageKey } from './i18n-usage';",
       "import type { VersionsKey } from './i18n-versions';",
       "import type { WebKey } from './i18n-web';",

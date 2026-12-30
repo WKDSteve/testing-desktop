@@ -2,7 +2,10 @@
   // What a stepped run of a test sheet looks like, wherever it comes from: the sizes, the steps of the size that runs
   // with their state, the tile of the chosen step (what it did, its reason, the child's screen as text or the picture
   // of the target), and how the run ended. The page on the hub follows a run with it (Step.svelte), the web variant
-  // plays a recording back (web/Replay.svelte). It starts nothing: what a click does comes in.
+  // plays a recording back (web/Replay.svelte). In the wide form of the shell the tile is its panel on the right. A
+  // narrower shell would lay that panel over the steps and their buttons, and a person chooses a step to run until it:
+  // there, and without a shell, the tile stands beside the steps, or under them. It starts nothing: what a click does comes in.
+  import { shellOf } from 'appkit-ui/shell';
   import type { Snippet } from 'svelte';
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
@@ -45,7 +48,65 @@
   function stateWord(status: StepStatus): string {
     return t(`step.state.${status}` as Key);
   }
+
+  const shell = shellOf();
+  const apart = $derived(shell?.width === 'wide');
+  $effect(() =>
+    shell?.show({
+      id: 'step',
+      label: t('menu.step'),
+      ...(apart ? { aside: { label: t('shell.step'), head, content }, start: { aside: true } } : {}),
+    }),
+  );
 </script>
+
+{#snippet head()}
+  <h2 class="tile-head" aria-live="polite">
+    {tileStepDoc ? t('step.tile', { n: tileStepDoc.n, action: shown(tileStepDoc.action) ?? '' }) : t('shell.step')}
+  </h2>
+{/snippet}
+
+{#snippet content()}
+  <div aria-live="polite">
+    {#if tileStepDoc}
+      <p class="mono value" translate="no">{oneLine(tileStepDoc.value, 300)}</p>
+      {#if tileStepDoc.note}<p class="muted">{oneLine(tileStepDoc.note, 300)}</p>{/if}
+      {#each notesOf(run, tileStepDoc.n) as note, i (i)}
+        <p>{t('step.note', { text: oneLine(note, 400) })}</p>
+      {/each}
+      {#if tileMark}
+        <p>
+          <span class={tileMark.status}>{stateWord(tileMark.status)}</span>
+          {#if tileMark.ms !== null}<span class="muted"> · {t('step.ms', { ms: ms(tileMark.ms) })}</span>{/if}
+        </p>
+        {#if tileMark.reason}
+          <p class="label">{t('step.reason')}</p>
+          <pre translate="no">{shown(tileMark.reason)}</pre>
+        {/if}
+        {#if tileMark.failure}
+          <p class="label">{t('step.failure')}</p>
+          <pre translate="no">{shown(tileMark.failure)}</pre>
+        {/if}
+        {#if tileMark.screen}
+          <p class="label">{t('step.screen')}</p>
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (a text wider than its place scrolls, also by the keyboard) -->
+          <pre translate="no" class="screen" tabindex="0" role="group" aria-label={t('step.screen')}>{screenRows(tileMark.screen).join('\n')}</pre>
+        {/if}
+        {#if tileMark.image && run.size}
+          <Picture load={loadPicture} {t} size={run.size} n={tileStepDoc.n} kind="image" label={t('step.picture')} />
+        {/if}
+        {#if tileMark.shot && run.size}
+          <Picture load={loadPicture} {t} size={run.size} n={tileStepDoc.n} kind="shot" label={t('step.shot')} />
+        {/if}
+      {:else}
+        <p class="muted">{t('step.not_yet')}</p>
+      {/if}
+      {#if tileExtra}{@render tileExtra(tileStepDoc, tileMark)}{/if}
+    {:else}
+      <p class="muted">{t('step.no_tile')}</p>
+    {/if}
+  </div>
+{/snippet}
 
 {#if doc}
   {#if run.sizes.length > 1 || doc.sizes.length > 1}
@@ -58,71 +119,40 @@
     </p>
   {/if}
 
-  <div class="split">
-    <ol class="steps" aria-label={t('step.steps')}>
-      {#each doc.steps as step (step.n)}
-        {@const status = statusOf(run, step.n)}
-        {@const mark = marks[step.n]}
-        <li class={status} class:chosen={tile === step.n} aria-current={step.n === run.at ? 'step' : undefined}>
-          {#if onToggleBreak}
-            <button
-              type="button"
-              class="dot"
-              aria-pressed={run.breaks.includes(step.n)}
-              aria-label={t('step.break_on', { n: step.n })}
-              onclick={() => onToggleBreak(step.n)}>{run.breaks.includes(step.n) ? '●' : '○'}</button>
-          {/if}
-          <button type="button" class="row" onclick={() => onChoose(step.n)}>
-            <span class="icon" aria-hidden="true">{ICON[status]}</span>
-            <span class="sr">{stateWord(status)}</span>
-            <span class="n">{step.n}</span>
-            <span class="action mono" translate="no">{shown(step.action)}</span>
-            <span class="text">{oneLine(step.note ?? step.value, 70)}</span>
-            {#if mark?.ms !== null && mark?.ms !== undefined}<span class="muted">{t('step.ms', { ms: ms(mark.ms) })}</span>{/if}
-          </button>
-        </li>
-      {/each}
-    </ol>
-
-    <aside class="tile" aria-live="polite">
-      {#if tileStepDoc}
-        <h2>{t('step.tile', { n: tileStepDoc.n, action: shown(tileStepDoc.action) ?? '' })}</h2>
-        <p class="mono value" translate="no">{oneLine(tileStepDoc.value, 300)}</p>
-        {#if tileStepDoc.note}<p class="muted">{oneLine(tileStepDoc.note, 300)}</p>{/if}
-        {#each notesOf(run, tileStepDoc.n) as note, i (i)}
-          <p>{t('step.note', { text: oneLine(note, 400) })}</p>
+  <div class="run">
+    <div class:split={!apart}>
+      <ol class="steps" aria-label={t('step.steps')}>
+        {#each doc.steps as step (step.n)}
+          {@const status = statusOf(run, step.n)}
+          {@const mark = marks[step.n]}
+          <li class={status} class:chosen={tile === step.n} aria-current={step.n === run.at ? 'step' : undefined}>
+            {#if onToggleBreak}
+              <button
+                type="button"
+                class="dot"
+                aria-pressed={run.breaks.includes(step.n)}
+                aria-label={t('step.break_on', { n: step.n })}
+                onclick={() => onToggleBreak(step.n)}>{run.breaks.includes(step.n) ? '●' : '○'}</button>
+            {/if}
+            <button type="button" class="row" onclick={() => onChoose(step.n)}>
+              <span class="icon" aria-hidden="true">{ICON[status]}</span>
+              <span class="sr">{stateWord(status)}</span>
+              <span class="n">{step.n}</span>
+              <span class="action mono" translate="no">{shown(step.action)}</span>
+              <span class="text">{oneLine(step.note ?? step.value, 70)}</span>
+              {#if mark?.ms !== null && mark?.ms !== undefined}<span class="muted">{t('step.ms', { ms: ms(mark.ms) })}</span>{/if}
+            </button>
+          </li>
         {/each}
-        {#if tileMark}
-          <p>
-            <span class={tileMark.status}>{stateWord(tileMark.status)}</span>
-            {#if tileMark.ms !== null}<span class="muted"> · {t('step.ms', { ms: ms(tileMark.ms) })}</span>{/if}
-          </p>
-          {#if tileMark.reason}
-            <p class="label">{t('step.reason')}</p>
-            <pre translate="no">{shown(tileMark.reason)}</pre>
-          {/if}
-          {#if tileMark.failure}
-            <p class="label">{t('step.failure')}</p>
-            <pre translate="no">{shown(tileMark.failure)}</pre>
-          {/if}
-          {#if tileMark.screen}
-            <p class="label">{t('step.screen')}</p>
-            <pre translate="no" class="screen">{screenRows(tileMark.screen).join('\n')}</pre>
-          {/if}
-          {#if tileMark.image && run.size}
-            <Picture load={loadPicture} {t} size={run.size} n={tileStepDoc.n} kind="image" label={t('step.picture')} />
-          {/if}
-          {#if tileMark.shot && run.size}
-            <Picture load={loadPicture} {t} size={run.size} n={tileStepDoc.n} kind="shot" label={t('step.shot')} />
-          {/if}
-        {:else}
-          <p class="muted">{t('step.not_yet')}</p>
-        {/if}
-        {#if tileExtra}{@render tileExtra(tileStepDoc, tileMark)}{/if}
-      {:else}
-        <p class="muted">{t('step.no_tile')}</p>
+      </ol>
+
+      {#if !apart}
+        <aside class="tile">
+          {@render head()}
+          {@render content()}
+        </aside>
       {/if}
-    </aside>
+    </div>
   </div>
 
   {#if run.finished}
@@ -188,13 +218,16 @@
   .screen {
     white-space: pre;
   }
+  .run {
+    container-type: inline-size;
+  }
   .split {
     display: grid;
     grid-template-columns: minmax(18rem, 2fr) minmax(18rem, 3fr);
     gap: 1rem;
     align-items: start;
   }
-  @media (max-width: 50rem) {
+  @container (inline-size < 46rem) {
     .split {
       grid-template-columns: 1fr;
     }
@@ -280,8 +313,11 @@
     padding: 0.5rem 0.75rem;
     min-width: 0;
   }
-  .tile h2 {
-    margin-top: 0;
+  .tile-head {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
   }
   .value {
     overflow-wrap: anywhere;

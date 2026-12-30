@@ -6,7 +6,7 @@ import { STATE } from './global';
 import { menuTab, submenu } from './menu';
 import { ENGINE, ENGINE_TEST_TIMEOUT } from './patience';
 
-// The submenu Export of the tab View against the real hub: the overview and a repository's page saved as CSV and JSON
+// The submenu Export of the menu Actions against the real hub: the overview and a repository's page saved as CSV and JSON
 // (a download), copied (the clipboard, and the text to select when the browser refuses it) and printed (the browser's
 // dialog, stubbed here; the print rules hide the bar). What the texts hold is src/lib/exportView.ts (unit tests); here
 // the pointer, the keyboard and both colour schemes.
@@ -52,7 +52,7 @@ const exportMenu = (page: Page) => page.getByRole('menu', { name: /^Export/ });
 
 test('the pointer saves and copies the overview, as the overview shows it', async ({ page }) => {
   const errors = await open(page);
-  await menuTab(page, 'View').click();
+  await menuTab(page, 'Actions').click();
   await submenu(page, 'Export').hover();
   const menu = exportMenu(page);
   await expect(menu.getByText('Export of: All repositories')).toBeVisible();
@@ -67,7 +67,7 @@ test('the pointer saves and copies the overview, as the overview shows it', asyn
 
   // what the filter shows, nothing more
   await page.getByRole('searchbox').fill('beta');
-  await menuTab(page, 'View').click();
+  await menuTab(page, 'Actions').click();
   await submenu(page, 'Export').click();
   await exportMenu(page).getByRole('menuitem', { name: 'Copy as JSON' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Copied.' })).toBeVisible();
@@ -85,15 +85,8 @@ test('the keyboard saves a repository page as JSON and prints it without the bar
   await page.getByRole('button', { name: 'alpha.nvim' }).click();
   // the heading comes from the fleet at once; the export waits for the repository's own document
   await expect(page.getByRole('heading', { name: 'Red cases' })).toBeVisible(ENGINE);
-  // the menu opens with the first view focused; the submenu Export comes after the runs
-  const overview = page.getByRole('menuitemradio', { name: 'All repositories', exact: true });
-  await menuTab(page, 'View').focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(overview).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitemradio', { name: 'Machines', exact: true })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(submenu(page, 'Runs and release')).toBeFocused();
+  // Export is the first entry of the menu
+  await menuTab(page, 'Actions').focus();
   await page.keyboard.press('ArrowDown');
   await expect(submenu(page, 'Export')).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -110,13 +103,7 @@ test('the keyboard saves a repository page as JSON and prints it without the bar
   expect(doc.repo).toBe('alpha.nvim');
   expect(doc.cases.length).toBe(doc.cases_red);
 
-  await menuTab(page, 'View').focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(overview).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitemradio', { name: 'Machines', exact: true })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(submenu(page, 'Runs and release')).toBeFocused();
+  await menuTab(page, 'Actions').focus();
   await page.keyboard.press('ArrowDown');
   await expect(submenu(page, 'Export')).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -127,6 +114,10 @@ test('the keyboard saves a repository page as JSON and prints it without the bar
   await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);
   await page.emulateMedia({ media: 'print' });
   await expect(page.getByRole('menubar')).toBeHidden();
+  await expect(page.getByRole('tablist')).toBeHidden();
+  await expect(page.locator('[data-surface="status"]')).toBeHidden();
+  // all of it, not what the window shows of it
+  expect(await page.locator('main').evaluate((main) => main.scrollHeight <= main.clientHeight + 1)).toBe(true);
   await expect(page.getByRole('heading', { name: 'alpha.nvim' })).toBeVisible();
   await page.emulateMedia({ media: 'screen' });
   await expect(page.getByRole('menubar')).toBeVisible();
@@ -135,7 +126,7 @@ test('the keyboard saves a repository page as JSON and prints it without the bar
 
 test('a copy the browser refuses shows the text to select, and Esc closes it', async ({ page }) => {
   const errors = await open(page, 'refuse');
-  await menuTab(page, 'View').click();
+  await menuTab(page, 'Actions').click();
   await submenu(page, 'Export').click();
   await exportMenu(page).getByRole('menuitem', { name: 'Copy as CSV' }).click();
   const box = page.getByRole('dialog', { name: 'All repositories as CSV' });
@@ -147,7 +138,7 @@ test('a copy the browser refuses shows the text to select, and Esc closes it', a
   await page.keyboard.press('Escape');
   await expect(box).toBeHidden();
   // the menu that opened it is closed: the focus is on its tab, not lost to the page
-  await expect(menuTab(page, 'View')).toBeFocused();
+  await expect(menuTab(page, 'Actions')).toBeFocused();
   expect(errors).toEqual([]);
 });
 
@@ -155,7 +146,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`the submenu Export is accessible in ${scheme}`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: scheme });
     await open(page);
-    await menuTab(page, 'View').click();
+    await menuTab(page, 'Actions').click();
     await submenu(page, 'Export').click();
     await expect(exportMenu(page)).toBeVisible();
     await expectAccessible(page, `the submenu Export in ${scheme}`);

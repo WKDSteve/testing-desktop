@@ -35,7 +35,8 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   timeout: 60_000,
-  reporter: 'list',
+  // A test that ran out of time says in the log which call the browser did not answer, also when its second try passes.
+  reporter: [['list'], ['./e2e/hangReport.ts']],
   outputDir: 'test-results-web',
   use: {
     trace: 'retain-on-failure',
@@ -45,8 +46,9 @@ export default defineConfig({
   projects: [
     { name: 'chrome', use: { channel: 'chrome' } },
     // Playwright's Firefox hangs now and then on the self-hosted runner, always in a test after the first folder that came
-    // through the input, until the time is up, whatever that is (30 s twice, 60 s once, 2026-12-25; cause unknown). The
-    // second try gets a new browser, and the report names such a test `flaky`. The others get one try.
+    // through the input, until the time is up, whatever that is (30 s twice, 60 s once, 2026-12-25; twice since, green on the
+    // second try; cause unknown, e2e/hangReport.ts logs what it did not answer). The second try gets a new browser, and
+    // the report names such a test `flaky`. The others get one try.
     ...own.run.map((name) => ({
       name,
       use: { browserName: name },

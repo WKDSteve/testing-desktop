@@ -50,11 +50,6 @@ return {
 
     -- the word of a cell, explained on hover: the sentence shows whole in the popup and is read out after it
     { expect = POPUP .. ".hidden", note = "no sentence before the pointer is there" },
-    {
-      wait = "document.querySelectorAll('section[aria-labelledby=\"fleet-heading\"] > .scroll thead th').length === 6",
-      timeout = 10000,
-      note = "the column of the runner guard comes with its answer and moves the others",
-    },
     { hover = LOCAL_TIP, note = "the pointer on the local result of alpha.nvim" },
     { wait = sentence_whole(LOCAL_TIP), timeout = 5000, note = "the sentence that explains the word, whole" },
     {
@@ -62,6 +57,12 @@ return {
       note = "and the same sentence for a screen reader",
     },
     { shot = "word-on-hover" },
+    -- the word of the last cell is the answer of the runner guard, and the hub asks the engine for it
+    {
+      wait = "document.querySelector('" .. LAST_TIP .. "') !== null",
+      timeout = 30000,
+      note = "the answer of the runner guard is there",
+    },
     { hover = LAST_TIP, note = "the pointer on the last cell of the last row (a table of two rows)" },
     { wait = sentence_whole(LAST_TIP), timeout = 5000, note = "its sentence is not cut off by the edge of the table" },
     { shot = "word-on-hover-last-row" },

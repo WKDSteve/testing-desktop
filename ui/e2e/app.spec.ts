@@ -405,8 +405,12 @@ test('the sign-out button ends the session of the tab: the page is unpaired and 
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
   const token = await page.evaluate(() => sessionStorage.getItem('testing-desktop.session'));
   expect(token).toMatch(/^[0-9a-f]+$/);
+  // the options stand over the page, they do not outlive it
+  await page.getByRole('navigation', { name: 'Areas' }).getByRole('button', { name: 'Options' }).click();
+  await expect(page.getByRole('dialog', { name: 'Options' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('not paired');
+  await expect(page.getByRole('dialog', { name: 'Options' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem('testing-desktop.session'))).toBeNull();
   const dead = await request.get(`${origin()}/api/testing/fleet`, { headers: { Authorization: `Bearer ${token}` } });

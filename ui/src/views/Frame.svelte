@@ -286,7 +286,7 @@
   <main class="alone">{@render children()}</main>
 {/if}
 
-{#if Options}
+{#if Options && app.phase === 'ready'}
   <Options {app} {t} bind:page={optionsPage} asked={optionsAsked} {versions} {login} />
 {/if}
 {#if fallback}

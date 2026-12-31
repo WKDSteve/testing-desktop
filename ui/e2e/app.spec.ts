@@ -82,6 +82,23 @@ test('no column of the overview moves when the answer of the runner guard comes'
   expect(await places()).toEqual(before);
 });
 
+test('the columns of the overview stay when the runner guard cannot be read, and its word says that no mode is known', async ({ page }) => {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/testing/guard', async (route) => {
+    await held;
+    await route.fulfill({ status: 502, json: { error: { code: 'engine_failed', message: 'no answer' } } });
+  });
+  await openPaired(page);
+  const headers = page.getByRole('columnheader');
+  await expect(headers).toHaveCount(6);
+  const places = (): Promise<number[]> => headers.evaluateAll((all) => all.map((h) => Math.round(h.getBoundingClientRect().left)));
+  const before = await places();
+  release();
+  await expect(page.getByRole('row', { name: /beta\.nvim/ }).locator('.tip').last()).toHaveAttribute('data-hint', /^No mode is known/);
+  expect(await places()).toEqual(before);
+});
+
 test('the overview shows the released repositories, red first, and leaves the private one out', async ({ page }) => {
   const seen = await watch(page);
   await openPaired(page);
@@ -186,7 +203,8 @@ test('a repository shows its red cases with what was expected and what came', as
   const runs = page.getByRole('table').filter({ hasText: 'Duration' });
   await expect(runs.getByRole('row').nth(1)).toContainText('red');
   // The engine names the slowest cases of that run.
-  await expect(page.getByRole('list', { name: 'Slowest cases' })).toContainText('TESTS/');
+  // The folder is `tests`; Windows does not tell it from the `TESTS` of the sheets beside it.
+  await expect(page.getByRole('list', { name: 'Slowest cases' })).toContainText(/tests\//i);
   // The findings of the same run: read by their own route, shown below the cases.
   await expect(page.getByRole('heading', { name: 'Findings' })).toBeVisible(ENGINE);
   await expect(page.locator('ul.findings > li').filter({ hasText: 'alpha' }).first()).toBeVisible(ENGINE);

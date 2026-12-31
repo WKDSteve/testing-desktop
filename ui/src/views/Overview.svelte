@@ -74,7 +74,7 @@
             {#each SYSTEMS as system (system)}
               <th scope="col">{t('col.ci')} {system}</th>
             {/each}
-            {#if app.guards || app.guardsPending}<th scope="col" class="guard">{t('col.guard')}</th>{/if}
+            {#if app.guards || app.guardsAsked}<th scope="col" class="guard">{t('col.guard')}</th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -114,7 +114,7 @@
                   </Tip>
                 </td>
               {/each}
-              {#if app.guards}
+              {#if app.guards || (app.guardsAsked && !app.guardsPending)}
                 {@const guard = guardFor(app.guards, row.github)}
                 {@const ended = guard?.flipped ? ` ${t('guard.flipped', { why: endedBy(guard.flipped, t) })}` : ''}
                 <td>

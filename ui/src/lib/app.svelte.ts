@@ -222,6 +222,7 @@ export class App extends Reader {
     if (this.stopped || !this.env.hub.hasToken) return;
     void this.readAbout();
     void this.readAutostart();
+    this.guardsAsked = true;
     this.guardsPending = this.guards === null;
     void this.readGuards();
     // It runs for as long as the page: `start` does not wait for it. A start after a stop (a pairing link pasted into

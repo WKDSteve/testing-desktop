@@ -149,6 +149,10 @@
     color: var(--muted);
     font-weight: 600;
   }
+  /* On one line, as in the fleet: a name may otherwise break after its hyphen, and the table scrolls sideways. */
+  tbody th {
+    white-space: nowrap;
+  }
   .systems {
     display: block;
     font-size: 0.85em;

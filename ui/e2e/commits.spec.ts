@@ -36,7 +36,7 @@ test('a link shows the CI state of the commits it names, asks once for each, and
   });
 
   const names = ['1111111', '2222222', '3333333', '4444444', '5555555'].map((sha) => `alpha.nvim:${sha}`);
-  await page.goto(`${pairingLink(config())}&commits=${[...names, 'gone.nvim:6666666'].join(',')}`);
+  await page.goto(`${pairingLink(config())}&commits=${[...names, 'runtime-analysis.nvim:6666666'].join(',')}`);
   const box = page.getByRole('dialog', { name: 'CI state of these commits' });
   await expect(box.getByRole('status')).toHaveText('All 6 read.', ENGINE);
   const row = (sha: string) => box.getByRole('row').filter({ hasText: sha });
@@ -54,6 +54,17 @@ test('a link shows the CI state of the commits it names, asks once for each, and
     await expectAccessible(page, `commits (${colorScheme})`);
     await testInfo.attach(`commits-${colorScheme}`, { body: await page.screenshot(), contentType: 'image/png' });
   }
+
+  // At the width of a phone a name with a hyphen stays on one line (a range over the text has one rect per line).
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 812 });
+  const lines = await row('6666666').getByRole('rowheader').evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+  expect(lines).toBe(1);
+  if (size) await page.setViewportSize(size);
 
   await box.getByRole('button', { name: 'Read again' }).click();
   await expect.poll(() => asked.length).toBe(10);

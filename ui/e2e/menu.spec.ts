@@ -108,6 +108,24 @@ test('a view comes back where it was left, and a repository starts at its top', 
   await expect.poll(top).toBe(0);
 });
 
+test('the machines keep their heading while their board is loaded', async ({ page }) => {
+  let go = (): void => undefined;
+  const held = new Promise<void>((resolve) => (go = resolve));
+  let asked = false;
+  await page.route(/\/MachineBoard[^/]*\.js$/, async (route) => {
+    asked = true;
+    await held;
+    await route.continue();
+  });
+  await open(page);
+  await chooseView(page, 'Machines');
+  await expect.poll(() => asked).toBe(true);
+  await expect(page.getByRole('main').getByText('Reading the machines')).toBeVisible();
+  await expectAccessible(page, 'the machines while their board is loaded');
+  go();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Machines' })).toBeVisible();
+});
+
 for (const [form, width, height] of [
   ['wide', 1280, 800],
   ['medium', 900, 700],

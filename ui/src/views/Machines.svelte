@@ -48,6 +48,7 @@
 {#if view && hasHistory(view)}
   <!-- a chunk of its own: loaded when there is a history to show, not parsed at every start -->
   {#await import('./MachineBoard.svelte')}
+    <h1 class="part-name">{t('machines.heading')}</h1>
     <p class="muted" role="status">{t('machines.loading')}</p>
   {:then board}
     <board.default {app} {view} {t} />

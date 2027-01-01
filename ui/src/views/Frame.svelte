@@ -89,9 +89,8 @@
   // The stepped run announces itself, with its panel (Step.svelte, StepView.svelte).
   $effect(() => (tab === 'step' ? undefined : shell.show({ id: tab, label: t(VIEW_WORDS[tab]) })));
 
-  // One area: the kit draws its rail always (with one area there should be none, see the spec of the kit).
+  // One area: the kit draws no rail for it. The options are in the menu Actions.
   const rail = $derived<RailItem[]>([{ id: 'testing', label: t('shell.area'), icon: areaIcon, current: true, onselect: () => app.close() }]);
-  const railEnd = $derived<RailItem[]>([{ id: 'options', label: t('menu.options'), icon: optionsIcon, onselect: () => void openOptions('general') }]);
 
   // The content scrolls, not the window. A view comes back where it was left; the page of a repository starts at its top.
   const place = $derived(shown ?? `repo ${app.openKey}`);
@@ -250,11 +249,6 @@
     ><path d="M6.5 2.5h5M7.5 2.5v4.7l-4 6.6a1.2 1.2 0 0 0 1 1.7h9a1.2 1.2 0 0 0 1-1.7l-4-6.6V2.5M5.3 11h7.4" /></svg
   >
 {/snippet}
-{#snippet optionsIcon()}
-  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"
-    ><path d="M2.5 5.5h7m4 0h2M2.5 12.5h2m4 0h7" /><circle cx="11.5" cy="5.5" r="2" /><circle cx="6.5" cy="12.5" r="2" /></svg
-  >
-{/snippet}
 
 {#snippet bar()}
   <div class="bar">
@@ -270,7 +264,7 @@
 {/snippet}
 
 {#if app.phase === 'ready'}
-  <Shell {shell} {t} {rail} {railEnd} {bar}>
+  <Shell {shell} {t} {rail} {bar}>
     {#snippet tabs()}
       <TabStrip label={t('shell.tabs')} tabs={views} current={tab} panel={PANEL} {t} onselect={(to) => show(to.id)} />
     {/snippet}

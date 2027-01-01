@@ -116,16 +116,6 @@
     padding: 0;
     font-weight: 600;
   }
-  /* The kit leaves the copy button of its panel to the page; the colours of the browser fail the contrast in the dark. */
-  .about :global(button) {
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 0.2rem 0.6rem;
-    font: inherit;
-    cursor: pointer;
-  }
   .bad {
     margin: 0;
     color: var(--bad);

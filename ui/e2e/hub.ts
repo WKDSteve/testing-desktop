@@ -162,7 +162,7 @@ const REPOS: { name: string; class: string; spec: string }[] = [
  */
 export function writeRun(root: string, name: string, spec: string): void {
   const dir = join(root, 'repos', name);
-  writeFileSync(join(dir, 'tests', `${name.split('.')[0]}_spec.lua`), `${spec}\n`);
+  writeFileSync(join(dir, 'TESTS', `${name.split('.')[0]}_spec.lua`), `${spec}\n`);
   const script = join(engineDir(), 'scripts', 'testing.lua');
   const state = join(root, 'state');
   try {
@@ -259,7 +259,7 @@ function fill(root: string): { root: string; config: string } {
   mkdirSync(state, { recursive: true });
   for (const r of REPOS) {
     const dir = join(repos, r.name);
-    mkdirSync(join(dir, 'tests'), { recursive: true });
+    mkdirSync(join(dir, 'TESTS'), { recursive: true });
     writeFileSync(join(dir, '.testing.lua'), 'return {}\n');
     writeRun(root, r.name, r.spec);
   }

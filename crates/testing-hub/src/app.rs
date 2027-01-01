@@ -66,12 +66,14 @@ pub async fn phone(args: &[String], usage: &str) -> Result<String, String> {
                 _ => return Err(usage.to_owned()),
             };
             let link = phone::pairing_link(&dir, &IDENTITY, &way).await?;
-            phone::present_pairing(
+            phone::present_pairing_until_paired(
                 &dir,
+                &IDENTITY,
                 &link,
                 "Pair a phone with testing",
                 "Scan the code with testing mobil (or paste the link) within 60 seconds.",
                 window,
+                None,
             )
             .await?;
             Ok(String::new())

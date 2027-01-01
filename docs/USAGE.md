@@ -152,8 +152,7 @@ The page stands in the same frame as the other apps of the family:
 
 - **Tabs** over the content are the views: **All repositories**, **Machines**, **Step by step** and **Release**. The web
   variant can fill the first one only, so it has no other. The page of a repository and its test cases open in the tab
-  **All repositories**. A tab is a link to the address of its view. The rail at the left (at the lower edge of a narrow
-  window) has the one area of this app and the **Options**.
+  **All repositories**. A tab is a link to the address of its view.
 - **The panel on the right** of a wide window shows the chosen step of a stepped run; its edge sets its width, and it
   folds away. In a narrower window the step stands beside the steps, or under them, so that it covers none of the
   buttons of the run.

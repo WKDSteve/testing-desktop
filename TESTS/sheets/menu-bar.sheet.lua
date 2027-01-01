@@ -71,8 +71,10 @@ return {
     { press = "Escape" },
     { expect = OPEN .. " === null", note = "the menu is closed" },
 
-    -- the options, from the rail
-    { click = "[data-rail=options]", note = "the options" },
+    -- the options, from the menu: one area has no rail
+    { expect = "document.querySelector('[data-rail]') === null", note = "no rail" },
+    { click = ACTIONS, note = "open Actions" },
+    { click = { role = "menuitem", name = "Options…" }, note = "the options" },
     { wait = whole(FLOAT), timeout = 10000, note = "the float, whole in the window" },
     { expect = FLOAT .. ".querySelectorAll('input[type=checkbox]').length >= 1", note = "the switch Only red" },
     { shot = "options-light" },

@@ -77,9 +77,8 @@ test('the menus hold actions only, and the options stand over the page that show
   await expect(page.getByRole('rowheader')).toHaveCount(3);
   await page.keyboard.press('Escape');
   await expect(options).toBeHidden();
-  // the rail opens them too
-  await page.getByRole('navigation', { name: 'Areas' }).getByRole('button', { name: 'Options' }).click();
-  await expect(options).toBeVisible();
+  // one area has no rail
+  await expect(page.getByRole('navigation', { name: 'Areas' })).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

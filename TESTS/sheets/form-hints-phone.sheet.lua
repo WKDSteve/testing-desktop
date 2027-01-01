@@ -51,7 +51,9 @@ local steps = {
   { open = "${link}", note = "the page of the phone, the stand-in of the shell before it" },
   { expect = "(localStorage.removeItem('" .. KEY .. "'), true)", note = "nobody paired" },
   { open = "${link}" },
-  { wait = "document.querySelector('" .. LINK .. "') !== null", timeout = 20000, note = "the pairing form" },
+  { wait = "document.querySelector('" .. LINK .. "') !== null", timeout = 20000, note = "the pairing page" },
+  { click = "details:has(form) > summary", note = "the row that opens the form" },
+  { wait = "document.querySelector('" .. LINK .. "').checkVisibility()", timeout = 5000, note = "the pairing form" },
 }
 tap(steps, "Pairing: the link", LINK, "#pair-h")
 steps[#steps + 1] = { expect = REGION, note = "the region of the popup is named" }
@@ -65,17 +67,18 @@ steps[#steps + 1] = {
 }
 steps[#steps + 1] = { open = "${link}" }
 steps[#steps + 1] = {
-  wait = "document.querySelector('header.bar button[aria-expanded]') !== null",
+  wait = "document.querySelector('header.bar button.icon:last-child') !== null",
   timeout = 20000,
   note = "the paired page: its bar",
 }
-steps[#steps + 1] = { click = "header.bar button[aria-expanded]", note = "the settings" }
+steps[#steps + 1] = { click = "header.bar button.icon:last-child", note = "the settings" }
+steps[#steps + 1] = { click = "[data-page=notices]", note = "their page of the notices" }
 steps[#steps + 1] = { wait = "document.querySelector('" .. PUSH .. "') !== null", timeout = 10000 }
-tap(steps, "Settings: notices", PUSH, "section.settings h2")
+tap(steps, "Settings: notices", PUSH, "header.bar h1")
 steps[#steps + 1] = { expect = REGION, note = "the region of the popup is named" }
 steps[#steps + 1] = { shot = "push-light" }
 steps[#steps + 1] = { scheme = "dark" }
-tap(steps, "Settings: notices (dark)", PUSH, "section.settings h2")
+tap(steps, "Settings: notices (dark)", PUSH, "header.bar h1")
 steps[#steps + 1] = { shot = "push-dark" }
 steps[#steps + 1] = { expect = "(localStorage.removeItem('" .. KEY .. "'), true)", note = "the stand-in as it was" }
 

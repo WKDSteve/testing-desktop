@@ -7,7 +7,9 @@
   import type { Key } from '../lib/i18n';
   import { getFormats } from '../lib/format';
   import { redRows } from '../lib/insight';
+  import { getParts } from '../lib/parts';
   import { filterRuns, firstWithCases, greenPercent, RUN_PERIODS, runsCsv, runsJson, runsWithCases, runTone, shown, skipRows, type RunPeriod, type Tone } from '../lib/model';
+  import type { Snippet } from 'svelte';
   import CopyIcon from './CopyIcon.svelte';
   import StatTile from './StatTile.svelte';
   import ToneView from './Tone.svelte';
@@ -17,7 +19,17 @@
     repo,
     cases: red_cases = [],
     t,
-  }: { history: History; repo: string; cases?: Case[]; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
+    more,
+  }: {
+    history: History;
+    repo: string;
+    cases?: Case[];
+    t: (key: Key, params?: Record<string, string | number>) => string;
+    /** What else belongs to the single runs, below their list. */
+    more?: Snippet | undefined;
+  } = $props();
+
+  const parts = getParts();
 
   const formats = getFormats();
 
@@ -81,8 +93,16 @@
   }
 </script>
 
-<section aria-labelledby="history-heading">
-  <h2 id="history-heading">{t('history.heading')}</h2>
+{#snippet saving()}
+  <span class="save">
+    <button type="button" onclick={() => save('csv')} disabled={runs.length === 0}>{t('history.save_csv')}</button>
+    <button type="button" onclick={() => save('json')} disabled={runs.length === 0}>{t('history.save_json')}</button>
+  </span>
+{/snippet}
+
+<section aria-labelledby={parts.phone ? undefined : 'history-heading'}>
+  <div {...parts.panel('history')}>
+  <h2 id="history-heading" class="part-name">{t('history.heading')}</h2>
   {#if history.runs.length === 0}
     <p class="muted">{t('history.none')}</p>
   {:else}
@@ -203,9 +223,13 @@
         {/if}
       </div>
     {/if}
+  {/if}
+  </div>
 
+  {#if history.runs.length > 0}
+  <div {...parts.panel('runs')}>
     <div class="runs-head">
-      <h3>{t('history.runs')}</h3>
+      <h3 class="part-name">{t('history.runs')}</h3>
       <label data-hint={t('hint.form.history.only_red')}><input type="checkbox" bind:checked={onlyRed} /> {t('history.only_red')}</label>
       <input class="search" type="search" spellcheck="false" data-hint={t('hint.form.history.search')} placeholder={t('history.search')} aria-label={t('history.search')} bind:value={query} />
       <label data-hint={t('hint.form.history.period')}>
@@ -217,41 +241,40 @@
         </select>
       </label>
       <span class="muted">{t('history.shown', { shown: runs.length, total: history.runs.length })}</span>
-      <span class="save">
-        <button type="button" onclick={() => save('csv')} disabled={runs.length === 0}>{t('history.save_csv')}</button>
-        <button type="button" onclick={() => save('json')} disabled={runs.length === 0}>{t('history.save_json')}</button>
-      </span>
+      {#if !parts.phone}{@render saving()}{/if}
     </div>
     <!-- On a narrow page the table scrolls sideways: the keyboard must reach it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="scroll" role="region" tabindex="0" aria-label={t('history.runs')}>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{t('history.col.time')}</th>
-            <th scope="col">{t('history.col.what')}</th>
-            <th scope="col">{t('history.col.result')}</th>
-            <th scope="col" class="number">{t('history.col.duration')}</th>
-            <th scope="col">{t('history.col.commit')}</th>
+      <!-- The roles are said again: drawn as rows on a phone, a table is none any more for some browsers. -->
+      <!-- svelte-ignore a11y_no_redundant_roles -->
+      <table class="runs" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">{t('history.col.time')}</th>
+            <th role="columnheader" scope="col">{t('history.col.what')}</th>
+            <th role="columnheader" scope="col">{t('history.col.result')}</th>
+            <th role="columnheader" scope="col" class="number">{t('history.col.duration')}</th>
+            <th role="columnheader" scope="col">{t('history.col.commit')}</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           <!-- By position: nothing in the log says that the id of a run is unique. -->
           {#each runs as run, i (i)}
-            <tr>
-              <td>{when(run.ts)}</td>
-              <td>
+            <tr role="row">
+              <td role="cell" class="when">{when(run.ts)}</td>
+              <td role="cell" class="kind">
                 {t(`history.kind.${run.kind}` as Key)}{#if run.profile} ({shown(run.profile)}){/if}{#if run.scope === 'partial'}, {t('history.partial')}{/if}
               </td>
-              <td>
+              <td role="cell" class="result">
                 <ToneView tone={runTone(run.verdict)} label={toneWord(runTone(run.verdict))} />
                 {#if redOf(run) > 0}<span class="muted">{t('local.failed', { n: redOf(run) })}</span>{/if}
               </td>
-              <td class="number">{seconds(run.ms)}</td>
-              <td class="mono" translate="no">{run.sha ? run.sha.slice(0, 7) : '–'}{#if run.dirty} {t('history.dirty')}{/if}</td>
+              <td role="cell" class="number">{seconds(run.ms)}</td>
+              <td role="cell" class="mono" translate="no">{run.sha ? run.sha.slice(0, 7) : '–'}{#if run.dirty} {t('history.dirty')}{/if}</td>
             </tr>
           {:else}
-            <tr><td colspan="5" class="muted">{onlyRed && query === '' && period === null ? t('history.none_red') : t('history.none_match')}</td></tr>
+            <tr role="row"><td role="cell" colspan="5" class="muted">{onlyRed && query === '' && period === null ? t('history.none_red') : t('history.none_match')}</td></tr>
           {/each}
         </tbody>
       </table>
@@ -259,6 +282,9 @@
     {#if history.runs_omitted > 0}
       <p class="muted">{t('history.omitted', { n: history.runs_omitted })}</p>
     {/if}
+    {#if parts.phone}{@render saving()}{/if}
+    {@render more?.()}
+  </div>
   {/if}
 </section>
 

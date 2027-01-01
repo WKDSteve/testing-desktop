@@ -1,25 +1,35 @@
 <script lang="ts">
-  // The page of testing mobil: pairing (QR code or link) or the folder of a cloned export; then the fleet and one
-  // repository, with the views of the hub's page, under a bar that always says the way, the age and what went wrong
-  // (MUI-05, MOB-09). A red run can be started again, confirmed twice: here, and on the phone by its lock (MUI-01,
-  // MOB-03). Notices of a red main are switched on in the settings (UnifiedPush; MOB-09 when there is none).
+  // The page of testing mobil: pairing (QR code or link) or the folder of a cloned export; then the fleet, one
+  // repository or one machine, with the views of the hub's page, one part at a time behind tabs (MUI-09), under a bar
+  // that always says the way, the age and what went wrong (MUI-05, MOB-09). The settings are pages of their own. A red
+  // run can be started again, confirmed twice: here, and on the phone by its lock (MUI-01, MOB-03). Notices of a red main are switched on in the settings (UnifiedPush; MOB-09 when there is none).
   import { nextStep, WAY_ABILITIES } from 'appkit-ui/mobile';
   import { tick, untrack } from 'svelte';
   import { formatsOf, setFormats } from '../lib/format';
   import { langOf, textsOf, type Key } from '../lib/i18n';
   import '../lib/i18n-mobile';
+  import { labelOf } from '../lib/machines';
+  import { UNKNOWN_MACHINE } from '../lib/machineHistory';
+  import { shown, viewOf } from '../lib/model';
+  import { setParts, type PanelAttributes } from '../lib/parts';
   import { askedOfExport, askedOfHub, type VersionsAsked } from '../lib/versionsAsked';
   import Confirm from '../views/Confirm.svelte';
   import Detail from '../views/Detail.svelte';
   import Machines from '../views/Machines.svelte';
-  import Overview from '../views/Overview.svelte';
+  import Metrics from '../views/Metrics.svelte';
+  import ToneView from '../views/Tone.svelte';
   import { readExport } from '../web/folder-source';
   import { WebReader } from '../web/web-reader.svelte';
   import { MobileReader } from './mobile-reader.svelte';
+  import { machineParts, repoParts, startParts, type Part } from './parts';
   import { PhoneSource, vaultFolder } from './phone-source';
+  import './phone.css';
+  import Repos from './Repos.svelte';
   import { saidKey } from './said';
+  import Tabs from './Tabs.svelte';
   import UpdatePanel from './UpdatePanel.svelte';
   import { UpdateModel } from './update.svelte';
+  import { ciWords, localWords } from './words';
   import { ShellError, type PhoneState, type PushStatus, type Shell } from './shell';
 
   let { shell, languages }: { shell: Shell; languages: readonly string[] } = $props();
@@ -37,7 +47,10 @@
   let linkProblem = $state<string | null>(null);
   let linkField: HTMLInputElement | undefined = $state();
   let pairHeading: HTMLElement | undefined = $state();
-  let settings = $state(false);
+  /** The page of the settings that is open: their list, or one of them. */
+  let settings = $state<null | 'list' | 'connection' | 'notices' | 'update'>(null);
+  let title: HTMLElement | undefined = $state();
+  let linkOpen = $state(false);
   let askRerun = $state(false);
   let askUnpair = $state(false);
   let push = $state<PushStatus | null>(null);
@@ -48,7 +61,6 @@
   let offered = false;
   let hideFound = $state(false);
   let settingsButton: HTMLElement | undefined = $state();
-  let aboutHeading: HTMLElement | undefined = $state();
 
   /** The bar of the notice goes with its button: the focus moves to the settings, where all of it is. */
   async function answerOffer(on: boolean): Promise<void> {
@@ -58,10 +70,106 @@
   }
 
   async function showFound(): Promise<void> {
-    settings = true;
-    await tick();
-    aboutHeading?.focus();
+    await show('update');
   }
+
+  // Which view is open. The machines without one of them chosen are a part of the start page, also when a repository
+  // led there (then the way back leads to it).
+  const view = $derived(
+    settings !== null ? 'settings' : reader?.machinesView ? (reader.machineOpen !== null ? 'machine' : 'start') : reader?.openKey ? 'repo' : 'start',
+  );
+  const tabs = $derived.by((): Part[] => {
+    if (!reader || view === 'settings') return [];
+    if (view === 'machine') return machineParts(reader.machines, reader.machineOpen ?? '');
+    return view === 'repo' ? repoParts(reader) : startParts(reader);
+  });
+  /** The chosen part of each view; a repository or a machine that is opened begins with its first. */
+  let chosen = $state<Record<string, string | undefined>>({});
+  const part = $derived.by((): string | null => {
+    if (view === 'start' && reader?.machinesView) return 'machines';
+    // one part needs no tab, and nothing is put away
+    if (tabs.length < 2) return null;
+    return (tabs.find((p) => p.id === chosen[view]) ?? tabs[0])?.id ?? null;
+  });
+  // What is read stays: a part that comes later (the findings are their own read) does not push itself before it.
+  $effect(() => {
+    if (part !== null && view !== 'start' && chosen[view] !== part) chosen[view] = part;
+  });
+  const openName = $derived(view === 'repo' ? reader?.openKey : view === 'machine' ? reader?.machineOpen : null);
+  // Which one was open last, for each view: the way back from a machine to the repository that led there keeps its part.
+  let named: { repo?: string | undefined; machine?: string | undefined } = {};
+  $effect.pre(() => {
+    if (view === 'start') named = reader?.openKey ? { repo: named.repo } : {};
+    if ((view === 'repo' || view === 'machine') && openName && openName !== named[view]) {
+      named[view] = openName;
+      chosen[view] = undefined;
+    }
+  });
+
+  function choose(id: string): void {
+    if (view === 'start') {
+      if (id === 'machines') return reader?.showMachines();
+      if (reader?.machinesView) {
+        reader.hideMachines();
+        if (reader.openKey) reader.close();
+      }
+    }
+    chosen[view] = id;
+    window.scrollTo(0, 0);
+  }
+
+  const panel = (id: string): PanelAttributes => (part === null ? {} : { role: 'tabpanel', 'aria-labelledby': `part-${id}`, hidden: id !== part });
+  setParts({ phone: true, panel, go: choose });
+
+  const heading = $derived.by((): string => {
+    if (settings !== null) return t(SETTINGS[settings]);
+    if (view === 'machine') {
+      const id = reader?.machineOpen ?? '';
+      return id === UNKNOWN_MACHINE ? t('machines.unnamed') : (shown(labelOf(reader?.machines ?? null, id)) ?? id);
+    }
+    if (view === 'repo') return shown(reader?.repo?.repo.name ?? openRow?.name ?? reader?.openKey) ?? '';
+    return t('mobile.title');
+  });
+  const SETTINGS = { list: 'mobile.settings', connection: 'mobile.connection', notices: 'mobile.push.heading', update: 'mobile.update.row' } as const;
+
+  /** Open a page of the settings; its title has the focus, as the row that was tapped is gone. */
+  async function show(page: typeof settings): Promise<void> {
+    settings = page;
+    await tick();
+    window.scrollTo(0, 0);
+    title?.focus();
+  }
+
+  /** One step back; the focus returns to what led here. */
+  async function back(): Promise<void> {
+    if (settings === 'list') {
+      settings = null;
+      await tick();
+      settingsButton?.focus();
+    } else if (settings !== null) {
+      const from = settings;
+      settings = 'list';
+      await tick();
+      document.querySelector<HTMLElement>(`[data-page="${from}"]`)?.focus();
+    } else if (reader?.machinesView) {
+      if (reader.openKey || reader.machineOpen === null) reader.hideMachines();
+      // the list of the machines puts the focus back on the one that was open
+      else reader.machineOpen = null;
+    } else if (reader?.openKey) {
+      const key = reader.openKey;
+      reader.close();
+      await tick();
+      const row = [...document.querySelectorAll<HTMLElement>('[data-open]')].find((el) => el.dataset['open'] === key);
+      (row ?? title)?.focus();
+    }
+  }
+
+  // A repository or a machine that is opened: the row that was tapped is gone, its name has the focus.
+  $effect(() => {
+    if (!openName) return;
+    window.scrollTo(0, 0);
+    untrack(() => title)?.focus({ preventScroll: true });
+  });
 
   function later(): void {
     hideFound = true;
@@ -92,6 +200,8 @@
     reader?.stop();
     reader = null;
     phone = state;
+    // the settings belong to what the phone reads from
+    if (!state.paired && !state.vault) settings = null;
     if (state.vault) {
       try {
         const handle = vaultFolder(shell);
@@ -170,6 +280,8 @@
     }
     if (text === null) return;
     link = text;
+    // what the shell refuses is said at the field: it is in sight by then
+    linkOpen = true;
     await send();
   }
 
@@ -219,7 +331,7 @@
   async function unpair(yes: boolean): Promise<void> {
     askUnpair = false;
     if (!yes) return;
-    settings = false;
+    settings = null;
     try {
       await open(await shell.forget());
       // the button that asked is gone with the pairing: the page that is there now has the focus
@@ -304,11 +416,26 @@
     return formatsOf(langOf(languages)).momentOfSeconds(seconds);
   }
 
+  /** What to do when the last read failed, in full below the bar. */
+  const trouble = $derived(
+    phone && reader instanceof MobileReader && reader.linkFailure ? t(`mobile.next.${nextStep(reader.linkFailure, phone.way ?? 'tunnel')}` as Key) : null,
+  );
+
+  const row = $derived(reader?.repo?.repo ?? openRow);
+  const states = $derived(view === 'repo' && row ? viewOf(row) : null);
+
+  const updateState = $derived(update.info?.found ? t('mobile.update.new') : (update.info?.version ?? ''));
+  const noticesState = $derived.by((): string => {
+    if (phone?.way !== 'tailnet') return t('mobile.push.state.tailnet');
+    if (push && !push.distributor) return t('mobile.push.state.none');
+    return t(push?.subscribed ? 'mobile.push.state.on' : 'mobile.push.state.off');
+  });
+
   const status = $derived.by(() => {
     if (!phone || !reader) return '';
     if (reader instanceof MobileReader) {
-      if (reader.linkFailure) return t(`mobile.next.${nextStep(reader.linkFailure, phone.way ?? 'tunnel')}` as Key);
       if (reader.keptAt !== null) return t('mobile.state.kept', { time: timeText(reader.keptAt) });
+      if (reader.linkFailure && reader.fleet) return t('mobile.state.stays');
     }
     return reader.phase === 'ready' ? t('mobile.state.fresh') : t('mobile.state.reading');
   });
@@ -316,91 +443,100 @@
 
 <svelte:document onvisibilitychange={onVisible} />
 
+{#snippet go(page: 'connection' | 'notices' | 'update', name: string, state: string)}
+  <li>
+    <button type="button" class="row" data-page={page} onclick={() => void show(page)}>
+      <span class="what">{name}</span>
+      <span class="state">{state}</span>
+      <span class="arrow" aria-hidden="true">›</span>
+    </button>
+  </li>
+{/snippet}
+
+{#snippet versionsRow()}
+  <li>
+    <button type="button" class="row" onclick={() => void openVersions()}>
+      <span class="what">{t('menu.versions')}</span>
+      <span class="arrow" aria-hidden="true">›</span>
+    </button>
+  </li>
+{/snippet}
+
 <main class="phone">
   {#if phone === null}
-    <p class="state" role="status">{t('mobile.loading')}</p>
+    <p class="view state" role="status">{t('mobile.loading')}</p>
   {:else if !phone.paired && !phone.vault}
-    <section class="pair" aria-labelledby="pair-h">
+    <section class="view pair" aria-labelledby="pair-h">
       <h1 id="pair-h" tabindex="-1" bind:this={pairHeading}>{t('mobile.pair.heading')}</h1>
       <p>{t('mobile.pair.intro')}</p>
-      <button type="button" class="big" onclick={scan}>{t('mobile.pair.scan')}</button>
-      <form onsubmit={pair} novalidate>
-        <label data-hint={t('hint.form.mobile.link')}>
-          {t('mobile.pair.link')}
-          <input
-            type="url"
-            autocomplete="off"
-            spellcheck="false"
-            bind:value={link}
-            bind:this={linkField}
-            oninput={() => (linkProblem = null)}
-            aria-invalid={linkProblem !== null}
-            aria-describedby={linkProblem !== null ? 'pair-link-problem' : undefined}
-          />
-        </label>
-        {#if linkProblem !== null}
-          <p id="pair-link-problem" class="problem" role="alert">{linkProblem}</p>
-        {/if}
-        <label data-hint={t('hint.form.mobile.name')}>
-          {t('mobile.pair.name')}
-          <input type="text" maxlength="40" autocomplete="off" bind:value={name} />
-        </label>
-        <!-- The button is there until the pairing is on its way; then it keeps its words, says so and waits. -->
-        <button type="submit" class="big primary" disabled={busy} aria-busy={busy}>{t('mobile.pair.go')}</button>
-        {#if busy}
-          <p class="state" role="status">{t('mobile.pair.busy')}</p>
-        {/if}
-      </form>
-      <h2>{t('mobile.pair.vault')}</h2>
-      <button type="button" class="big" onclick={pickVault}>{t('mobile.pair.vault_go')}</button>
-      <!-- Also without a pairing: a hub that no longer takes this version refuses exactly that. -->
-      <UpdatePanel {update} {t} lang={langOf(languages)} />
-      <button type="button" class="big" onclick={() => void openVersions()}>{t('menu.versions')}</button>
+      <button type="button" class="big primary" onclick={scan}>{t('mobile.pair.scan')}</button>
+      <ul class="rows">
+        <li>
+          <details bind:open={linkOpen}>
+            <summary class="row"><span class="what">{t('mobile.pair.by_link')}</span><span class="arrow" aria-hidden="true">›</span></summary>
+            <form onsubmit={pair} novalidate>
+              <label data-hint={t('hint.form.mobile.link')}>
+                {t('mobile.pair.link')}
+                <input
+                  type="url"
+                  autocomplete="off"
+                  spellcheck="false"
+                  bind:value={link}
+                  bind:this={linkField}
+                  oninput={() => (linkProblem = null)}
+                  aria-invalid={linkProblem !== null}
+                  aria-describedby={linkProblem !== null ? 'pair-link-problem' : undefined}
+                />
+              </label>
+              {#if linkProblem !== null}
+                <p id="pair-link-problem" class="problem" role="alert">{linkProblem}</p>
+              {/if}
+              <label data-hint={t('hint.form.mobile.name')}>
+                {t('mobile.pair.name')}
+                <input type="text" maxlength="40" autocomplete="off" bind:value={name} />
+              </label>
+              <!-- The button is there until the pairing is on its way; then it keeps its words, says so and waits. -->
+              <button type="submit" class="big primary" disabled={busy} aria-busy={busy}>{t('mobile.pair.go')}</button>
+              {#if busy}
+                <p class="state" role="status">{t('mobile.pair.busy')}</p>
+              {/if}
+            </form>
+          </details>
+        </li>
+        <li>
+          <button type="button" class="row" onclick={pickVault}>
+            <span class="what">{t('mobile.pair.vault_go')}<small>{t('mobile.pair.vault')}</small></span>
+            <span class="arrow" aria-hidden="true">›</span>
+          </button>
+        </li>
+        <!-- Also without a pairing: a hub that no longer takes this version refuses exactly that. -->
+        <li>
+          <details>
+            <summary class="row"><span class="what">{t('mobile.update.row')}</span><span class="state">{updateState}</span><span class="arrow" aria-hidden="true">›</span></summary>
+            <div><UpdatePanel {update} {t} lang={langOf(languages)} /></div>
+          </details>
+        </li>
+        {@render versionsRow()}
+      </ul>
     </section>
   {:else}
     <header class="bar">
-      {#if reader?.machinesView}
-        <button type="button" class="icon" onclick={() => (reader?.machineOpen ? (reader.machineOpen = null) : reader?.hideMachines())} aria-label={t('mobile.back')}>←</button>
-      {:else if reader?.openKey}
-        <button type="button" class="icon" onclick={() => reader?.close()} aria-label={t('mobile.back')}>←</button>
+      {#if settings !== null || reader?.openKey || reader?.machineOpen}
+        <button type="button" class="icon" onclick={() => void back()} aria-label={t('mobile.back')}>←</button>
       {/if}
       <div class="where">
-        <span class="way">{wayText(phone)}</span>
-        <span class="age" role="status">{status}</span>
+        <h1 tabindex="-1" bind:this={title} translate={view === 'repo' || view === 'machine' ? 'no' : undefined}>{heading}</h1>
+        <p class="line"><span class="age" role="status">{status}</span> · {wayText(phone)}</p>
       </div>
-      {#if reader?.hasMachines && !reader.machinesView && !reader.openKey}
-        <button type="button" class="text" onclick={() => reader?.showMachines()}>{t('menu.machines')}</button>
+      {#if settings === null}
+        <button type="button" class="icon" onclick={() => reader?.reload()} aria-label={t('mobile.reload')}>⟳</button>
+        <button type="button" class="icon" onclick={() => void show('list')} aria-label={t('mobile.settings')} bind:this={settingsButton}>⚙</button>
       {/if}
-      <button type="button" class="icon" onclick={() => reader?.reload()} aria-label={t('mobile.reload')}>⟳</button>
-      <button type="button" class="icon" onclick={() => (settings = !settings)} aria-label={t('mobile.settings')} aria-expanded={settings} bind:this={settingsButton}>⚙</button>
     </header>
 
-    {#if settings}
-      <section class="settings" aria-label={t('mobile.settings')}>
-        {#if phone.paired && !phone.vault}
-          <h2>{t('mobile.push.heading')}</h2>
-          {#if phone.way !== 'tailnet'}
-            <p>{t('mobile.push.only_tailnet')}</p>
-          {:else if push && !push.distributor}
-            <p>{t('mobile.push.no_distributor')}</p>
-          {:else}
-            <label class="switch" data-hint={t('hint.form.mobile.push')}>
-              <input type="checkbox" checked={push?.subscribed ?? false} onchange={(e) => togglePush(e.currentTarget.checked)} />
-              {t('mobile.push.label')}
-            </label>
-            {#if push && push.subscribed && !push.notices}<p>{t('mobile.push.no_notices')}</p>{/if}
-          {/if}
-          <button type="button" class="big danger" onclick={() => (askUnpair = true)}>{t('mobile.unpair')}</button>
-        {/if}
-        {#if phone.vault}
-          <button type="button" class="big" onclick={vaultOff}>{t('mobile.vault.off')}</button>
-        {/if}
-        <UpdatePanel {update} {t} lang={langOf(languages)} bind:heading={aboutHeading} />
-        <button type="button" class="big" onclick={() => void openVersions()}>{t('menu.versions')}</button>
-      </section>
-    {/if}
+    {#if trouble}<p class="trouble" role="status">{trouble}</p>{/if}
 
-    {#if offerAuto}
+    {#if settings === null && offerAuto}
       <section class="offer" aria-label={t('mobile.update.heading')}>
         <p>{t('mobile.update.offer')}</p>
         <div class="answers">
@@ -408,7 +544,7 @@
           <button type="button" class="text" onclick={() => void answerOffer(false)}>{t('mobile.update.offer_no')}</button>
         </div>
       </section>
-    {:else if update.info?.found && !settings && !hideFound}
+    {:else if update.info?.found && settings === null && !hideFound}
       <section class="offer" aria-label={t('mobile.update.heading')}>
         <p>{t('mobile.update.waiting')}</p>
         <div class="answers">
@@ -416,6 +552,35 @@
           <button type="button" class="text" onclick={later}>{t('mobile.update.later')}</button>
         </div>
       </section>
+    {/if}
+
+    {#if states}
+      {@const local = localWords(states, t)}
+      {@const ci = ciWords(states, t)}
+      <div class="head">
+        <div class="states">
+          <ToneView tone={local.tone} label={local.label} />
+          <ToneView tone={ci.tone} label={ci.label} link={ci.link} />
+        </div>
+        {#if red && canRerun && phone.confirm}
+          <!-- It stays under the question and while the hub answers: the focus comes back to it. -->
+          <button type="button" class="text rerun" aria-busy={busy} onclick={() => (askRerun = !busy)}>{t('mobile.rerun.button')}</button>
+        {/if}
+      </div>
+      {#if red && canRerun && !phone.confirm}<p class="trouble">{t('mobile.rerun.no_confirm')}</p>{/if}
+      {#if askRerun}
+        <Confirm
+          heading={t('mobile.rerun.heading')}
+          what={t('mobile.rerun.ask', { repo: openRow?.name ?? '' })}
+          yes={t('mobile.rerun.yes')}
+          no={t('mobile.rerun.no')}
+          onanswer={(yes) => void rerun(yes)}
+        />
+      {/if}
+    {/if}
+
+    {#if part !== null}
+      <div class="strip"><Tabs parts={tabs} value={part} label={t('mobile.parts')} {t} onchoose={choose} /></div>
     {/if}
 
     {#if askUnpair}
@@ -429,40 +594,72 @@
       />
     {/if}
 
-    {#if reader}
-      {#if reader.machinesView}
-        <Machines app={reader} {t} />
-      {:else}
-      <p class="partial">{t('mobile.partial')}</p>
-      {#if reader.openKey}
-        {#if red && canRerun}
-          <div class="rerun">
-            {#if !phone.confirm}
-              <p>{t('mobile.rerun.no_confirm')}</p>
-            {:else}
-              <!-- It stays under the question and while the hub answers: the focus comes back to it. -->
-              <button type="button" class="big" aria-busy={busy} onclick={() => (askRerun = !busy)}>{t('mobile.rerun.button')}</button>
-              {#if askRerun}
-                <Confirm
-                  heading={t('mobile.rerun.heading')}
-                  what={t('mobile.rerun.ask', { repo: openRow?.name ?? '' })}
-                  yes={t('mobile.rerun.yes')}
-                  no={t('mobile.rerun.no')}
-                  onanswer={(yes) => void rerun(yes)}
-                />
-              {/if}
-            {/if}
-          </div>
+    {#if settings === 'list'}
+      <ul class="rows settings">
+        {@render go('connection', t('mobile.connection'), wayText(phone))}
+        {#if phone.paired && !phone.vault}{@render go('notices', t('mobile.push.heading'), noticesState)}{/if}
+        {@render go('update', t('mobile.update.row'), updateState)}
+        {@render versionsRow()}
+        {#if phone.paired && !phone.vault}
+          <li class="apart">
+            <button type="button" class="row danger" onclick={() => (askUnpair = true)}>
+              <span class="what">{t('mobile.unpair')}</span>
+              <span class="arrow" aria-hidden="true">›</span>
+            </button>
+          </li>
         {/if}
-        <Detail app={reader} {t} />
-      {:else if reader.fleet}
-        <Overview app={reader} {t} />
-      {:else if reader.phase === 'failed'}
-        <p class="state" role="status">{status}</p>
-      {:else}
-        <p class="state" role="status">{t('mobile.state.reading')}</p>
-      {/if}
-      {/if}
+      </ul>
+    {:else if settings === 'connection'}
+      <section class="view settings">
+        <dl>
+          <dt>{t('mobile.connection')}</dt>
+          <dd>{wayText(phone)}</dd>
+          <dt>{t('mobile.connection.state')}</dt>
+          <dd>{status}</dd>
+          {#if phone.name}
+            <dt>{t('mobile.connection.name')}</dt>
+            <dd translate="no">{phone.name}</dd>
+          {/if}
+        </dl>
+        <p class="muted">{t('mobile.partial')}</p>
+        {#if phone.vault}
+          <button type="button" class="big" onclick={vaultOff}>{t('mobile.vault.off')}</button>
+        {/if}
+      </section>
+    {:else if settings === 'notices'}
+      <section class="view settings">
+        {#if phone.way !== 'tailnet'}
+          <p>{t('mobile.push.only_tailnet')}</p>
+        {:else if push && !push.distributor}
+          <p>{t('mobile.push.no_distributor')}</p>
+        {:else}
+          <label class="switch" data-hint={t('hint.form.mobile.push')}>
+            <input type="checkbox" checked={push?.subscribed ?? false} onchange={(e) => togglePush(e.currentTarget.checked)} />
+            {t('mobile.push.label')}
+          </label>
+          {#if push && push.subscribed && !push.notices}<p>{t('mobile.push.no_notices')}</p>{/if}
+        {/if}
+      </section>
+    {:else if settings === 'update'}
+      <section class="view settings"><UpdatePanel {update} {t} lang={langOf(languages)} /></section>
+    {/if}
+
+    {#if reader}
+      <!-- Under the settings it stays as it is, with what was typed and chosen. -->
+      <div class="view" class:machine={view === 'machine'} hidden={settings !== null}>
+        {#if reader.machinesView}
+          <div role={view === 'start' ? 'tabpanel' : undefined} aria-labelledby={view === 'start' ? 'part-machines' : undefined}><Machines app={reader} {t} /></div>
+        {:else if reader.openKey}
+          <Detail app={reader} {t} />
+        {:else if reader.fleet}
+          <div {...panel('repos')}><Repos app={reader} {t} /></div>
+          {#if reader.fleet.metrics}
+            <div {...panel('costs')}><Metrics metrics={reader.fleet.metrics} {t} heading="metrics.fleet_heading" id="fleet-metrics-heading" /></div>
+          {/if}
+        {:else if reader.phase !== 'failed'}
+          <p class="state" role="status">{t('mobile.state.reading')}</p>
+        {/if}
+      </div>
     {/if}
   {/if}
 
@@ -477,48 +674,74 @@
 
 <style>
   /* The page runs under the status bar, the notch and the gesture bar (viewport-fit=cover, an edge-to-edge window of the
-     shell): what is read or tapped keeps inside the safe area. */
+     shell): what is read or tapped keeps inside the safe area. The rows go up to both edges and keep the room themselves. */
   .phone {
+    --bar: 4rem;
     max-inline-size: 48rem;
     margin-inline: auto;
     padding-block-start: env(safe-area-inset-top, 0px);
     padding-block-end: calc(2rem + env(safe-area-inset-bottom, 0px));
-    padding-inline: max(0.75rem, env(safe-area-inset-left, 0px)) max(0.75rem, env(safe-area-inset-right, 0px));
     -webkit-tap-highlight-color: transparent;
   }
   /* The bar sticks to the top edge of the screen and carries the notch's room itself, so that nothing scrolls under it. */
   .bar {
     position: sticky;
     inset-block-start: 0;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.25rem;
+    min-block-size: calc(var(--bar) + env(safe-area-inset-top, 0px));
     margin-block-start: calc(-1 * env(safe-area-inset-top, 0px));
     padding-block: 0.5rem;
     padding-block-start: calc(0.5rem + env(safe-area-inset-top, 0px));
+    padding-inline: max(0.25rem, env(safe-area-inset-left, 0px)) max(0.25rem, env(safe-area-inset-right, 0px));
     background: var(--bg);
     border-block-end: 1px solid var(--line);
+    z-index: 2;
+  }
+  .strip {
+    position: sticky;
+    inset-block-start: calc(var(--bar) + env(safe-area-inset-top, 0px));
+    background: var(--bg);
     z-index: 1;
   }
   .where {
     flex: 1;
-    display: flex;
-    flex-direction: column;
     min-inline-size: 0;
+    padding-inline: 0.25rem;
   }
-  .way {
-    font-weight: 600;
-    overflow-wrap: anywhere;
+  .where:first-child {
+    padding-inline-start: 0.75rem;
   }
-  .age {
+  .where h1,
+  .where .line {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .where h1 {
+    font-size: 1.15rem;
+    line-height: 1.4;
+  }
+  .where .line {
     color: var(--muted);
-    font-size: 0.9em;
+    font-size: 0.85em;
+    line-height: 1.4;
   }
   .icon,
   .text,
   .big {
     min-block-size: 48px;
     min-inline-size: 48px;
+    border-radius: 6px;
+  }
+  .icon {
+    flex: none;
+    border: 0;
+    background: none;
+    font-size: 1.25rem;
   }
   .text {
     padding-inline: 0.75rem;
@@ -526,25 +749,44 @@
   .big {
     display: block;
     inline-size: 100%;
-    margin-block: 0.5rem;
+    margin-block: 0.75rem;
   }
   .primary {
     background: var(--accent);
     color: var(--accent-text);
   }
-  .danger {
-    color: var(--bad);
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem var(--side);
+    border-block-end: 1px solid var(--line);
+  }
+  .states {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+  .rerun {
+    flex: none;
+    font-weight: 600;
+  }
+  .pair h1 {
+    font-size: 1.25rem;
+    padding-block-start: 1rem;
+  }
+  .pair .rows {
+    margin-block-start: 1.5rem;
   }
   .pair label,
   .switch {
     display: block;
     margin-block: 0.75rem;
   }
-  .pair input[type='url'],
-  .pair input[type='text'] {
+  .pair input {
     display: block;
     inline-size: 100%;
-    min-block-size: 48px;
     margin-block-start: 0.25rem;
   }
   .switch input {
@@ -552,20 +794,29 @@
     min-block-size: 24px;
     margin-inline-end: 0.5rem;
   }
+  .settings dt {
+    color: var(--muted);
+    font-size: 0.85em;
+    margin-block-start: 1rem;
+  }
+  .settings dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .rows.settings {
+    margin-inline: 0;
+  }
   .answers {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
   }
-  .settings,
   .offer,
-  .rerun {
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 0.75rem;
-    margin-block: 0.75rem;
+  .trouble {
+    margin: 0;
+    padding: 0.75rem var(--side);
+    border-block-end: 1px solid var(--line);
   }
-  .partial,
   .state {
     color: var(--muted);
   }
@@ -576,9 +827,10 @@
   .notice {
     position: sticky;
     inset-block-end: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    margin-inline: var(--side);
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border-radius: 6px;
     padding: 0.75rem;
   }
 </style>

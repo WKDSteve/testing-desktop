@@ -14,7 +14,7 @@ describe('the phone page can be unpaired', () => {
   });
 
   it('shows the button in the settings of a paired phone and asks before it acts', () => {
-    const settings = page.slice(page.indexOf('<section class="settings"'), page.indexOf('</section>', page.indexOf('<section class="settings"')));
+    const settings = page.slice(page.indexOf("{#if settings === 'list'}"), page.indexOf("{:else if settings === 'connection'}"));
     expect(settings).toMatch(/\{#if phone\.paired && !phone\.vault\}[^]*askUnpair = true[^]*mobile\.unpair'/);
     expect(page).toMatch(/\{#if askUnpair\}\s*<Confirm\s[^]*?mobile\.unpair\.yes[^]*?void unpair\(yes\)/);
   });

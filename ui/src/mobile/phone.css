@@ -1,0 +1,308 @@
+/* The views of the phone: rows up to both edges with a line between them, no boxes in boxes (MUI-09). The views below
+   `.view` are those of the page on the PC and bring their own look; what is a card there is a stretch of the page here. */
+
+.phone {
+  --side: max(1rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+}
+.phone .view {
+  padding-inline: var(--side);
+}
+.phone .view > :first-child {
+  margin-block-start: 0;
+}
+.phone p {
+  margin-block: 0.75rem;
+}
+.phone .muted {
+  color: var(--muted);
+}
+.phone .small {
+  font-size: 0.85em;
+}
+.phone .bad {
+  color: var(--bad);
+}
+.phone .warn {
+  color: var(--warn);
+}
+
+/* What is typed in and pressed */
+.phone :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), select, .choice) {
+  box-sizing: border-box;
+  min-block-size: 48px;
+  max-inline-size: 100%;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: max(1rem, 16px);
+}
+.phone :is(button:not(.day), summary, fieldset label) {
+  min-block-size: 48px;
+  min-inline-size: 48px;
+}
+
+/* A row: the name, its state in short, and an arrow when a tap leads on. */
+.phone .rows {
+  list-style: none;
+  margin: 0;
+  margin-inline: calc(-1 * var(--side));
+  padding: 0;
+}
+.phone .rows > li {
+  border-block-end: 1px solid var(--line);
+}
+.phone .rows > li:first-child {
+  border-block-start: 1px solid var(--line);
+}
+.phone .rows > li.apart {
+  margin-block-start: 1.25rem;
+  border-block-start: 1px solid var(--line);
+}
+.phone .row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  inline-size: 100%;
+  min-block-size: 56px;
+  margin: 0;
+  padding: 0.5rem var(--side);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.phone .row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+.phone .row.danger {
+  color: var(--bad);
+}
+.phone .row .what {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.phone .row small {
+  display: block;
+  color: var(--muted);
+}
+.phone .row .state {
+  flex: 0 1 auto;
+  max-inline-size: 50%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9em;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.phone .row .arrow {
+  color: var(--muted);
+  font-size: 1.25em;
+  line-height: 1;
+}
+.phone details > .row {
+  list-style: none;
+}
+.phone details > .row::-webkit-details-marker {
+  display: none;
+}
+.phone details[open] > .row .arrow {
+  rotate: 90deg;
+}
+.phone .rows details > :not(.row) {
+  padding-inline: var(--side);
+}
+
+/* The tab says the name already: the heading stays for a screen reader. */
+.phone [role='tabpanel'] .part-name {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The cards and lists of the PC, flat */
+.phone .view .card.card {
+  block-size: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.phone .view .grid.grid {
+  display: block;
+  margin-inline: calc(-1 * var(--side));
+}
+.phone .view .grid.grid > li {
+  padding: 0.75rem var(--side);
+  border-block-end: 1px solid var(--line);
+}
+.phone .view .grid.grid > li:first-child {
+  border-block-start: 1px solid var(--line);
+}
+.phone .view :is(.cases, .findings, .names, .groups, .systems, .red-top) {
+  margin-block: 0;
+  margin-inline: calc(-1 * var(--side));
+  padding: 0;
+  list-style: none;
+}
+.phone .view :is(.cases, .findings, .names, .groups, .systems, .red-top) > li {
+  margin: 0;
+  padding: 0.75rem var(--side);
+  border-block-end: 1px solid var(--line);
+}
+.phone .view :is(.systems, .names) > li {
+  padding-block: 0.25rem;
+}
+.phone .view .cases > li {
+  display: block;
+}
+.phone .view .cases .case-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.1rem 0.6rem;
+}
+.phone .view .cases .case-head > :last-child {
+  grid-area: 1 / 3 / span 2;
+}
+.phone .view .cases .case-head > :is(.tag, .mono) {
+  grid-column: 1 / 3;
+  justify-self: start;
+}
+.phone .view pre {
+  border-radius: 6px;
+}
+/* The log of the runs: when and what on the left, how it ended on the right */
+.phone .view .runs,
+.phone .view .runs tbody {
+  display: block;
+}
+.phone .view .runs thead {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.phone .view .runs tbody tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.1rem 0.75rem;
+  margin-inline: calc(-1 * var(--side));
+  padding: 0.6rem var(--side);
+  border-block-end: 1px solid var(--line);
+}
+.phone .view .runs tbody tr:first-child {
+  border-block-start: 1px solid var(--line);
+}
+.phone .view .runs tbody td {
+  display: block;
+  padding: 0;
+  border: 0;
+  text-align: start;
+}
+.phone .view .runs tbody td:is(.kind, .mono, .number) {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.phone .view .runs tbody td.result {
+  grid-area: 1 / 2;
+}
+.phone .view .runs tbody td.number {
+  grid-area: 2 / 2;
+}
+.phone .view .runs tbody td:is(.result, .number) {
+  text-align: end;
+}
+.phone .view .runs tbody td[colspan] {
+  grid-column: 1 / -1;
+}
+
+/* Buttons are flat: one line around them, the main one filled */
+.phone button:not(.day, .row, .icon, .primary, .choice, [role='tab'], [role='menuitem']) {
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+.phone .view button:is(.link, .go, .plain) {
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+.phone .primary {
+  border: 1px solid var(--accent);
+}
+.phone a {
+  color: var(--accent);
+}
+.phone .tone {
+  white-space: normal;
+}
+
+/* Room below the tabs, and between what stands below each other in a part */
+.phone .view [role='tabpanel'],
+.phone .view.machine,
+.phone .view.settings {
+  padding-block-start: 0.75rem;
+}
+.phone .view h3 {
+  margin-block: 1.5rem 0.5rem;
+}
+.phone .view .save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1rem;
+}
+
+/* The figures: a line between them instead of a box around each */
+.phone .view .tiles.tiles {
+  display: block;
+  margin: 0;
+  margin-inline: calc(-1 * var(--side));
+}
+.phone .view .tiles.tiles > div {
+  padding: 0.6rem var(--side);
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+
+/* A name and a number need one line, so that the list below them is in sight */
+.phone .view .tiles.short > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding-block: 0.4rem;
+}
+.phone .view .tiles.short dd {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.phone .view .tiles.short > div:first-child {
+  border-block-start: 1px solid var(--line);
+}
+.phone .view .card.card > .head {
+  margin-block-start: 0.75rem;
+}
+
+/* What narrows the runs: the search over the whole width, the rest below it */
+.phone .view .runs-head input[type='search'] {
+  flex: 1 1 100%;
+  order: -1;
+}

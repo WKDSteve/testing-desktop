@@ -9,6 +9,7 @@
   import { byTime, everyDay, greenShare, UNKNOWN_MACHINE, type ChartDay, type History } from '../lib/machineHistory';
   import type { Machine } from '../lib/machines';
   import { shown } from '../lib/model';
+  import { getParts } from '../lib/parts';
   import type { Reader } from '../lib/reader.svelte';
   import { timeOf } from '../lib/runWords';
   import BarLegend from './BarLegend.svelte';
@@ -45,6 +46,7 @@
   } = $props();
 
   const formats = getFormats();
+  const parts = getParts();
   const list = untrack(() => app.machineRunList());
   // the page of another machine is another component (`{#key}` in the overview)
   const id = untrack(() => m.id);
@@ -82,11 +84,20 @@
   }
 </script>
 
-<section aria-labelledby="machine-heading" aria-busy={app.machinesBusy}>
-  <button type="button" class="plain" onclick={() => (app.machineOpen = null)}>← {t('machines.all')}</button>
+{#snippet figures()}
+  <dl class="tiles short">
+    <div><dt>{over}</dt><dd>{count(history.totals.runs)}</dd></div>
+    <div><dt>{t('machines.busy')}</dt><dd>{timeOf(history.totals.busySeconds, t)}</dd></div>
+    <div><dt>{t('machines.nothing_new')}</dt><dd>{share === null ? '–' : formats().percent(share)}</dd></div>
+    <div><dt>{t('machines.partial')}</dt><dd>{count(history.totals.partial)}</dd></div>
+  </dl>
+{/snippet}
+
+<section aria-labelledby={parts.phone ? undefined : 'machine-heading'} aria-busy={app.machinesBusy}>
+  {#if !parts.phone}<button type="button" class="plain" onclick={() => (app.machineOpen = null)}>← {t('machines.all')}</button>{/if}
   <div class="head">
     <div class="tools">
-      <h1 id="machine-heading" tabindex="-1" bind:this={heading} translate={m.id === UNKNOWN_MACHINE ? undefined : 'no'}>{m.id === UNKNOWN_MACHINE ? t('machines.unnamed') : shown(m.label)}</h1>
+      {#if !parts.phone}<h1 id="machine-heading" tabindex="-1" bind:this={heading} translate={m.id === UNKNOWN_MACHINE ? undefined : 'no'}>{m.id === UNKNOWN_MACHINE ? t('machines.unnamed') : shown(m.label)}</h1>{/if}
       {#if inList}
         {@render stateOf(m)}
         {#if m.kind}<span class="muted small">{t(`machines.kind.${m.kind}` as Key)}</span>{/if}
@@ -112,19 +123,15 @@
     <p class="muted">{t('machines.no_longer')}</p>
   {/if}
 
-  <dl class="tiles">
-    <div><dt>{over}</dt><dd>{count(history.totals.runs)}</dd></div>
-    <div><dt>{t('machines.busy')}</dt><dd>{timeOf(history.totals.busySeconds, t)}</dd></div>
-    <div><dt>{t('machines.nothing_new')}</dt><dd>{share === null ? '–' : formats().percent(share)}</dd></div>
-    <div><dt>{t('machines.partial')}</dt><dd>{count(history.totals.partial)}</dd></div>
-  </dl>
+  {#if !parts.phone || history.totals.runs === 0}{@render figures()}{/if}
 
   {#if history.totals.runs === 0}
     <p class="muted">{t(history.since === null ? 'machines.never' : 'machines.nothing')}</p>
   {:else}
     <div class="wide">
       <div class="two">
-        <section class="card" aria-labelledby="machine-days">
+        <section class="card" aria-labelledby="machine-days" {...parts.panel('machine-days')}>
+          {#if parts.phone}{@render figures()}{/if}
           <div class="head">
             <h2 id="machine-days">{t('machines.by_day')}</h2>
             <Choice
@@ -136,6 +143,10 @@
             />
           </div>
           <DayBars days={chart} {of} {words} label={t('machines.by_day')} picked={day} onpick={(d) => (day = day === d ? null : d)} />
+          {#if parts.phone && day}
+            <!-- what the click on a day narrows is in another part here -->
+            <button type="button" class="box" onclick={() => parts.go('machine-runs')}>{t('machines.runs_of', { day: formats().day(day) })}</button>
+          {/if}
           {#if of === 'runs'}
             <BarLegend figures={history.totals} {t} />
           {/if}
@@ -151,8 +162,8 @@
             </table>
           </details>
         </section>
-        <section class="card" aria-labelledby="machine-repos">
-          <h2 id="machine-repos">{t('machines.repos')}</h2>
+        <section class="card" aria-labelledby="machine-repos" {...parts.panel('machine-repos')}>
+          <h2 id="machine-repos" class="part-name">{t('machines.repos')}</h2>
           <table>
             <thead><tr><th scope="col">{t('machines.col.repo')}</th><th scope="col" class="n">{t('machines.runs')}</th><th scope="col" class="n">{t('machines.time')}</th><th scope="col" class="n">{t('machines.red')}</th></tr></thead>
             <tbody>
@@ -170,9 +181,9 @@
     </div>
   {/if}
 
-  <section class="card" aria-labelledby="machine-runs">
+  <section class="card" aria-labelledby="machine-runs" {...parts.panel('machine-runs')}>
     <div class="head">
-      <h2 id="machine-runs">{day ? t('machines.runs_of', { day: formats().day(day) }) : t('machines.runs_last')}</h2>
+      <h2 id="machine-runs" class:part-name={day === null}>{day ? t('machines.runs_of', { day: formats().day(day) }) : t('machines.runs_last')}</h2>
       <div class="tools">
         {#if choices.length > 1}
           <label data-hint={t('hint.form.machines.repo')}>

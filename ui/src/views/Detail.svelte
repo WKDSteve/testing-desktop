@@ -7,17 +7,20 @@
   import type { Key } from '../lib/i18n';
   import { taskIntent } from '../lib/intent';
   import { caseCopy, messageGroups } from '../lib/insight';
-  import { caseTitle, redCases, shown, viewOf, type Tone } from '../lib/model';
+  import { caseTitle, ciTip, redCases, shown, SYSTEMS, viewOf, type Tone } from '../lib/model';
+  import { getParts } from '../lib/parts';
   import { mayNeedRelease, releaseCommand } from '../lib/release';
   import { fileTextProblem, type RunView } from '../lib/run';
   import CopyIcon from './CopyIcon.svelte';
   import CopyText from './CopyText.svelte';
   import HistoryView from './History.svelte';
   import MetricsView from './Metrics.svelte';
+  import Tip from './Tip.svelte';
   import ToneView from './Tone.svelte';
 
   let { app, t }: { app: Reader; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
 
+  const parts = getParts();
   const doc = $derived(app.repo);
   const view = $derived(doc ? viewOf(doc.repo) : null);
   const cases = $derived(doc ? redCases(doc.cases) : []);
@@ -116,15 +119,40 @@
   }
 </script>
 
-<section aria-labelledby="detail-heading">
-  <button type="button" class="back" onclick={() => app.close()}>← {t('detail.back')}</button>
-  <h1 id="detail-heading" translate="no">{shown(name)}</h1>
+<!-- On which machines it ran, and on a phone the CI of each system, which the overview of the PC has in its columns. -->
+{#snippet where()}
+  {#if parts.phone && view?.run}
+    <h3>{t('col.ci')}</h3>
+    <ul class="systems">
+      {#each SYSTEMS as system (system)}
+        {@const tip = ciTip(view, system)}
+        <li>
+          <span translate="no">{system}</span>
+          <Tip text={t(tip.key, tip.params)}><ToneView tone={view.ci[system].tone} label={toneWord(view.ci[system].tone)} link={view.ci[system].link} /></Tip>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if doc && app.hasMachines}
+    <!-- a chunk of its own; without it the page of the repository says what it always said -->
+    {#await import('./RanOn.svelte') then view}
+      {#key doc.repo.name}<view.default {app} repo={doc.repo.name} {t} />{/key}
+    {/await}
+  {/if}
+{/snippet}
+
+<section aria-labelledby={parts.phone ? undefined : 'detail-heading'}>
+  {#if !parts.phone}
+    <button type="button" class="back" onclick={() => app.close()}>← {t('detail.back')}</button>
+    <h1 id="detail-heading" translate="no">{shown(name)}</h1>
+  {/if}
 
   {#if app.repoFailure}
     <p class="bad" role="status">{t('detail.failed', { message: shown(app.repoFailure) ?? '' })}</p>
   {:else if !doc || !view}
     <p class="muted" role="status">{t('detail.loading', { name: shown(name) ?? '' })}</p>
   {:else}
+    {#if !parts.phone}
     <p class="summary">
       {#if view.local}
         <ToneView tone={view.local.tone} label={view.local.failed > 0 ? t('local.failed', { n: view.local.failed }) : toneWord(view.local.tone)} />
@@ -135,7 +163,9 @@
         <ToneView tone={view.run.tone} label={`${t('ci.run')}: ${toneWord(view.run.tone)}`} link={view.run.link} />
       {/if}
     </p>
+    {/if}
 
+    <div {...parts.panel('cases')}>
     {#if doc.notes.length > 0}
       <h2>{t('detail.notes')}</h2>
       <ul class="notes">
@@ -145,7 +175,7 @@
       </ul>
     {/if}
 
-    <h2>{t('detail.red_cases')}</h2>
+    <h2 class="part-name">{t('detail.red_cases')}</h2>
     {#if cases.length === 0}
       <p class="muted">{t('detail.no_red')}</p>
     {:else}
@@ -212,22 +242,21 @@
         <p class="muted">{t('detail.omitted', { n: doc.cases_omitted })}</p>
       {/if}
     {/if}
+    </div>
 
-    {#if doc.history}
-      <HistoryView history={doc.history} repo={doc.repo.name} cases={doc.cases} {t} />
+    {#if doc.history && (!parts.phone || doc.history.runs.length > 0)}
+      <HistoryView history={doc.history} repo={doc.repo.name} cases={doc.cases} {t} more={parts.phone ? where : undefined} />
+    {:else if parts.phone}
+      <div {...parts.panel('runs')}>{@render where()}</div>
     {/if}
 
     {#if doc.metrics}
-      <MetricsView metrics={doc.metrics} {t} />
+      <div {...parts.panel('costs')}><MetricsView metrics={doc.metrics} {t} /></div>
     {/if}
 
-    {#if app.hasMachines}
-      <!-- a chunk of its own; without it the page of the repository says what it always said -->
-      {#await import('./RanOn.svelte') then view}
-        {#key doc.repo.name}<view.default {app} repo={doc.repo.name} {t} />{/key}
-      {/await}
-    {/if}
+    {#if !parts.phone}{@render where()}{/if}
 
+    <div {...parts.panel('guard')}>
     {#if guard}
       <h2>{t('col.guard')}</h2>
       <p><strong>{t(guardWord(guard))}</strong>. {t(guardTip(guard))}</p>
@@ -253,6 +282,7 @@
         <p class="run"><button type="button" onclick={() => hub.showRelease(remote?.repo ?? undefined, waits ?? undefined)}>{t(waits ? 'waits.open' : 'release.detail.open')}</button></p>
       {/if}
     {/if}
+    </div>
 
     {#if hub}
       {@const run = hub.run}
@@ -341,7 +371,8 @@
     {/if}
 
     {#if app.hasFindings}
-    <h2>{t('findings.heading')}</h2>
+    <div {...parts.panel('findings')}>
+    <h2 class="part-name">{t('findings.heading')}</h2>
     {#if app.findingsFailure}
       <p class="bad" role="status">{t('findings.failed', { message: shown(app.findingsFailure) ?? '' })}</p>
     {:else if app.findings === null}
@@ -425,6 +456,7 @@
         {/each}
       </ul>
     {/if}
+    </div>
     {/if}
 
     {#if import.meta.env.MODE !== 'web' && hub && app.openKey}
@@ -550,6 +582,17 @@
   .pair {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+  .systems {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .systems > li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     gap: 0.75rem;
   }
   .sheets {

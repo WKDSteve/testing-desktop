@@ -113,11 +113,11 @@
 {:else}
   <section aria-labelledby="machines-heading" aria-busy={app.machinesBusy}>
     <div class="head">
-      <h1 id="machines-heading" tabindex="-1" bind:this={heading}>{t('machines.heading')}</h1>
+      <h1 id="machines-heading" class="part-name" tabindex="-1" bind:this={heading}>{t('machines.heading')}</h1>
       <div class="tools">{@render head()}</div>
     </div>
     {@render foot()}
-    <dl class="tiles">
+    <dl class="tiles short">
       {@render figure(t('machines.free'), count(now.free))}
       {@render figure(t('machines.busy_now'), count(now.busy))}
       {@render figure(t('machines.away'), count(now.away))}

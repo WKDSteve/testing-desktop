@@ -14,7 +14,7 @@ return {
     { ask = "The app shows the fleet as the page of the PC does: the same repositories, the red ones first?" },
     { ask = "A red repository opens with its red cases and their output, readable without zooming?" },
     {
-      ask = "Settings, Tell me when a main turns red, with Sunup or ntfy on the phone: the app says notices are on?",
+      ask = "Settings, Notices, Tell me when a main turns red, with Sunup or ntfy on the phone: the app says notices are on?",
     },
     { ask = "A main turns red (a push that fails its CI): a notice comes that says so, and nothing more?" },
     {

@@ -1,11 +1,11 @@
 <script lang="ts">
   // "About this app" on the phone: the installed version, whether to look for a newer one by itself (off until it is
-  // switched on), and the steps of an update, each by a tap. The one button changes its words with the step and stays
+  // switched on), and the steps of an update, each by a tap. The title is the one of the page or the row it stands in. The one button changes its words with the step and stays
   // where it is, so the focus is never lost.
   import type { textsOf } from '../lib/i18n';
   import type { UpdateModel } from './update.svelte';
 
-  let { update, t, lang, heading = $bindable() }: { update: UpdateModel; t: ReturnType<typeof textsOf>; lang: string; heading?: HTMLElement | undefined } = $props();
+  let { update, t, lang }: { update: UpdateModel; t: ReturnType<typeof textsOf>; lang: string } = $props();
 
   const id = $props.id();
   const info = $derived(update.info);
@@ -30,7 +30,6 @@
 </script>
 
 {#if info}
-  <h2 id="{id}-h" tabindex="-1" bind:this={heading}>{t('mobile.update.heading')}</h2>
   <p>
     {info.build === null
       ? t('mobile.update.version', { version: info.version })

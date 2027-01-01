@@ -6,6 +6,7 @@ import { expect, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { focusOutside } from '../e2e/focus';
 import { exportFiles } from './page';
+import { BOARD, RUNS } from './pool';
 
 // The page of testing mobil in a phone's window: the built page (dist-mobile) is served from a folder, and the shell of
 // the app (Tauri's `invoke`) is a fake that answers the commands the page uses. The pairing form and the safe area are
@@ -78,16 +79,22 @@ async function fakeShell(page: Page): Promise<void> {
   }, exportFiles());
 }
 
+/** What the tests change in the document of a repository. */
+type RepoDoc = { cases: unknown[]; cases_omitted: number; notes: string[]; metrics?: unknown; history?: unknown; repo: Record<string, unknown> };
+
 /**
  * The shell of a phone that is paired, over the golden documents: what it was asked to do is kept in `__asked`. A test
  * changes what the hub says with `__ci(state)` (the CI of beta.nvim) and `__dropped()` (the hub took the pairing back);
  * `phone_pair` pairs again. With `update` it is an app that can update itself; a load waits until the test sets
- * `__loaded`.
+ * `__loaded`. `own` changes the documents of the repository; with `held` the findings wait for `__found()`, and with
+ * `__down` the hub does not answer.
  */
-async function pairedShell(page: Page, update?: Record<string, unknown>): Promise<void> {
+async function pairedShell(page: Page, update?: Record<string, unknown>, own: { repo?: (doc: RepoDoc) => void; held?: boolean } = {}): Promise<void> {
   const doc = (name: string) => readFileSync(join(GOLDEN, `${name}.json`), 'utf8');
+  const repo = JSON.parse(doc('repo')) as RepoDoc;
+  own.repo?.(repo);
   await page.addInitScript(
-    (docs: { fleet: string; repo: string; findings: string; about: string; update: Record<string, unknown> | null }) => {
+    (docs: { fleet: string; repo: string; findings: string; about: string; update: Record<string, unknown> | null; held: boolean; board: string; runs: typeof RUNS }) => {
       const nobody = { paired: false, way: null, hub: null, name: null, confirm: false, vault: false };
       const somebody = { paired: true, way: 'tunnel', hub: 'pc', name: 'Phone', confirm: true, vault: false };
       let state: Record<string, unknown> = somebody;
@@ -140,10 +147,20 @@ async function pairedShell(page: Page, update?: Record<string, unknown>): Promis
               return Promise.resolve({ status: 202, body: '{}' });
             case 'link_fetch':
               if (!state['paired']) return Promise.reject({ kind: 'unpaired' });
+              if (win['__down']) return Promise.reject({ kind: 'unreachable' });
               if (path.startsWith('/api/testing/about')) return Promise.resolve(answer(200, docs.about));
               if (path.startsWith('/api/testing/fleet')) return Promise.resolve(answer(200, fleet));
               if (path.startsWith('/api/testing/repo?')) return Promise.resolve(answer(200, docs.repo));
-              if (path.startsWith('/api/testing/finding')) return Promise.resolve(answer(200, docs.findings));
+              if (path.startsWith('/api/testing/finding')) {
+                if (docs.held && !win['__found']) return new Promise((done) => (win['__found'] = () => done(answer(200, docs.findings))));
+                return Promise.resolve(answer(200, docs.findings));
+              }
+              if (path.startsWith('/api/testing/machines/runs')) {
+                const q = new URLSearchParams(path.split('?')[1]);
+                const runs = docs.runs.filter((r) => (!q.get('repo') || r.repo === q.get('repo')) && (!q.get('day') || r.at.startsWith(q.get('day')!)));
+                return Promise.resolve(answer(200, JSON.stringify({ kind: 'hub.machine-runs', status: 'ok', runs, next: null })));
+              }
+              if (path.startsWith('/api/testing/machines')) return Promise.resolve(answer(200, docs.board));
               return Promise.resolve(answer(404, '{"error":{"code":"not_found","message":"not here"}}'));
             default:
               return Promise.reject({ kind: 'failed' });
@@ -153,10 +170,13 @@ async function pairedShell(page: Page, update?: Record<string, unknown>): Promis
     },
     {
       fleet: doc('fleet'),
-      repo: doc('repo'),
+      repo: JSON.stringify(repo),
       findings: doc('findings'),
       about: JSON.stringify({ app: 'testing-desktop', version: '9.9.9', engine: { version: '0.9.0', git: '1234567', nvim: '0.12.2' }, engine_problem: null }),
       update: update ?? null,
+      held: own.held ?? false,
+      board: JSON.stringify(BOARD),
+      runs: RUNS,
     },
   );
 }
@@ -170,6 +190,7 @@ test('an update is looked for, loaded and installed, each by a tap; Android is a
   await pairedShell(page, { ...APP, told: true });
   await page.goto(`${origin}/`);
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Update the app' }).click();
   await expect(page.getByText('testing mobil 0.1.0, build 100398')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Look for a new version by itself' })).not.toBeChecked();
   const said = page.locator('.said');
@@ -217,6 +238,7 @@ test('looking by itself is off and offered once; a version it found is said in a
   const settings = page.getByRole('button', { name: 'Settings' });
   await expect(settings).toBeFocused();
   await settings.click();
+  await page.getByRole('button', { name: 'Update the app' }).click();
   await expect(page.getByRole('checkbox', { name: 'Look for a new version by itself' })).toBeChecked();
 
   const other = await page.context().newPage();
@@ -226,7 +248,7 @@ test('looking by itself is off and offered once; a version it found is said in a
   await expect(bar).toContainText('There is a new version of testing.');
   await testInfo.attach('update-bar', { body: await other.screenshot(), contentType: 'image/png' });
   await bar.getByRole('button', { name: 'Show it' }).click();
-  await expect(other.getByRole('heading', { name: 'About this app' })).toBeFocused();
+  await expect(other.getByRole('heading', { name: 'Update the app' })).toBeFocused();
   await expect(bar).toHaveCount(0);
   expect(await askedOfShell(other)).toEqual(['update_opened']);
 });
@@ -259,7 +281,7 @@ test('starting the failed jobs again asks in a box, and the focus comes back to 
   await pairedShell(page);
   await page.goto(`${origin}/`);
   await page.getByRole('button', { name: 'beta.nvim' }).click();
-  const again = page.getByRole('button', { name: 'Start the failed jobs again' });
+  const again = page.getByRole('button', { name: 'Restart CI' });
   const box = page.getByRole('alertdialog', { name: 'Start the failed jobs again?', description: /beta\.nvim/ });
   await again.click();
   await expect(box.getByRole('button', { name: 'Cancel' })).toBeFocused();
@@ -283,7 +305,7 @@ test('a question to start the jobs again goes with the red run, and does not com
   await pairedShell(page);
   await page.goto(`${origin}/`);
   await page.getByRole('button', { name: 'beta.nvim' }).click();
-  const again = page.getByRole('button', { name: 'Start the failed jobs again' });
+  const again = page.getByRole('button', { name: 'Restart CI' });
   const ci = (word: string) => page.evaluate((w) => (window as unknown as { __ci: (w: string) => void }).__ci(w), word);
   await again.click();
   await expect(page.getByRole('alertdialog')).toBeVisible();
@@ -315,9 +337,10 @@ test('a question to unpair goes with the pairing the hub took back, and does not
   await expect(page.locator('#pair-h')).toBeVisible();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
 
+  await page.getByText('Pair with the link').click();
   await page.getByLabel('Pairing link').fill('testing://pair/x');
   await page.getByRole('button', { name: 'Pair', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Testing' })).toBeVisible();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(await askedOfShell(page)).toEqual([]);
 });
@@ -327,6 +350,7 @@ test('the pairing form: usable while empty, says what is wrong at the field, wai
   await page.goto(`${origin}/`);
   const go = page.getByRole('button', { name: 'Pair', exact: true });
   const link = page.getByLabel('Pairing link');
+  await page.getByText('Pair with the link').click();
   await expect(go).toBeEnabled();
 
   // Nothing typed: the button works, the words stand at the field, and the cursor is in it.
@@ -364,8 +388,8 @@ test.describe('the safe area of a phone', () => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
     await page.goto(`${origin}/`);
-    await page.getByRole('button', { name: 'Choose its folder' }).click();
-    await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+    await page.getByRole('button', { name: 'Read a folder' }).click();
+    await expect(page.getByRole('heading', { name: 'Testing' })).toBeVisible();
     const px = (selector: string, property: string) =>
       page.locator(selector).first().evaluate((el, p) => parseFloat(getComputedStyle(el).getPropertyValue(p)), property);
     // the bar carries the room of the notch itself (and sticks to the very top, where the notch is)
@@ -383,17 +407,23 @@ test.describe('the safe area of a phone', () => {
   test('the controls of the page are at least 44 px on a side', async ({ page }) => {
     await fakeShell(page);
     await page.goto(`${origin}/`);
-    await page.getByRole('button', { name: 'Choose its folder' }).click();
-    await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+    await page.getByRole('button', { name: 'Read a folder' }).click();
+    await expect(page.getByRole('heading', { name: 'Testing' })).toBeVisible();
     await page.getByRole('button', { name: 'beta.nvim' }).click();
     await expect(page.getByRole('heading', { name: 'beta.nvim' })).toBeVisible();
-    const small = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>("button, select, summary, input:not([type='hidden'], [type='checkbox'])")]
-        .map((el) => ({ el: `${el.tagName.toLowerCase()} ${(el.textContent ?? '').trim().slice(0, 16)}`, r: el.getBoundingClientRect() }))
-        .filter(({ r }) => (r.width > 0 || r.height > 0) && (r.width < 43.5 || r.height < 43.5))
-        .map(({ el, r }) => `${el} ${Math.round(r.width)}x${Math.round(r.height)}`),
-    );
-    expect(small).toEqual([]);
+    // each part of the view, as one is shown at a time
+    const tabs = page.getByRole('tab');
+    expect(await tabs.count()).toBeGreaterThan(2);
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("button, select, summary, input:not([type='hidden'], [type='checkbox'])")]
+          .map((el) => ({ el: `${el.tagName.toLowerCase()} ${(el.textContent ?? '').trim().slice(0, 16)}`, r: el.getBoundingClientRect() }))
+          .filter(({ r }) => (r.width > 0 || r.height > 0) && (r.width < 43.5 || r.height < 43.5))
+          .map(({ el, r }) => `${el} ${Math.round(r.width)}x${Math.round(r.height)}`),
+      );
+      expect(small, (await tab.textContent()) ?? '').toEqual([]);
+    }
     const tap = await page.evaluate(() => getComputedStyle(document.querySelector('.phone')!).getPropertyValue('-webkit-tap-highlight-color'));
     expect(tap).toBe('rgba(0, 0, 0, 0)');
     expect(await page.evaluate(() => getComputedStyle(document.querySelector('button')!).touchAction)).toBe('manipulation');
@@ -413,8 +443,8 @@ test('the fields of the page are 16 px and what a translator must not touch is m
   const pairing = await fieldSizes();
   expect(pairing.length).toBeGreaterThan(0);
   expect(pairing.filter((size) => size < 16)).toEqual([]);
-  await page.getByRole('button', { name: 'Choose its folder' }).click();
-  await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
+  await page.getByRole('button', { name: 'Read a folder' }).click();
+  await expect(page.getByRole('heading', { name: 'Testing' })).toBeVisible();
   await page.getByRole('button', { name: 'beta.nvim' }).click();
   await expect(page.getByRole('heading', { name: 'beta.nvim' })).toBeVisible();
   expect((await fieldSizes()).filter((size) => size < 16)).toEqual([]);
@@ -449,4 +479,197 @@ test('the settings open the versions: the app of the phone, and the engine of it
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(button).toBeFocused();
+});
+
+const tabs = (page: Page) => page.getByRole('tab').evaluateAll((all) => all.map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim()));
+const chosen = (page: Page) => page.getByRole('tab', { selected: true });
+/** Nothing sticks out at the side, also on a small phone. */
+async function fits(page: Page, what: string): Promise<void> {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${what} at ${width}`).toBe(true);
+  }
+}
+
+test('a repository shows one part at a time: what waits stands at its tab, what was typed stays', async ({ page }, testInfo) => {
+  await pairedShell(page);
+  await page.goto(`${origin}/`);
+  await expect(page.getByRole('button', { name: 'beta.nvim' })).toBeVisible();
+  expect(await tabs(page)).toEqual(['Repos 1', 'Machines', 'Cost']);
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  await expect(page.getByRole('heading', { name: 'beta.nvim' })).toBeFocused();
+  await expect(chosen(page)).toHaveText(/Red cases/);
+  expect(await tabs(page)).toEqual(['Red cases 2', 'Findings 4', 'History', 'Runs', 'Cost', 'Release']);
+  // the states and the one thing to do stand above the parts, in each of them
+  for (const tab of await page.getByRole('tab').all()) {
+    await tab.click();
+    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+    await expect(page.getByRole('tabpanel')).toHaveAccessibleName(((await tab.textContent()) ?? '').replace(/\s+/g, ' ').trim());
+    await expect(page.getByText('local 2 failed')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'CI red' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Restart CI' })).toBeVisible();
+    await fits(page, (await tab.textContent()) ?? '');
+  }
+
+  // the keyboard: the choice follows the focus, one stop for the whole strip, and it goes round
+  await page.getByRole('tab', { name: 'Red cases' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: 'Release' })).toBeFocused();
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(chosen(page)).toHaveText('Runs');
+  await expect(chosen(page)).toBeFocused();
+  await expect(chosen(page)).toBeInViewport({ ratio: 1 });
+  expect(await page.locator('[role=tab][tabindex="0"]').count()).toBe(1);
+
+  // what was typed outlives another part, the settings and a reload of the data
+  const search = page.getByRole('searchbox');
+  await search.fill('2222');
+  await expect(page.getByRole('row').filter({ hasText: '2222222' })).toHaveCount(2);
+  // each system of the CI, as in the columns of the table on the PC
+  await expect(page.getByRole('tabpanel').getByText('windows', { exact: true })).toBeVisible();
+  await testInfo.attach('runs', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.getByRole('tab', { name: 'Cost' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(chosen(page)).toHaveText('Cost');
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect(chosen(page)).toHaveText('Cost');
+  await page.getByRole('tab', { name: 'Runs' }).click();
+  await expect(search).toHaveValue('2222');
+
+  // back: the focus is on the row that was tapped; opened again it begins with its first part
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('button', { name: 'beta.nvim' })).toBeFocused();
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  await expect(chosen(page)).toHaveText(/Red cases/);
+});
+
+test('a part with nothing in it has no tab, and one that comes later does not push itself before what is read', async ({ page }) => {
+  await pairedShell(page, undefined, {
+    held: true,
+    repo: (doc) => {
+      Object.assign(doc, { cases: [], cases_omitted: 0, notes: [], metrics: null });
+    },
+  });
+  await page.goto(`${origin}/`);
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  await expect(chosen(page)).toHaveText('History');
+  expect(await tabs(page)).toEqual(['History', 'Runs', 'Release']);
+  await page.evaluate(() => (window as unknown as { __found: () => void }).__found());
+  await expect(page.getByRole('tab', { name: 'Findings' })).toBeVisible();
+  expect(await tabs(page)).toEqual(['Findings 4', 'History', 'Runs', 'Release']);
+  await expect(chosen(page)).toHaveText('History');
+});
+
+test('the list of repositories: found by name, the red ones alone, and both stay when another part was open', async ({ page }) => {
+  await pairedShell(page);
+  await page.goto(`${origin}/`);
+  const rows = page.locator('[data-open]');
+  await expect(rows).toHaveCount(3);
+  const red = page.getByRole('button', { name: 'Only red' });
+  await red.click();
+  await expect(red).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveText(/beta\.nvim\s*local 2 failed\s*CI red/);
+  await red.click();
+  await page.getByRole('searchbox').fill('gam');
+  await expect(rows).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Cost' }).click();
+  await expect(rows.first()).toBeHidden();
+  await fits(page, 'the cost');
+  await page.getByRole('tab', { name: 'Repos' }).click();
+  await expect(rows).toHaveCount(1);
+  await fits(page, 'the repositories');
+});
+
+test('a machine: its days, repositories and runs as parts, and the way back leads to where it was opened', async ({ page }, testInfo) => {
+  await pairedShell(page);
+  await page.goto(`${origin}/`);
+  await page.getByRole('tab', { name: 'Machines' }).click();
+  const bench = page.getByRole('button', { name: 'Workshop PC' });
+  await expect(bench).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Machines' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0);
+  await fits(page, 'the machines');
+  await testInfo.attach('machines', { body: await page.screenshot(), contentType: 'image/png' });
+  await bench.click();
+  await expect(page.getByRole('heading', { name: 'Workshop PC' })).toBeFocused();
+  expect(await tabs(page)).toEqual(['Days', 'Repos', 'Runs']);
+  await expect(page.getByText('processor 78 %')).toBeVisible();
+  for (const tab of await page.getByRole('tab').all()) {
+    await tab.click();
+    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+    await fits(page, (await tab.textContent()) ?? '');
+  }
+
+  // a day narrows the runs, which are another part here: a button leads there
+  await page.getByRole('tab', { name: 'Days' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('group', { name: 'Day by day' }).getByRole('button').last().click();
+  await panel.getByRole('button', { name: /^Runs on/ }).click();
+  await expect(chosen(page)).toHaveText('Runs');
+  await expect(page.getByRole('heading', { name: /^Runs on/ })).toBeVisible();
+  await expect(page.getByRole('rowheader')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(bench).toBeFocused();
+  // a machine without a run has nothing to choose from
+  await page.getByRole('button', { name: 'Small Pi' }).click();
+  await expect(page.getByText('No run on this machine is known yet.')).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back' }).click();
+
+  // from a repository to the machine, and back to the repository
+  await page.getByRole('tab', { name: 'Repos' }).click();
+  await page.getByRole('button', { name: 'beta.nvim' }).click();
+  await page.getByRole('tab', { name: 'Runs' }).click();
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Workshop PC' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Workshop PC' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'beta.nvim' })).toBeVisible();
+  await expect(chosen(page)).toHaveText('Runs');
+});
+
+test('the settings are pages: each row says how it stands, and back leads to the row', async ({ page }, testInfo) => {
+  await pairedShell(page, { ...APP, told: true });
+  await page.goto(`${origin}/`);
+  const gear = page.getByRole('button', { name: 'Settings' });
+  await gear.click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeFocused();
+  await expect(page.locator('[data-open]').first()).toBeHidden();
+  await testInfo.attach('settings', { body: await page.screenshot(), contentType: 'image/png' });
+  for (const [name, state, inside] of [
+    ['Connection', 'SSH tunnel: pc', 'Name of this phone'],
+    ['Notices', 'only through Tailscale', 'Notices come only through Tailscale'],
+    ['Update the app', '0.1.0', 'testing mobil 0.1.0, build 100398'],
+  ] as const) {
+    const row = page.getByRole('button', { name });
+    await expect(row).toContainText(state);
+    await row.click();
+    await expect(page.getByRole('heading', { name })).toBeFocused();
+    await expect(page.getByText(inside)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Unpair this phone' })).toHaveCount(0);
+    await fits(page, name);
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(row).toBeFocused();
+  }
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(gear).toBeFocused();
+  await expect(page.locator('[data-open]').first()).toBeVisible();
+});
+
+test('a hub that stops answering is said in full, and what was read stays', async ({ page }) => {
+  await pairedShell(page);
+  await page.goto(`${origin}/`);
+  await expect(page.getByText('up to date')).toBeVisible();
+  const words = page.getByText('The hub does not answer. Is the SSH tunnel open, and the hub running?');
+  await expect(words).toHaveCount(0);
+  await page.evaluate(() => ((window as unknown as Record<string, unknown>)['__down'] = true));
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect(words).toBeVisible();
+  await expect(page.getByText('up to date')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'beta.nvim' })).toBeVisible();
+  await fits(page, 'the trouble');
 });

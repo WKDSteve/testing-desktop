@@ -57,7 +57,7 @@
 {:else}
 <section aria-labelledby="machines-heading" aria-busy={app.machinesBusy}>
   <div class="head">
-    <h1 id="machines-heading">{t('machines.heading')}</h1>
+    <h1 id="machines-heading" class="part-name">{t('machines.heading')}</h1>
     <button type="button" onclick={() => void app.readMachines()}>{t('machines.refresh')}</button>
   </div>
   <p class="muted">{t('machines.intro')}</p>

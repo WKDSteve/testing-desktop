@@ -62,7 +62,7 @@
 </script>
 
 <section aria-labelledby={id}>
-  <h2 {id}>{t(heading)}</h2>
+  <h2 {id} class="part-name">{t(heading)}</h2>
   <p class="muted">{t('metrics.period', { first: day(metrics.first), last: day(metrics.last) })}</p>
   <dl class="tiles">
     <StatTile

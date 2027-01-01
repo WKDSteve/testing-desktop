@@ -26,6 +26,15 @@ testing.nvim's `testing sheets run --task` on the PC, in the repository of the f
 hub starts it only when a sheet there names the task. tasks mobil calls it; the routes are in
 [USAGE.md](USAGE.md#a-run-through-testingnvim).
 
+## What it looks like
+
+One thing at a time. The start page has the repositories, the machines and the cost of all runs behind tabs; a repository
+has its red cases, the findings, the history, the single runs, its cost and the release of a refused commit; a machine
+its days, repositories and runs. A tab with a number has that much waiting in it, and a part with nothing in it has no
+tab. The name, the last local run, the CI and the button that starts it again stay above the tabs, and the line under the
+name says how old the data is and which way it came. The settings are a list: each row says how it stands and opens its
+own page.
+
 ## The three ways
 
 - **Tailscale Serve** (recommended): on the PC, `tailscale serve --bg --https=443 http://127.0.0.1:17618`, and the
@@ -62,7 +71,7 @@ console. The phone held the fleet of the repositories released for it, no key th
 
 ## Notices
 
-In the app: settings, "Tell me when a main turns red". It needs a UnifiedPush distributor app on the phone (Sunup, which
+In the app: settings, Notices, "Tell me when a main turns red". It needs a UnifiedPush distributor app on the phone (Sunup, which
 uses Mozilla's push service, or ntfy): the hub sends Web Push to it, encrypted for the app, with no account at any push
 provider. A notice says that a main turned red and nothing more; the app shows which when you open it. While a phone
 waits for notices, the hub reads the fleet every five minutes (the engine asks GitHub at most once a minute per
@@ -71,7 +80,7 @@ repository).
 ## A new version
 
 The app is in no store, so it updates itself from the development build on GitHub (the pre-release `android-dev`, see
-below). In the settings, or below the form of a phone that is not paired, "About this app" shows the installed version:
+below). "Update the app", in the settings and on the page of a phone that is not paired, shows the installed version:
 
 1. "Look for a new version" reads the record of the published build. Newer is a higher version code, nothing else.
 2. "Load it" fetches the package, with its progress and a way to stop. The first time Android has to allow testing to

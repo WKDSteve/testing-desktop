@@ -391,7 +391,8 @@ test('a scanned code pairs without another tap; going back from the camera sends
   const pairs = () => page.evaluate(() => (window as unknown as { __pairs: unknown[] }).__pairs.length);
 
   await scan.click();
-  await expect(go).toBeEnabled();
+  await expect(scan).toBeVisible();
+  await expect(go).toHaveCount(0); // the form with the link stays folded
   expect(await pairs()).toBe(0);
 
   await page.evaluate(() => ((window as unknown as { __code: string }).__code = 'testing://pair/x'));

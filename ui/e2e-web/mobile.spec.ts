@@ -515,7 +515,10 @@ test('a repository shows one part at a time: what waits stands at its tab, what 
   await page.getByRole('tab', { name: 'Red cases' }).focus();
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('tab', { name: 'Release' })).toBeFocused();
+  // the strip is wider than the phone: it brings the chosen one into sight, on both ends
+  await expect(chosen(page)).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Home');
+  await expect(chosen(page)).toBeInViewport({ ratio: 1 });
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
   await expect(chosen(page)).toHaveText('Runs');
   await expect(chosen(page)).toBeFocused();

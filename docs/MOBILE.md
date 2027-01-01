@@ -53,6 +53,8 @@ testing-hub phone revoke <id>          forget the phone; its sessions end at onc
 a window (the one to scan when the terminal's font leaves gaps); the command ends when the code is over, after 60 s,
 and removes that page. `--no-window` leaves the window out.
 
+A code scanned with the camera of testing mobil pairs at once. A link that was pasted waits for *Pair*.
+
 A new phone reads (`create`, the kit's default; this app has nothing to create). The app keeps two keys in the Android
 Keystore: one to log in, and one that signs a rerun only after your fingerprint or screen lock. A phone without a screen
 lock pairs and reads, and cannot start anything.

@@ -151,14 +151,26 @@
     }
   });
 
+  /**
+   * A code the person scanned with the camera of this app is their word already: it pairs without another tap. A link
+   * that came another way (pasted, typed) waits for the button.
+   */
   async function scan(): Promise<void> {
+    if (busy) return;
     notice = null;
+    linkProblem = null;
+    busy = true;
+    let text: string | null = null;
     try {
-      const text = await shell.scan();
-      if (text !== null) link = text;
+      text = await shell.scan();
     } catch (error) {
       notice = said('mobile.err', error);
+    } finally {
+      busy = false;
     }
+    if (text === null) return;
+    link = text;
+    await send();
   }
 
   /** Show what is wrong with the link next to its field, and put the cursor there. */
@@ -173,6 +185,11 @@
     notice = null;
     linkProblem = null;
     if (link.trim() === '') return refuseLink(t('mobile.pair.link_empty'));
+    await send();
+  }
+
+  /** Pair with the link in the field. */
+  async function send(): Promise<void> {
     busy = true;
     try {
       const state = await shell.pair(link.trim(), name.trim() || 'Phone');

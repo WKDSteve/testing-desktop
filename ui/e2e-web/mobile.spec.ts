@@ -52,6 +52,8 @@ async function fakeShell(page: Page): Promise<void> {
         switch (cmd) {
           case 'phone_state':
             return Promise.resolve(state);
+          case 'phone_scan':
+            return Promise.resolve(win['__code'] ?? null);
           case 'phone_pair':
             return new Promise((_, reject) => (win['__pairs'] as unknown[]).push(() => reject({ kind: 'bad_link' })));
           case 'vault_pick':
@@ -355,6 +357,28 @@ test('the pairing form: usable while empty, says what is wrong at the field, wai
   await expect(go).toBeEnabled();
   await expect(go).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.locator('.notice')).toHaveCount(0);
+});
+
+test('a scanned code pairs without another tap; going back from the camera sends nothing', async ({ page }) => {
+  await fakeShell(page);
+  await page.goto(`${origin}/`);
+  const scan = page.getByRole('button', { name: 'Scan the QR code' });
+  const go = page.getByRole('button', { name: 'Pair', exact: true });
+  const pairs = () => page.evaluate(() => (window as unknown as { __pairs: unknown[] }).__pairs.length);
+
+  await scan.click();
+  await expect(go).toBeEnabled();
+  expect(await pairs()).toBe(0);
+
+  await page.evaluate(() => ((window as unknown as { __code: string }).__code = 'testing://pair/x'));
+  await scan.click();
+  await expect.poll(pairs).toBe(1);
+  await expect(go).toBeDisabled();
+
+  // What the hub refuses is said at the field, as for a pasted link.
+  await page.evaluate(() => ((window as unknown as { __pairs: (() => void)[] }).__pairs[0] as () => void)());
+  await expect(page.locator('#pair-link-problem')).toContainText('not a pairing link');
+  await expect(go).toBeEnabled();
 });
 
 test.describe('the safe area of a phone', () => {

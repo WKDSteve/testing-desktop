@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ELEMENTS, pickable, pickProblems, scanFrom, shownElements, suggestName, windowsFrom, withPicked, type Scan, type ScanElement } from './scan';
+import { MAX_ELEMENTS, pickable, pickProblems, scanFrom, shownElements, suggestName, windowsFrom, withPicked, type Scan, type ScanElement, frameSteps } from './scan';
 
 const el = (id: number, parent: number | null, depth: number, more: Record<string, unknown>) => ({
   id,
@@ -35,6 +35,30 @@ function read(doc: unknown): Scan {
   if (!('scan' in r)) throw new Error(r.problem);
   return r.scan;
 }
+
+describe('fragile targets and targets in frames', () => {
+  const inside = el(2, 1, 1, { role: 'button', name: 'Pay', target: 'div > button', unique: true, matches: 1, fragile: true, frames: ['#shop', 'iframe[name="pay"]'] });
+  const doc = { ...DOC, elements: [el(1, null, 0, { role: 'main', name: '' }), inside] };
+
+  it('are read from the scan', () => {
+    expect(read(doc).elements.map((e) => [e.fragile, e.frames])).toEqual([
+      [false, []],
+      [true, ['#shop', 'iframe[name="pay"]']],
+    ]);
+  });
+
+  it('take no frames from a list that holds something else', () => {
+    const odd = { ...doc, elements: [el(1, null, 0, { role: 'main', name: '', frames: ['#a', 3], fragile: 'yes' })] };
+    expect(read(odd).elements[0]).toMatchObject({ frames: [], fragile: false });
+  });
+
+  it('name the frame steps of a case in order, and the way back', () => {
+    expect(frameSteps(['#shop', 'iframe[name="pay"]'])).toEqual({
+      before: '{"frame":"#shop"}, {"frame":"iframe[name=\\"pay\\"]"}',
+      after: '{"frame":false}',
+    });
+  });
+});
 
 describe('a scan', () => {
   it('is read with its tree, the target of each element, whether it finds it alone, and the problems of the engine', () => {
@@ -135,6 +159,8 @@ describe('the targets picked from a scan', () => {
     unique: true,
     matches: 1,
     suggested: null,
+    fragile: false,
+    frames: [],
     ...over,
   });
 

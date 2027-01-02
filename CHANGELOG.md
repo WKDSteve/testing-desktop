@@ -2,6 +2,10 @@
 
 The notable changes of testing-desktop, newest first. The notes of a release are in `.github/release-notes.md`.
 
+## Unreleased
+
+- Targets from a scan show a fragile target, and for an element inside an iframe the `frame` steps a case needs.
+
 ## 0.2.0 - 2026-12-27
 
 ### Before you upgrade

@@ -42,6 +42,10 @@ export interface ScanElement {
   matches: number;
   /** The engine's suggestion for the name of the target, or `null`. */
   suggested: string | null;
+  /** The target is a CSS path to the element's place in the page: a changed layout breaks it. */
+  fragile: boolean;
+  /** Inside iframes: the selectors of the `frame` steps that lead there, outermost first; the target holds only there. */
+  frames: string[];
 }
 
 export interface Scan {
@@ -92,6 +96,16 @@ function targetOf(v: unknown): string | Record<string, string> | null {
   const entries = Object.entries(v);
   if (entries.length === 0 || !entries.every(([, x]) => typeof x === 'string' && x !== '')) return null;
   return Object.fromEntries(entries) as Record<string, string>;
+}
+
+/** The way into a frame: a list of selectors. A list with anything else in it is none a step could take. */
+function framesOf(v: unknown): string[] {
+  return Array.isArray(v) && v.every((s): s is string => typeof s === 'string' && s !== '') ? v : [];
+}
+
+/** The steps a case needs around a step on a target inside these frames, written as they stand in a case file. */
+export function frameSteps(frames: readonly string[]): { before: string; after: string } {
+  return { before: frames.map((frame) => JSON.stringify({ frame })).join(', '), after: JSON.stringify({ frame: false }) };
 }
 
 /** A problem of the engine as a line: a string, or an object with a `message`. */
@@ -146,6 +160,8 @@ export function scanFrom(text: string): ScanRead {
       unique: target !== null && e['unique'] === true,
       matches: typeof matches === 'number' && Number.isInteger(matches) && matches >= 0 ? matches : 0,
       suggested: text('suggested') || null,
+      fragile: target !== null && e['fragile'] === true,
+      frames: framesOf(e['frames']),
     });
   }
   const problems = Array.isArray(doc['problems']) ? doc['problems'].map(problemOf).filter((p) => p !== null) : [];

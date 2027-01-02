@@ -9,7 +9,7 @@
   import type { Key } from '../lib/i18n';
   import { shown as visible } from '../lib/model';
   import { messageOf } from '../lib/reader.svelte';
-  import { pickable, pickProblems, scanFrom, shownElements, suggestName, windowsFrom, withPicked, type RunningWindow, type Scan, type ScanElement } from '../lib/scan';
+  import { frameSteps, pickable, pickProblems, scanFrom, shownElements, suggestName, windowsFrom, withPicked, type RunningWindow, type Scan, type ScanElement } from '../lib/scan';
   import { targetsOf } from '../lib/steps';
 
   let { editor, t }: { editor: Editor; t: (key: Key, params?: Record<string, string | number>) => string } = $props();
@@ -236,13 +236,20 @@
                   id="{id}-e{e.index}"
                   checked={picked}
                   disabled={!pickable(e)}
-                  aria-describedby={pickable(e) ? undefined : `${id}-w${e.index}`}
+                  aria-describedby={[e.fragile && `${id}-f${e.index}`, e.frames.length > 0 && `${id}-i${e.index}`, !pickable(e) && `${id}-w${e.index}`].filter(Boolean).join(' ') || undefined}
                   onchange={(ev) => toggle(e, ev.currentTarget.checked)}
                 />
                 <label for="{id}-e{e.index}"><span class="role" translate="no">{e.role}</span> <span translate="no">{visible(label(e))}</span></label>
               </span>
               {#if scan.picked === e.index}<span class="pointed">{t('editor.scan.pointed_here')}</span>{/if}
               {#if e.target !== null}<code translate="no">{visible(targetText(e.target))}</code>{/if}
+              {#if e.fragile}
+                <span class="note fragile" id="{id}-f{e.index}"><strong>{t('editor.scan.fragile')}</strong> {t('editor.scan.fragile_why')}</span>
+              {/if}
+              {#if e.frames.length > 0}
+                {@const way = frameSteps(e.frames)}
+                <span class="note" id="{id}-i{e.index}">{t('editor.scan.in_frame', { before: visible(way.before) ?? '', after: way.after })}</span>
+              {/if}
               {#if !pickable(e)}
                 <span class="muted" id="{id}-w{e.index}">{e.target === null ? t('editor.scan.no_target') : t('editor.scan.matches', { n: e.matches })}</span>
               {/if}
@@ -375,6 +382,15 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .note {
+    flex-basis: 100%;
+    margin-inline-start: 1.5rem;
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+  }
+  .fragile strong {
+    color: var(--bad);
   }
   .bad {
     color: var(--bad);

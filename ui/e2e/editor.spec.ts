@@ -957,6 +957,22 @@ test('targets of a module are picked from a scan: filtered, named, checked by th
   expect(seen.foreign).toEqual([]);
 });
 
+test('a scan shows which target is fragile and which frame steps a case needs', async ({ page }) => {
+  await openEditor(page);
+  await page.getByRole('button', { name: 'New module' }).click();
+  await page.getByRole('textbox', { name: /^Id/ }).fill('framed');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(said(page)).toContainText('framed.module.json created.', ENGINE);
+  await page.getByText('Take targets from a scan').click();
+  const inside = { id: 2, parent: 1, depth: 1, role: 'button', name: 'Pay', text: null, testid: null, target: 'div > button', unique: true, matches: 1, suggested: 'pay', fragile: true, frames: ['#shop'] };
+  const scan = { ...SCAN, elements: [SCAN.elements[0], inside] };
+  await page.getByLabel('Scan file (JSON)').setInputFiles({ name: 'framed.scan.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(scan)) });
+  const pay = page.getByRole('checkbox', { name: /button Pay/ });
+  await expect(pay).toHaveAccessibleDescription(/Fragile target\./);
+  await expect(pay).toHaveAccessibleDescription(/\{"frame":"#shop"\} before the step on it and \{"frame":false\} after/);
+  await expectAccessible(page, 'a fragile target in a frame');
+});
+
 test('a module of the engine desktop scans the window of an app: an app and no address, its targets the names of the window', async ({ page }) => {
   const seen = await watch(page);
   // The scan of a window needs the app and sheet-driver of appkit, which this machine does not run for the tests: the

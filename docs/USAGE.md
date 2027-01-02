@@ -485,7 +485,9 @@ elements around it), tick the elements you want, and give each a name; the edito
 one from the test id, the name or the role. *Add … targets to the module* puts them into the draft next to the targets
 already there, the core checks them, and Save writes the module. An element whose target finds more than it alone, or
 that has no target, cannot be ticked and says why; a name the module has already, or one picked twice, is marked and
-nothing is added; a scan of another engine than the module's is refused. What the engine could not scan is listed
+nothing is added; a scan of another engine than the module's is refused. A *fragile* target (a CSS path to the place in
+the page, which a changed layout breaks) is marked. An element inside an iframe says which `{ frame = … }` steps a case
+needs before and after a step on it: a module keeps only the target. What the engine could not scan is listed
 above the tree.
 
 *Scan with the engine* asks the hub for the scan instead of a file: give an address (`http(s)://…`), an app of

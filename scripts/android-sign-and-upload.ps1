@@ -188,6 +188,11 @@ if (-not $Apk) {
   else { $Sha = (git -C $repoRoot rev-parse --verify "$Sha^{commit}").Trim() }
 } elseif (-not $Sha) {
   $Sha = '0000000000000000000000000000000000000000'
+} else {
+  # GitHub finds the runs of a commit by its full id only: of a short one it says that there are none.
+  if ($Upload) { Invoke-Native git -C $repoRoot fetch --quiet origin main }
+  $full = git -C $repoRoot rev-parse --quiet --verify "$Sha^{commit}"
+  if ($full) { $Sha = $full.Trim() }
 }
 $short = $Sha.Substring(0, 7)
 if ($Upload) {
@@ -196,7 +201,6 @@ if ($Upload) {
     Fail "the CI of $short is not green: only a green commit of main is published (GIT-08)" 1
   }
 }
-if ($Apk -and $Upload) { Invoke-Native git -C $repoRoot fetch --quiet origin main }
 $known = git -C $repoRoot rev-parse --quiet --verify "$Sha^{commit}"
 $versionCode = $null
 if ($known) {

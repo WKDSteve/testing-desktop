@@ -182,7 +182,8 @@ try {
   Set-Content -LiteralPath (Join-Path $fake 'gh.ps1') -Value @'
 Add-Content -LiteralPath $env:CALLS -Value ("gh " + ($args -join " "))
 switch ("$($args[0]) $($args[1])") {
-  'run list' { '[{"status":"completed","conclusion":"success"}]' }
+  # As GitHub: the runs of a commit are found by its full id, a short one has none.
+  'run list' { if ("$args " -match '--commit [0-9a-f]{40} ') { '[{"status":"completed","conclusion":"success"}]' } else { '[]' } }
   'release view' {
     if ($env:GH_VIEW -eq 'none') { 'release not found'; exit 1 }
     if ($env:GH_VIEW -eq 'offline') { 'error connecting to api.github.com'; exit 1 }
@@ -217,6 +218,8 @@ exit 0
   $r = Publish $commit $two 'none'
   Check 'the first upload: the release is made and the files go up' `
     ($r.Code -eq 0 -and @($r.Changed -match 'release upload').Count -eq 1) "$($r.Out) $($r.Changed -join ' | ')"
+  $r = Publish $short $two 'none'
+  Check '-Upload with the short id of the commit finds its green CI' ($r.Code -eq 0 -and @($r.Changed -match 'release upload').Count -eq 1) $r.Out
   $r = Publish $side $one 'none'
   Check '-Upload of a commit beside main: refused, nothing published' ($r.Code -eq 1 -and $r.Changed.Count -eq 0 -and $r.Out -match 'not on origin/main') $r.Out
 

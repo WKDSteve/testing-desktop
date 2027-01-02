@@ -133,7 +133,7 @@ return {
       ["dist-size"] = { run = { "python", "tools/check-dist-size.py", "ui/dist", "--budget", "680" }, timeout = "2m" },
       ["mobile-build"] = { run = { pnpm, "--dir", "ui", "mobile:build" }, timeout = "10m" },
       ["mobile-dist-size"] = {
-        run = { "python", "tools/check-dist-size.py", "ui/dist-mobile", "--budget", "540" },
+        run = { "python", "tools/check-dist-size.py", "ui/dist-mobile", "--budget", "640" },
         timeout = "2m",
       },
       clippy = {

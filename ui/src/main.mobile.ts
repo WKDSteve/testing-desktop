@@ -1,6 +1,6 @@
-// The page of testing mobil, inside the Tauri shell (mobile/). It never reaches the network itself: every request goes
-// over the bridge to the shell (appkit-ui/mobile `ipcFetch`), which holds the way, the keys and the session. The policy
-// of the shell's WebView allows `connect-src ipc:` only.
+// The page of testing mobil, inside the Tauri shell (mobile/). Every request to a hub goes over the bridge to the shell
+// (appkit-ui/mobile `ipcFetch`), which holds the way, the keys and the session. The one address the page reaches itself
+// is api.github.com, to load an export (mobile/github-export.ts); the policy of the shell's WebView allows no other.
 //
 // The tokens and base rules of appkit-ui first, the palette of this app between them, as on the hub.
 

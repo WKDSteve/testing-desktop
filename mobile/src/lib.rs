@@ -14,10 +14,12 @@
 //! | `link_fetch` | one request of the page to its hub |
 //! | `link_trigger` | the request that starts something, confirmed on the phone (`MOB-03`) |
 //! | `vault_pick`, `vault_list`, `vault_read`, `vault_off` | the folder of an export cloned with Git (read only) |
+//! | `github_token`, `github_token_save`, `github_token_forget` | the token the page loads an export from GitHub with (sealed) |
 //! | `push_on`, `push_off`, `push_status` | notices of a red main (UnifiedPush) |
 //! | `update_state`, `update_opened`, `update_auto`, `update_told` | the installed version; looking by itself (off at first) |
 //! | `update_look`, `update_load`, `update_stop`, `update_allow`, `update_install` | the steps of an update, each by a tap |
 
+mod token;
 mod update;
 
 use std::path::Path;
@@ -36,6 +38,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_appkit::{PackageFacts, Platform};
 use tokio::sync::Mutex;
 
+use token::Tokens;
 use update::{Phone, UpdateState, Updater};
 
 /// The app the link is for: its hub says `testing-desktop` in `hello`, its routes are below `/api/testing/`.
@@ -432,7 +435,7 @@ async fn phone_pair<R: Runtime>(
 }
 
 /// Remove everything of the pairing from the phone (`MSEC-12`): the link, the kept copy, the pairing, the folder, push,
-/// and both keys. What could not be removed is named.
+/// both keys, and a token of GitHub that was typed in before. What could not be removed is named.
 async fn wipe<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Vec<&'static str> {
     *shell.link.lock().await = None;
     let mut left = Vec::new();
@@ -445,6 +448,9 @@ async fn wipe<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Vec<&'static str
     *shell.vault.lock().await = false;
     let _ = std::fs::remove_file(&shell.vault_file);
     let _ = std::fs::remove_file(&shell.confirm_file);
+    if with_tokens(app, Tokens::forget).await.is_err() {
+        left.push("token");
+    }
     #[cfg(target_os = "android")]
     {
         let app = app.clone();
@@ -460,8 +466,6 @@ async fn wipe<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Vec<&'static str
             left.push("keys");
         }
     }
-    #[cfg(not(target_os = "android"))]
-    let _ = app;
     left
 }
 
@@ -693,6 +697,35 @@ async fn vault_read<R: Runtime>(app: AppHandle<R>, path: String) -> Result<Strin
     }
 }
 
+// ── the token of GitHub ─────────────────────────────────────────────────────
+
+/// Ask the kept token something, off the async runtime: the Keystore blocks.
+async fn with_tokens<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    ask: impl FnOnce(&Tokens) -> Result<T, &'static str> + Send + 'static,
+) -> Result<T, Failure> {
+    let tokens = Arc::clone(&app.state::<Arc<Tokens>>());
+    tauri::async_runtime::spawn_blocking(move || ask(&tokens))
+        .await
+        .unwrap_or(Err("failed"))
+        .map_err(failure)
+}
+
+#[tauri::command]
+async fn github_token<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, Failure> {
+    with_tokens(&app, Tokens::load).await
+}
+
+#[tauri::command]
+async fn github_token_save<R: Runtime>(app: AppHandle<R>, token: String) -> Result<(), Failure> {
+    with_tokens(&app, move |tokens| tokens.save(&token)).await
+}
+
+#[tauri::command]
+async fn github_token_forget<R: Runtime>(app: AppHandle<R>) -> Result<(), Failure> {
+    with_tokens(&app, Tokens::forget).await
+}
+
 // ── push ────────────────────────────────────────────────────────────────────
 
 /// What the page shows about notices.
@@ -844,6 +877,12 @@ pub fn run() {
                 app.path().app_cache_dir()?.join("update"),
                 dir.join("update.json"),
             ));
+            #[cfg(target_os = "android")]
+            let sealer = Arc::new(token::Keystore(app.handle().clone()));
+            // The preview of a developer: a key in memory, so the token is gone with the program.
+            #[cfg(not(target_os = "android"))]
+            let sealer = Arc::new(appkit_mobile::secret::SoftwareSealer::default());
+            app.manage(Arc::new(Tokens::new(&dir, sealer)));
             app.manage(Shell {
                 state_file: StateFile::new(dir.join("pairing.json")),
                 cache: Cache::open(dir.join("cache.json"), CacheLimits::default(), now()),
@@ -868,6 +907,9 @@ pub fn run() {
             vault_off,
             vault_list,
             vault_read,
+            github_token,
+            github_token_save,
+            github_token_forget,
             push_status,
             push_on,
             push_off,

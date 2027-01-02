@@ -44,7 +44,7 @@
   min-inline-size: 48px;
 }
 
-/* A row: the name, its state in short, and an arrow when a tap leads on. */
+/* A row: the name, its state in short, and an arrow when a tap leads on. Not in a window: the kit's have a `.row` too. */
 .phone .rows {
   list-style: none;
   margin: 0;
@@ -61,7 +61,7 @@
   margin-block-start: 1.25rem;
   border-block-start: 1px solid var(--line);
 }
-.phone .row {
+.phone .row:where(:not(dialog .row)) {
   box-sizing: border-box;
   display: flex;
   align-items: center;

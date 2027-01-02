@@ -270,8 +270,10 @@ jobs:
       # The page the phone shell bundles (it also holds the reader of an export folder): measured 458 kB on 2026-12-06
       # (413 kB on 2026-11-24; +10 kB of it the check of the export documents, which knows the engine's `cases` document
       # since testing.nvim 6198d54), a tenth of room. Over it: find what grew before raising it.
+      # 2027-01-02, 540 -> 640 kB: 582 kB with an export loaded from GitHub. 60 kB of it (the client, the copy, the choice
+      # of a repository, the words of the kit) are chunks a paired phone never loads.
       - if: ${{ !cancelled() && steps.mobile_build.outcome == 'success' }}
-        run: python3 ../tools/check-dist-size.py dist-mobile --budget 540
+        run: python3 ../tools/check-dist-size.py dist-mobile --budget 640
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm audit --audit-level high
       # No legacy web-platform pattern beyond ui/lint/legacy-scan.baseline.json, against the target in .mwgrc: a gate.

@@ -2,7 +2,7 @@
 
 The phone app of testing-desktop: the fleet green or red, the running jobs, the last red run with its cases, a notice
 when a main turns red, and starting the failed jobs of a red run again. Android first (a Tauri 2 app), iOS later with
-a Mac. It is a client of the hub on your PC and nothing more: the hub stays on loopback, the phone reaches it through a
+a Mac. It is a client of the hub on your PC, or a reader of an export: the hub stays on loopback, the phone reaches it through a
 tunnel, and the hub decides what the phone sees and may do. The parts every phone app of the family shares are
 appkit's mobile basis ([appkit `docs/MOBILE.md`](https://github.com/WKDSteve/appkit/blob/main/docs/MOBILE.md)).
 
@@ -35,7 +35,7 @@ tab. The name, the last local run, the CI and the button that starts it again st
 name says how old the data is and which way it came. The settings are a list: each row says how it stands and opens its
 own page.
 
-## The three ways
+## The ways to the data
 
 - **Tailscale Serve** (recommended): on the PC, `tailscale serve --bg --https=443 http://127.0.0.1:17618`, and the
   name of the PC in the tailnet in `config.json` (`"tailnet_name": "pc.example.ts.net"`, or `TESTING_DESKTOP_TAILNET`).
@@ -45,7 +45,28 @@ own page.
 - **SSH tunnel**: an SSH client on the phone (Termux, ConnectBot) forwards `127.0.0.1:17618` on the phone to the same
   port on the PC. `adb reverse tcp:17618 tcp:17618` does the same over USB (or adb over Tailscale) for a test.
 - **An export on the phone**: clone a repository that holds an export of `testing export` with Git (MGit, Termux), then
-  choose its folder in the app. Read only; it shows the state of the export, with its time.
+  choose its folder in the app. Read only; it shows the state of the export.
+- **An export from GitHub**: the app loads it from a repository itself, without a PC and without Git on the phone. Read
+  only. See below.
+
+### Load an export from GitHub
+
+1. Push an export (`testing export --out <folder>`) to a repository, at its top or in its folder `export`.
+2. On the page of a phone that is not paired: *Load from GitHub*. *Sign in to GitHub* opens GitHub's page for a new
+   token with the name and the access filled in (contents: read); choose the repository there, create the token and
+   paste it.
+3. The window lists the repositories of the token, the one changed last first. Typing narrows them down by name and
+   description; `account/repository` or an `https://github.com/...` address opens one that is not in the list.
+4. Choose the branch, then *Load*.
+
+The app keeps the copy and shows it also without a network, with the time it was loaded. *Read again* fetches what is
+new; nothing is fetched by itself. Only the files of the export come onto the phone, whatever else the repository holds.
+What an export contains is decided on the PC when it is written: the data classes of a hub do not stand between GitHub
+and the phone.
+
+The token rests sealed by a key of the Android Keystore and goes only to `api.github.com`. *Settings, Connection* has a
+new token (when the old one runs out) and *Disconnect and delete*, which removes the copy and the token. Revoke the token
+on GitHub when the phone is lost.
 
 ## Pairing, levels, losing the phone
 

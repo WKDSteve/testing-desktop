@@ -167,6 +167,20 @@ export class Shell {
     return text;
   }
 
+  /** The token of GitHub the shell keeps; `null`: none. For the header of a request only, never kept in the page. */
+  async githubToken(): Promise<string | null> {
+    const token = await this.call('github_token');
+    return typeof token === 'string' && token !== '' ? token : null;
+  }
+
+  async githubTokenSave(token: string): Promise<void> {
+    await this.call('github_token_save', { token });
+  }
+
+  async githubTokenForget(): Promise<void> {
+    await this.call('github_token_forget');
+  }
+
   async updateState(): Promise<UpdateState> {
     return updateState(await this.call('update_state'));
   }

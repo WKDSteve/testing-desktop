@@ -1,9 +1,11 @@
 <script lang="ts">
-  // The page of testing mobil: pairing (QR code or link) or the folder of a cloned export; then the fleet, one
+  // The page of testing mobil: pairing (QR code or link), the folder of a cloned export, or an export
+  // loaded from GitHub; then the fleet, one
   // repository or one machine, with the views of the hub's page, one part at a time behind tabs (MUI-09), under a bar
   // that always says the way, the age and what went wrong (MUI-05, MOB-09). The settings are pages of their own. A red
   // run can be started again, confirmed twice: here, and on the phone by its lock (MUI-01, MOB-03). Notices of a red main are switched on in the settings (UnifiedPush; MOB-09 when there is none).
   import { nextStep, WAY_ABILITIES } from 'appkit-ui/mobile';
+  import type { CopyInfo } from 'appkit-web/working-copy';
   import { tick, untrack } from 'svelte';
   import { formatsOf, setFormats } from '../lib/format';
   import { langOf, textsOf, type Key } from '../lib/i18n';
@@ -20,6 +22,7 @@
   import ToneView from '../views/Tone.svelte';
   import { readExport } from '../web/folder-source';
   import { WebReader } from '../web/web-reader.svelte';
+  import type { GithubExport } from './github-export';
   import { MobileReader } from './mobile-reader.svelte';
   import { machineParts, repoParts, startParts, type Part } from './parts';
   import { PhoneSource, vaultFolder } from './phone-source';
@@ -51,6 +54,9 @@
   let settings = $state<null | 'list' | 'connection' | 'notices' | 'update'>(null);
   let title: HTMLElement | undefined = $state();
   let linkOpen = $state(false);
+  // An export loaded from GitHub: the page keeps it, the shell only its token. Its code comes when it is needed.
+  let github = $state.raw<{ source: GithubExport; info: CopyInfo | null } | null>(null);
+  let githubOpen = $state(false);
   let askRerun = $state(false);
   let askUnpair = $state(false);
   let push = $state<PushStatus | null>(null);
@@ -196,21 +202,33 @@
     return t(saidKey(prefix, error instanceof ShellError ? error.kind : 'failed'));
   }
 
+  /** What is loaded from GitHub, or nothing: only a phone that is not paired and reads no folder has it. */
+  async function fromGithub(state: PhoneState): Promise<typeof github> {
+    if (state.paired || state.vault) return null;
+    const { GithubExport } = await import('./github-export');
+    const source = new GithubExport(shell);
+    // a storage that cannot be opened now: the phone pairs all the same
+    return { source, info: await source.info().catch(() => null) };
+  }
+
   async function open(state: PhoneState): Promise<void> {
     reader?.stop();
     reader = null;
+    github = await fromGithub(state).catch(() => null);
+    // For the page it is an export on the phone, like a folder: it reads, and starts nothing.
+    if (github?.info) state = { ...state, vault: true, way: 'vault' };
     phone = state;
     // the settings belong to what the phone reads from
     if (!state.paired && !state.vault) settings = null;
     if (state.vault) {
       try {
-        const handle = vaultFolder(shell);
+        const handle = github?.info ? await github.source.folder() : vaultFolder(shell);
         const first = await readExport(handle);
         const web = new WebReader(handle, first);
         reader = web;
         await web.start();
       } catch {
-        notice = t('mobile.next.vault');
+        notice = t(github?.info ? 'mobile.github.unreadable' : 'mobile.next.vault');
       }
     } else if (state.paired) {
       const mobile = new MobileReader(new PhoneSource(shell));
@@ -324,6 +342,49 @@
     }
   }
 
+  /** What the panel of GitHub did. The part of the page it was in is another one after a load or a goodbye. */
+  async function githubChanged(what: 'loaded' | 'pulled' | 'forgotten'): Promise<void> {
+    notice = null;
+    if (what === 'pulled') return showPulled();
+    settings = null;
+    githubOpen = false;
+    await open(await shell.state());
+    await tick();
+    (what === 'loaded' ? title : pairHeading)?.focus();
+  }
+
+  /** The page on the files that are there now. */
+  async function showPulled(): Promise<void> {
+    if (!github) return;
+    github = { ...github, info: await github.source.info() };
+    // without a reader the files could not be read before: perhaps now
+    if (!(reader instanceof WebReader)) return open(await shell.state());
+    await reader.reload();
+    if (reader instanceof WebReader && reader.stale) notice = t('mobile.github.unreadable');
+  }
+
+  /** The button of the bar: read again, for an export from GitHub with what is new there. */
+  async function reload(): Promise<void> {
+    if (!github?.info) return reader?.reload();
+    if (busy) return;
+    busy = true;
+    notice = null;
+    try {
+      await github.source.pull();
+      await showPulled();
+    } catch (error) {
+      const kind = (error as { kind?: unknown } | null)?.kind;
+      notice =
+        kind === 'unreachable' || kind === 'timeout'
+          ? t('mobile.github.offline')
+          : kind === 'unauthorized' || kind === 'forbidden'
+            ? t('mobile.github.token')
+            : t('mobile.err.failed');
+    } finally {
+      busy = false;
+    }
+  }
+
   async function vaultOff(): Promise<void> {
     await open(await shell.vaultOff());
   }
@@ -407,6 +468,7 @@
   }
 
   function wayText(state: PhoneState): string {
+    if (github?.info?.source.kind === 'github') return t('mobile.way.github', { repo: github.info.source.repo });
     if (state.vault) return t('mobile.way.vault');
     if (state.way === 'tailnet') return t('mobile.way.tailnet', { hub: state.hub ?? '' });
     return t('mobile.way.tunnel', { hub: state.hub ?? '' });
@@ -437,7 +499,9 @@
       if (reader.keptAt !== null) return t('mobile.state.kept', { time: timeText(reader.keptAt) });
       if (reader.linkFailure && reader.fleet) return t('mobile.state.stays');
     }
-    return reader.phase === 'ready' ? t('mobile.state.fresh') : t('mobile.state.reading');
+    if (reader.phase !== 'ready' || (github?.info && busy)) return t('mobile.state.reading');
+    if (github?.info?.readAt) return t('mobile.state.github', { time: timeText(Math.floor(github.info.readAt / 1000)) });
+    return t('mobile.state.fresh');
   });
 </script>
 
@@ -460,6 +524,16 @@
       <span class="arrow" aria-hidden="true">›</span>
     </button>
   </li>
+{/snippet}
+
+{#snippet githubPanel(from: NonNullable<typeof github>)}
+  {#await import('./GithubView.svelte')}
+    <p class="state" role="status">{t('mobile.loading')}</p>
+  {:then view}
+    <view.default source={from.source} info={from.info} lang={langOf(languages)} {t} onchange={githubChanged} />
+  {:catch}
+    <p class="problem" role="alert">{t('mobile.err.failed')}</p>
+  {/await}
 {/snippet}
 
 <main class="phone">
@@ -509,6 +583,14 @@
             <span class="arrow" aria-hidden="true">›</span>
           </button>
         </li>
+        {#if github}
+          <li>
+            <details bind:open={githubOpen}>
+              <summary class="row"><span class="what">{t('mobile.github.go')}<small>{t('mobile.github.what')}</small></span><span class="arrow" aria-hidden="true">›</span></summary>
+              {#if githubOpen}<div>{@render githubPanel(github)}</div>{/if}
+            </details>
+          </li>
+        {/if}
         <!-- Also without a pairing: a hub that no longer takes this version refuses exactly that. -->
         <li>
           <details>
@@ -529,7 +611,7 @@
         <p class="line"><span class="age" role="status">{status}</span> · {wayText(phone)}</p>
       </div>
       {#if settings === null}
-        <button type="button" class="icon" onclick={() => reader?.reload()} aria-label={t('mobile.reload')}>⟳</button>
+        <button type="button" class="icon" onclick={() => void reload()} aria-label={t('mobile.reload')}>⟳</button>
         <button type="button" class="icon" onclick={() => void show('list')} aria-label={t('mobile.settings')} bind:this={settingsButton}>⚙</button>
       {/if}
     </header>
@@ -621,8 +703,10 @@
             <dd translate="no">{phone.name}</dd>
           {/if}
         </dl>
-        <p class="muted">{t('mobile.partial')}</p>
-        {#if phone.vault}
+        {#if !github?.info}<p class="muted">{t('mobile.partial')}</p>{/if}
+        {#if github?.info}
+          {@render githubPanel(github)}
+        {:else if phone.vault}
           <button type="button" class="big" onclick={vaultOff}>{t('mobile.vault.off')}</button>
         {/if}
       </section>

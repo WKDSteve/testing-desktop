@@ -76,7 +76,7 @@ ui/src/web/           the web variant: the export folder as a source, its check 
 ui/web/               the packing into one file and the tests of the web variant
 ui/e2e/               browser tests (Playwright, axe) against the real binary, the real engine and repositories made for them
 ui/e2e-web/           browser tests of the single file, opened from disk
-ui/src/mobile/        the page of testing mobil (the third entry, `main.mobile.ts`): pairing, the way, reruns, notices
+ui/src/mobile/        the page of testing mobil (the third entry, `main.mobile.ts`): pairing, an export from GitHub, the way, reruns, notices
 mobile/               testing mobil, the Tauri 2 shell for Android (its own Cargo project): the way to the hub, the keys
 tools/                checks of the repository (appkit pin, lock age, control characters, colours, temp leftovers)
 scripts/              build and install from a checkout, uninstall, the tests of both

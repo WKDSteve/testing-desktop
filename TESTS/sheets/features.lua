@@ -85,6 +85,11 @@ return {
     docs = "docs/MOBILE.md",
   },
   {
+    id = "testing-desktop.phone-github",
+    title = "testing mobil: load an export from a repository on GitHub, without a PC",
+    docs = "docs/MOBILE.md",
+  },
+  {
     id = "testing-desktop.sign-out",
     title = "The bar has a Sign out button: it ends the session of the tab at the hub and the page says it is not paired",
     docs = "docs/USAGE.md",
